@@ -6,9 +6,31 @@ var subtitleInput=document.getElementById("subtitleInput"),subtitleTrack=documen
 var WEBRTC_TRACKERS=["wss://tracker.openwebtorrent.com","wss://tracker.btorrent.xyz","wss://tracker.webtorrent.io","wss://tracker.fastcast.nz"];
 function say(message,isError){status.textContent=message;status.style.color=isError?"#ff9b9b":"#e7c27c";}
 function clearSubtitle(){if(subtitleTrack){subtitleTrack.removeAttribute("src");try{subtitleTrack.track.mode="disabled";}catch(e){}}if(subtitleUrl){URL.revokeObjectURL(subtitleUrl);subtitleUrl=null;}if(captionToggle)captionToggle.hidden=true;}
-function setSourceKey(key){activeSourceKey=key||null;resumePoint=0;if(resumeButton)resumeButton.hidden=true;if(!activeSourceKey)return;try{var saved=JSON.parse(localStorage.getItem("alezz.player.resume.v1")||"null");if(saved&&saved.key===activeSourceKey&&Number(saved.time)>5&&Date.now()-Number(saved.updatedAt)<2592000000){resumePoint=Number(saved.time);resumeButton.hidden=false;resumeButton.textContent="استئناف عند "+formatTime(resumePoint);}}catch(e){}}
+function setSourceKey(key){
+ activeSourceKey=key||null;resumePoint=0;if(resumeButton)resumeButton.hidden=true;if(!activeSourceKey)return;
+ try{
+  var saved=JSON.parse(localStorage.getItem("alezz.player.resume.v1")||"{}");
+  if(saved&&saved.key){var legacy={};legacy[saved.key]={time:saved.time,updatedAt:saved.updatedAt};saved=legacy;}
+  var point=saved&&saved[activeSourceKey];
+  if(point&&Number(point.time)>5&&Date.now()-Number(point.updatedAt)<2592000000){resumePoint=Number(point.time);resumeButton.hidden=false;resumeButton.textContent="استئناف عند "+formatTime(resumePoint);}
+ }catch(e){}
+}
 function formatTime(seconds){seconds=Math.max(0,Math.floor(Number(seconds)||0));var h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;return h? h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0"):m+":"+String(s).padStart(2,"0");}
-function saveResume(force){if(!activeSourceKey||!Number.isFinite(video.currentTime)||!Number.isFinite(video.duration)||video.duration<10)return;if(!force&&Date.now()-lastResumeWrite<4000)return;lastResumeWrite=Date.now();try{if(video.currentTime>video.duration-12){localStorage.removeItem("alezz.player.resume.v1");if(resumeButton)resumeButton.hidden=true;}else if(video.currentTime>5){localStorage.setItem("alezz.player.resume.v1",JSON.stringify({key:activeSourceKey,time:video.currentTime,updatedAt:Date.now()}));}}catch(e){}}
+function saveResume(force){
+ if(!activeSourceKey||!Number.isFinite(video.currentTime)||!Number.isFinite(video.duration)||video.duration<10)return;
+ if(!force&&Date.now()-lastResumeWrite<4000)return;
+ lastResumeWrite=Date.now();
+ try{
+  var map=JSON.parse(localStorage.getItem("alezz.player.resume.v1")||"{}");
+  if(!map||typeof map!=="object")map={};
+  if(map.key){var legacy={};legacy[map.key]={time:map.time,updatedAt:map.updatedAt};map=legacy;}
+  if(video.currentTime>video.duration-12)delete map[activeSourceKey];
+  else if(video.currentTime>5)map[activeSourceKey]={time:video.currentTime,updatedAt:Date.now()};
+  Object.keys(map).forEach(function(key){if(!map[key]||Date.now()-Number(map[key].updatedAt)>2592000000)delete map[key];});
+  localStorage.setItem("alezz.player.resume.v1",JSON.stringify(map));
+  if(video.currentTime>video.duration-12&&resumeButton)resumeButton.hidden=true;
+ }catch(e){}
+}
 function applySubtitle(file){
  if(!file)return;
  if(!/\.(vtt|srt)$/i.test(file.name)){say("اختر ملف ترجمة VTT أو SRT",true);return;}
@@ -85,10 +107,10 @@ function populateFiles(torrent){
   option.textContent=file.name+" — "+formatBytes(file.length);
   torrentFileSelect.appendChild(option);
  });
- torrentFileSelect.onchange=function(){var file=selectedFiles[Number(torrentFileSelect.value)];if(file){setSourceKey("torrent:"+torrent.infoHash+":"+file.name);renderFile(file);}};
+ torrentFileSelect.onchange=function(){var file=selectedFiles[Number(torrentFileSelect.value)];if(file){renderFile(file);setSourceKey("torrent:"+torrent.infoHash+":"+file.name);}};
  loading(false);
  say("تمت قراءة التورنت: "+videos.length+" ملف فيديو — اختر الملف المطلوب");
- setSourceKey("torrent:"+torrent.infoHash+":"+videos[0].name);renderFile(videos[0]);
+ renderFile(videos[0]);setSourceKey("torrent:"+torrent.infoHash+":"+videos[0].name);
  torrentMeta.hidden=false;
 }
 function formatBytes(bytes){
@@ -166,7 +188,7 @@ playMagnet.addEventListener("click",function(){var magnet=magnetInput.value.trim
 video.addEventListener("error",function(){if(video.error)say("تعذر تشغيل الفيديو. قد يكون الترميز غير مدعوم أو المتصفح لا يدعم طريقة البث.",true);});
 video.addEventListener("timeupdate",function(){saveResume(false);});
 video.addEventListener("pause",function(){saveResume(true);});
-video.addEventListener("ended",function(){if(activeSourceKey){try{localStorage.removeItem("alezz.player.resume.v1");}catch(e){}}if(resumeButton)resumeButton.hidden=true;});
+video.addEventListener("ended",function(){if(activeSourceKey){try{var map=JSON.parse(localStorage.getItem("alezz.player.resume.v1")||"{}");delete map[activeSourceKey];localStorage.setItem("alezz.player.resume.v1",JSON.stringify(map));}catch(e){}}if(resumeButton)resumeButton.hidden=true;});
 if(resumeButton)resumeButton.addEventListener("click",function(){if(resumePoint>0&&Number.isFinite(video.duration)){video.currentTime=Math.min(resumePoint,Math.max(0,video.duration-1));resumePoint=0;resumeButton.hidden=true;video.play().catch(function(){});say("تم استئناف المشاهدة");}});
 if(subtitleInput)subtitleInput.addEventListener("change",function(){var f=subtitleInput.files&&subtitleInput.files[0];if(f)applySubtitle(f);});
 if(captionToggle)captionToggle.addEventListener("click",function(){try{var showing=subtitleTrack.track.mode==="showing";subtitleTrack.track.mode=showing?"hidden":"showing";captionToggle.textContent=showing?"إظهار الترجمة":"إخفاء الترجمة";}catch(e){say("هذا المتصفح لا يدعم عرض الترجمة هنا",true);}});
