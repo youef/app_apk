@@ -7,7 +7,7 @@ var WEBRTC_TRACKERS=["wss://tracker.openwebtorrent.com","wss://tracker.btorrent.
 
 var backendBaseInput=document.getElementById("backendBaseInput"),playBackendMagnet=document.getElementById("playBackendMagnet"),backendFileSelect=document.getElementById("backendFileSelect"),backendPollTimer=null,backendJobId=null;
 if(backendBaseInput){try{backendBaseInput.value=localStorage.getItem("alezz.backend.url")||"";}catch(e){}}
-function backendBase(){var value=(backendBaseInput&&backendBaseInput.value||"").trim().replace(/\\/$/,"");if(!/^https:\\/\\//i.test(value))throw new Error("أدخل رابط Hugging Face Space بصيغة https://…hf.space");try{new URL(value);}catch(e){throw new Error("رابط Backend غير صالح");}try{localStorage.setItem("alezz.backend.url",value);}catch(e){}return value;}
+function backendBase(){var value=(backendBaseInput&&backendBaseInput.value||"").trim();if(value.endsWith("/"))value=value.slice(0,-1);if(value.indexOf("https://")!==0)throw new Error("أدخل رابط Hugging Face Space بصيغة https://…hf.space");try{new URL(value);}catch(e){throw new Error("رابط Backend غير صالح");}try{localStorage.setItem("alezz.backend.url",value);}catch(e){}return value;}
 function stopBackendPoll(){if(backendPollTimer){clearInterval(backendPollTimer);backendPollTimer=null;}}
 async function pollBackend(base,id){
  stopBackendPoll();var attempts=0,finished=false;
