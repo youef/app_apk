@@ -17,17 +17,13 @@
   <section class="intro">
     <span class="eyebrow">AL EZZ PLAYER</span>
     <h1>شغّل ملفاتك <em>بطريقتك.</em></h1>
-    <p>مشغل فيديو خاص بملفاتك وروابطك المباشرة، مع دعم روابط .torrent وMagnet للأقران المتوافقين مع WebRTC.</p>
+    <p>مشغل فيديو للملفات المحلية والروابط المباشرة وملفات التورنت. تشغيل التورنت عبر المتصفح يتطلب أقران WebRTC متوافقين.</p>
   </section>
   <section class="layout">
     <div class="player-card">
       <div class="stage" id="dropZone">
         <video id="video" controls playsinline preload="metadata"></video>
-        <div class="placeholder" id="placeholder">
-          <span class="playmark">▶</span>
-          <strong>مساحة المشاهدة</strong>
-          <small>اختر ملفًا أو أضف رابطًا للبدء</small>
-        </div>
+        <div class="placeholder" id="placeholder"><span class="playmark">▶</span><strong>مساحة المشاهدة</strong><small>اختر ملفًا أو أضف رابطًا للبدء</small></div>
         <div class="busy" id="busy" hidden><i></i><span id="busyText">جارٍ تجهيز الفيديو…</span></div>
       </div>
       <div class="now">
@@ -35,46 +31,51 @@
         <span class="status" id="status" role="status" aria-live="polite">جاهز</span>
       </div>
       <div class="progress"><i id="progressBar"></i></div>
-      <p class="notice" id="notice">استخدم ملفاتك أو مصادر تملك تصريحًا بتشغيلها. لا يوفّر العز محتوى محميًا ولا يتجاوز الاشتراكات أو DRM.</p>
+      <p class="notice">استخدم ملفات ومصادر تملك حق الوصول إليها. المشغل لا يتجاوز DRM أو الاشتراكات.</p>
     </div>
     <aside class="controls">
       <section class="panel">
-        <div class="panel-head"><span>01</span><div><h2>ملف من جهازك</h2><p>تشغيل محلي دون رفع الملف إلى خادم</p></div></div>
-        <label class="filepick" for="fileInput"><b>＋</b><span>اختر ملف فيديو</span><small>MP4 · WebM · OGG · حسب دعم المتصفح</small></label>
-        <input id="fileInput" type="file" accept="video/*,.mkv,.mov,.m4v" hidden>
+        <div class="panel-head"><span>01</span><div><h2>ملف فيديو من جهازك</h2><p>تشغيل محلي دون رفع الملف إلى خادم</p></div></div>
+        <label class="filepick" for="fileInput"><b>＋</b><span>اختر ملف فيديو</span><small>MP4 · WebM · MOV · MKV حسب دعم الجهاز</small></label>
+        <input id="fileInput" type="file" accept="video/*,.mkv,.mov,.m4v,.3gp" hidden>
       </section>
       <section class="panel">
-        <div class="panel-head"><span>02</span><div><h2>رابط مباشر</h2><p>رابط HTTP(S) لملف فيديو متاح لك</p></div></div>
+        <div class="panel-head"><span>02</span><div><h2>رابط فيديو مباشر</h2><p>رابط HTTP(S) لملف فيديو متاح لك</p></div></div>
         <label class="field-label" for="urlInput">رابط الفيديو</label>
         <input id="urlInput" type="url" dir="ltr" placeholder="https://example.com/video.mp4" autocomplete="url">
         <button class="primary" id="playUrl">تشغيل الرابط</button>
       </section>
       <section class="panel">
-        <div class="panel-head"><span>03</span><div><h2>ملف تورنت .torrent</h2><p>الصق رابط الملف أو اختره من جهازك</p></div></div>
+        <div class="panel-head"><span>03</span><div><h2>ملف تورنت .torrent</h2><p>الصق رابط الملف أو اختره من الجهاز</p></div></div>
         <label class="field-label" for="torrentUrlInput">رابط ملف التورنت</label>
         <input id="torrentUrlInput" type="url" dir="ltr" placeholder="https://example.com/file.torrent" autocomplete="url">
-        <button class="primary" id="playTorrentUrl">قراءة الرابط وتشغيله</button>
-        <label class="filepick" for="torrentFileInput"><b>＋</b><span>أو اختر ملف .torrent من الجهاز</span><small>يُقرأ محليًا دون رفعه</small></label>
+        <button class="primary" id="playTorrentUrl">تنزيل بيانات التورنت وقراءتها</button>
+        <label class="filepick" for="torrentFileInput"><b>＋</b><span>اختيار ملف .torrent من الجهاز</span><small>يُقرأ محليًا — الحد 8 MB</small></label>
         <input id="torrentFileInput" type="file" accept=".torrent,application/x-bittorrent" hidden>
-        <p class="fine">إذا منع موقع الاستضافة طلب الرابط من المتصفح (CORS)، نزّل ملف .torrent واختره من جهازك.</p>
+        <div id="torrentFilesBox" class="torrent-files" hidden>
+          <label class="field-label" for="torrentFileSelect">اختر الفيديو داخل التورنت</label>
+          <select id="torrentFileSelect"></select>
+        </div>
+        <p class="fine">إذا منع الموقع الوصول المباشر (CORS)، نزّل ملف .torrent ثم اختره من جهازك.</p>
       </section>
       <section class="panel">
-        <div class="panel-head"><span>04</span><div><h2>Magnet / WebTorrent</h2><p>للتورنت المصرح به والمتوافق مع WebRTC</p></div></div>
+        <div class="panel-head"><span>04</span><div><h2>Magnet / WebTorrent</h2><p>لأقران WebRTC المتوافقين</p></div></div>
         <label class="field-label" for="magnetInput">رابط Magnet</label>
         <textarea id="magnetInput" dir="ltr" rows="3" placeholder="magnet:?xt=urn:btih:..."></textarea>
         <button class="primary" id="playMagnet">اتصال وتشغيل</button>
         <div class="torrent-meta" id="torrentMeta" hidden>
-          <div><span>التنزيل</span><b id="downloadSpeed">0 KB/s</b></div>
+          <div><span>سرعة التنزيل</span><b id="downloadSpeed">0 B/s</b></div>
           <div><span>المكتمل</span><b id="torrentProgress">0%</b></div>
           <div><span>الأقران</span><b id="peerCount">0</b></div>
         </div>
-        <p class="fine">قد لا يعمل كل تورنت تقليدي داخل المتصفح؛ يلزم توفر أقران WebRTC أو Web Seeds. تشغيل التورنت لا يعني توفر المصدر أو امتلاك حق الوصول إليه.</p>
+        <p class="fine">مهم: WebTorrent في المتصفح لا يتصل بأقران BitTorrent التقليديين عبر TCP/UDP؛ يلزم مصدر WebRTC متوافق. لذلك قد لا تعمل تورنتات Nyaa العادية حتى لو قُرئ ملفها بنجاح.</p>
       </section>
     </aside>
   </section>
 </main>
 <footer>العز TV · مشغل شخصي للملفات والمصادر المصرّح بها</footer>
 <script src="https://cdn.jsdelivr.net/npm/webtorrent@2.5.19/webtorrent.min.js"></script>
+<script>if(!window.WebTorrent){document.write('<script src="https://unpkg.com/webtorrent@2.5.19/webtorrent.min.js"><\\/script>');}</script>
 <script src="js/torrent.js"></script>
 </body>
 </html>
