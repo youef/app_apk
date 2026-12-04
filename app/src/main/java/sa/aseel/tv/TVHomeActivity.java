@@ -1801,7 +1801,7 @@ public final class TVHomeActivity extends Activity {
             LinearLayout line=channelLine(list.get(i),channels.indexOf(list.get(i)));
             if(paired){
                 if(i%2==0){
-                    pair=row();content.addView(pair,space(-1,dp(92),3));
+                    pair=row();content.addView(pair,space(-1,dp(108),3));
                 }
                 pair.addView(line,new LinearLayout.LayoutParams(0,dp(84),1));
             }else content.addView(line);
@@ -2015,7 +2015,7 @@ public final class TVHomeActivity extends Activity {
                     pair=row();
                     content.addView(pair,space(-1,dp(92),3));
                 }
-                pair.addView(card,new LinearLayout.LayoutParams(0,dp(84),1));
+                pair.addView(card,new LinearLayout.LayoutParams(0,dp(100),1));
             }else content.addView(card);
             displayed++;
         }
@@ -2044,7 +2044,7 @@ public final class TVHomeActivity extends Activity {
         line.setFocusable(true);line.setClickable(true);
         line.setTag("channel:"+value(channel,"id"));
         line.setBackgroundDrawable(new CinemaNeonDrawable(0xFF172236,dp(15),false));
-        LinearLayout.LayoutParams outer=space(-1,dp(83),4);
+        LinearLayout.LayoutParams outer=space(-1,dp(100),4);
         line.setLayoutParams(outer);
         TextView number=text(String.format(Locale.US,"%03d",position+1),20,0xFFF3D293,true);
         number.setGravity(Gravity.CENTER);
@@ -2053,7 +2053,7 @@ public final class TVHomeActivity extends Activity {
         poster.setBackgroundDrawable(bg(0xFF1E2634,0,8));
         String image=value(channel,"poster_url");
         if(image.startsWith("https://"))PosterLoader.load(poster,image);
-        line.addView(poster,new LinearLayout.LayoutParams(dp(76),dp(55)));
+        line.addView(poster,new LinearLayout.LayoutParams(dp(112),dp(63)));
         LinearLayout information=column();information.setPadding(dp(14),0,dp(14),0);
         information.addView(text(label(channel),17,WHITE,true));
         information.addView(text("● "+channelCompany(channel)+"   •   "+channelCategory(channel),12,0xFF9FE2BF,false));

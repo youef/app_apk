@@ -137,6 +137,7 @@ jobs:
             tests/live-tv-v16-smoke.cjs
             tests/live-tv-v17-genre-smoke.cjs
             tests/live-tv-v18-balanced-smoke.cjs
+            tests/huidi-kitkat-profile-smoke.cjs
             tests/roya-official-navigation-smoke.cjs
             tests/live-network-alpha-smoke.cjs
             tests/native-red-tv-focus-v21-smoke.cjs
