@@ -618,6 +618,9 @@ public final class AppUpdater {
     }
     public void onResume(){
         active=true;
+        // DownloadManager survives process restarts; resume only this app's
+        // previously approved release and keep its persisted progress state.
+        restoreDownload();
         // When the user returns from the Android installer, only a successfully
         // installed version change permits deletion of the active APK.
         long savedId=preferences.getLong("download_id",-1L);
@@ -638,9 +641,6 @@ public final class AppUpdater {
             cleanupManagedDownloads(-1L);
             cleanupTemporaryApks();
         }
-        // New versions use the browser. Clear any abandoned DownloadManager task
-        // created by older builds, without changing accounts or media preferences.
-        if(hasPendingDownload() && !verifying)cancelPendingDownload();
         if(installAfterPermission){
             installAfterPermission=false;
             if(Build.VERSION.SDK_INT<26||activity.getPackageManager().canRequestPackageInstalls())requestInstall();
