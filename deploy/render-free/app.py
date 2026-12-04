@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 import secrets
+import hmac
 import shutil
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 MAX_ACTIVE = max(1, int(os.getenv("MAX_ACTIVE_TORRENTS", "2")))
 IDLE_TTL = max(300, int(os.getenv("TORRENT_IDLE_TTL", "1800")))
 MAX_MAGNET_LENGTH = 12_000
+API_KEY = os.getenv("API_KEY", "")
 CHUNK_SIZE = 256 * 1024
 JOBS: dict[str, dict[str, Any]] = {}
 LOCK = asyncio.Lock()
@@ -39,13 +41,21 @@ app.add_middleware(
         "http://127.0.0.1",
     ],
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Range"],
+    allow_headers=["Content-Type", "Range", "X-API-Key"],
     expose_headers=["Accept-Ranges", "Content-Length", "Content-Range"],
 )
 
 
 class AddTorrent(BaseModel):
     magnet: str = Field(min_length=20, max_length=MAX_MAGNET_LENGTH)
+
+
+def _authorize(request: Request) -> None:
+    if not API_KEY:
+        raise HTTPException(503, "الخادم غير مضبوط بمفتاح وصول")
+    supplied = request.headers.get("x-api-key", "")
+    if not hmac.compare_digest(supplied, API_KEY):
+        raise HTTPException(401, "مفتاح الوصول غير صحيح")
 
 
 def _require_engine() -> None:
@@ -142,6 +152,7 @@ async def health() -> dict[str, Any]:
 
 @app.post("/api/torrents")
 async def add_torrent(payload: AddTorrent, request: Request) -> dict[str, Any]:
+    _authorize(request)
     _require_engine()
     magnet = payload.magnet.strip()
     if not magnet.lower().startswith("magnet:?") or "xt=urn:btih:" not in magnet.lower():
@@ -192,7 +203,8 @@ async def add_torrent(payload: AddTorrent, request: Request) -> dict[str, Any]:
 
 
 @app.get("/api/torrents/{job_id}")
-async def get_torrent(job_id: str) -> dict[str, Any]:
+async def get_torrent(job_id: str, request: Request) -> dict[str, Any]:
+    _authorize(request)
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(404, "المهمة غير موجودة أو انتهت صلاحيتها")
@@ -232,6 +244,7 @@ async def _wait_for_piece(handle: Any, piece: int, timeout: float = 900) -> None
 
 @app.get("/api/torrents/{job_id}/files/{file_index}/stream")
 async def stream_file(job_id: str, file_index: int, request: Request):
+    _authorize(request)
     _require_engine()
     job = JOBS.get(job_id)
     if not job:
@@ -292,7 +305,8 @@ async def stream_file(job_id: str, file_index: int, request: Request):
 
 
 @app.delete("/api/torrents/{job_id}")
-async def delete_torrent(job_id: str) -> dict[str, str]:
+async def delete_torrent(job_id: str, request: Request) -> dict[str, str]:
+    _authorize(request)
     async with LOCK:
         job = JOBS.pop(job_id, None)
         if not job:
