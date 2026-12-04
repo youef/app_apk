@@ -92,6 +92,7 @@ public final class CinemaPlayerActivity extends Activity {
     // Avoid endless per-source network retries even if playback briefly becomes ready.
     private final HashSet<Integer> retriedSources=new HashSet<Integer>();
     private int requestToken=0;
+    private int liveBufferToken=0;
     private String lastSourceHint="";
     private ExoPlayer engine;
     private boolean kidsPlayback=false;
@@ -294,6 +295,12 @@ public final class CinemaPlayerActivity extends Activity {
     private boolean live=false,started=false;
     private long lastLivePlayhead=-1;
     private int frozenTicks=0,liveRestarts=0;
+    private final Runnable liveBufferTimeout=new Runnable(){public void run(){
+        if(isFinishing()||!live||engine==null||liveBufferToken!=requestToken)return;
+        if(engine.getPlaybackState()==Player.STATE_BUFFERING||!firstFrameRendered){
+            tryNextOrExplain("تأخر فتح القناة؛ يجري تجاوز المصدر المتعطل تلقائيًا.");
+        }
+    }};
     private final Runnable liveHealth=new Runnable(){public void run(){
         if(isFinishing()||engine==null)return;
         if(live && engine.getPlaybackState()==Player.STATE_READY && engine.isPlaying()){
@@ -301,9 +308,9 @@ public final class CinemaPlayerActivity extends Activity {
             if(position>0 && lastLivePlayhead>0 && position<=lastLivePlayhead+50)frozenTicks++;
             else frozenTicks=0;
             lastLivePlayhead=position;
-            if(frozenTicks>=4){
+            if(frozenTicks>=3){
                 frozenTicks=0;
-                if(liveRestarts<2){
+                if(liveRestarts<1){
                     liveRestarts++;
                     status.setText("توقف تقدم البث • استعادة الاتصال "+liveRestarts+"/2");
                     playSource(index);
@@ -510,6 +517,9 @@ public final class CinemaPlayerActivity extends Activity {
         FrameLayout root=new FrameLayout(this);rootFrame=root;root.setBackgroundColor(Color.BLACK);
         setContentView(root);
         surface=new PlayerView(this);surface.setUseController(false);surface.setKeepScreenOn(true);
+        // Keep the last decoded frame visible while a new live channel is tuning.
+        // This avoids the black shutter flash on slower Android 4.4 TV hardware.
+        surface.setKeepContentOnPlayerReset(true);
         surface.setFocusable(true);surface.setFocusableInTouchMode(true);
         surface.setOnTouchListener(new View.OnTouchListener(){
             public boolean onTouch(View view,MotionEvent event){
@@ -736,11 +746,18 @@ public final class CinemaPlayerActivity extends Activity {
         engine.addListener(new Player.Listener(){
             @Override public void onPlaybackStateChanged(int state){
                 if(state==Player.STATE_BUFFERING){
-                    status.setText("◌ جاري تحميل الفيديو... اضغط رجوع للخروج");started=false;
-                    handler.removeCallbacks(watchdog);
-                    handler.postDelayed(watchdog,22000L);
-                    showControls(false);
+                    status.setText(live?"◌ جارٍ تجهيز القناة...":"◌ جاري تحميل الفيديو... اضغط رجوع للخروج");started=false;
+                    if(live){
+                        handler.removeCallbacks(liveBufferTimeout);
+                        liveBufferToken=requestToken;
+                        handler.postDelayed(liveBufferTimeout,15000L);
+                    }else{
+                        handler.removeCallbacks(watchdog);
+                        if(!live)handler.postDelayed(watchdog,22000L);
+                        showControls(false);
+                    }
                 }else if(state==Player.STATE_READY){
+                    handler.removeCallbacks(liveBufferTimeout);
                     handler.removeCallbacks(watchdog);
                     long measuredMs=engine.getDuration();
                     // Never accept a one-minute preview as a full episode/movie.
@@ -812,7 +829,7 @@ public final class CinemaPlayerActivity extends Activity {
                 }
             }
             @Override public void onPlayerError(PlaybackException error){
-                handler.removeCallbacks(watchdog);started=false;
+                handler.removeCallbacks(watchdog);handler.removeCallbacks(liveBufferTimeout);started=false;
                 String reason=error.getErrorCodeName();
                 Log.w("AlezzV11","Player failed: "+reason,error);
                 String explanation;
@@ -888,7 +905,7 @@ public final class CinemaPlayerActivity extends Activity {
     }
 
     private void tryNextOrExplain(String explanation){
-        handler.removeCallbacks(watchdog);
+        handler.removeCallbacks(watchdog);handler.removeCallbacks(liveBufferTimeout);
         if(currentUrl!=null)SourceHealth.failed(this,currentUrl);
         int lower=StreamQuality.lower(sources,index);
         if(lower>=0&&!attempted.contains(lower)&&
@@ -916,7 +933,7 @@ public final class CinemaPlayerActivity extends Activity {
         frozenTicks=0;lastLivePlayhead=-1;vodFrozenTicks=0;lastVodPlayhead=-1L;
         attempted.add(which);
         started=false;firstFrameRendered=false;playbackVisible=false;
-        handler.removeCallbacks(autoHide);handler.removeCallbacks(watchdog);
+        handler.removeCallbacks(autoHide);handler.removeCallbacks(watchdog);handler.removeCallbacks(liveBufferTimeout);
         lastChromeInteraction=android.os.SystemClock.uptimeMillis();
         final int token=++requestToken;
         final String stream=currentUrl;
@@ -930,7 +947,7 @@ public final class CinemaPlayerActivity extends Activity {
             qualityButton.setContentDescription("جودة البث: "+sources.get(which).label);
         }else qualityButton.setText("الجودة: "+sources.get(which).label);
         status.setText("◌ فحص رابط الفيديو قبل التشغيل...");
-        showControls(false);
+        if(!live)showControls(false);
         // The live catalog already restricts sources to rights-approved direct HTTPS media.
         // Don't block every remote-arrow change on a separate HTTP preflight request.
         // ExoPlayer validates the response and preserves the existing error/fallback path.
@@ -974,7 +991,7 @@ public final class CinemaPlayerActivity extends Activity {
                         saved=getSharedPreferences("alezz_v11_player",MODE_PRIVATE).getLong("position_"+itemId,0L);
                     if(!live&&saved>5000 && !getIntent().getBooleanExtra("no_resume",false))
                         engine.seekTo(saved);
-                    handler.postDelayed(watchdog,22000);
+                    if(!live)handler.postDelayed(watchdog,22000);
                 }catch(Exception ex){
                     Log.e("AlezzV11","Unable to prepare media source",ex);
                     tryNextOrExplain("فشل تهيئة الفيديو: "+ex.getClass().getSimpleName());
@@ -1613,6 +1630,7 @@ public final class CinemaPlayerActivity extends Activity {
     }
     @Override protected void onDestroy(){
         handler.removeCallbacks(subscriptionGuard);
+        handler.removeCallbacks(liveBufferTimeout);
         handler.removeCallbacks(liveHealth);
         handler.removeCallbacks(vodHealth);
         saveProgress();requestToken++;probeWorker.shutdownNow();handler.removeCallbacksAndMessages(null);

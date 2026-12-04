@@ -46,8 +46,8 @@ ok("Device memory protects channel list UI and Binder",
   home.includes("Math.min(start+browsePageSize,list.size())") && home.includes("selectedGlobal-75") &&
   home.includes("channelIndex<to"));
 ok("Smart live-freeze watchdog with bounded recovery",
-  player.includes("liveHealth") && player.includes("frozenTicks>=4") &&
-  player.includes("liveRestarts<2") && player.includes("tryNextOrExplain("));
+  player.includes("liveHealth") && player.includes("frozenTicks>=3") &&
+  player.includes("liveRestarts<1") && player.includes("tryNextOrExplain("));
 ok("Adaptive KitKat-sized ExoPlayer buffers",
   player.includes("DefaultLoadControl.Builder") &&
   player.includes("kitkat?12000:22000") &&
