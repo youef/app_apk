@@ -72,9 +72,11 @@
         <button class="primary" id="playMagnet">اتصال WebTorrent في المتصفح</button>
         <label class="field-label" for="backendBaseInput">رابط Python Backend المجاني</label>
         <input id="backendBaseInput" type="url" dir="ltr" placeholder="https://YOUR-SERVICE.onrender.com">
+        <label class="field-label" for="backendApiKeyInput">مفتاح الوصول الخاص بالخادم</label>
+        <input id="backendApiKeyInput" type="password" dir="ltr" autocomplete="off" placeholder="ألصق مفتاح API هنا">
         <button class="primary" id="playBackendMagnet">تشغيل عبر Python Backend</button>
         <select id="backendFileSelect" hidden aria-label="اختيار ملف الفيديو من الخادم"></select>
-        <p class="fine">يتطلب نشر Backend على Hugging Face Space أولًا. احفظ رابط المساحة هنا مرة واحدة. قد تدخل الاستضافة المجانية في وضع السكون.</p>
+        <p class="fine">يتطلب نشر Backend على Render أولًا. احفظ رابط الخادم ومفتاح API هنا. قد تدخل الاستضافة المجانية في وضع السكون.</p>
         <div class="torrent-meta" id="torrentMeta" hidden>
           <div><span>سرعة التنزيل</span><b id="downloadSpeed">0 B/s</b></div>
           <div><span>المكتمل</span><b id="torrentProgress">0%</b></div>
