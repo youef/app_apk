@@ -1,0 +1,22 @@
+services:
+  webtor:
+    image: ghcr.io/webtor-io/self-hosted:latest
+    container_name: al-ezz-webtor
+    restart: unless-stopped
+    ports:
+      # Keep the service private on the host; expose it through your HTTPS reverse proxy.
+      - "127.0.0.1:8080:8080"
+    environment:
+      DOMAIN: ${WEBTOR_DOMAIN:?Set WEBTOR_DOMAIN in .env to your public HTTPS URL}
+      ADMIN_PASSWORD: ${WEBTOR_ADMIN_PASSWORD:?Set a strong WEBTOR_ADMIN_PASSWORD in .env}
+      # Keep the private-tracker encryption key stable across container upgrades.
+      PRIVATE_TRACKERS_KEY: ${WEBTOR_PRIVATE_TRACKERS_KEY:?Set a persistent 64-character hex key in .env}
+    volumes:
+      - webtor_data:/data
+      - webtor_pgdata:/pgdata
+      - webtor_storage:/storage
+
+volumes:
+  webtor_data:
+  webtor_pgdata:
+  webtor_storage:
