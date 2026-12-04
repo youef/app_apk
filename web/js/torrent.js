@@ -54,7 +54,7 @@ function cleanPrevious(){
  clearSubtitle();setSourceKey(null);
  if(statsTimer){clearInterval(statsTimer);statsTimer=null;}
  if(metadataTimer){clearTimeout(metadataTimer);metadataTimer=null;}
- if(currentTorrent&&client){try{client.remove(currentTorrent.infoHash);}catch(e){}}
+ if(client){try{client.destroy();}catch(e){}client=null;}
  currentTorrent=null;selectedFiles=[];torrentMeta.hidden=true;torrentFilesBox.hidden=true;
  if(torrentFileSelect)torrentFileSelect.innerHTML="";
  video.pause();video.removeAttribute("src");video.load();
@@ -168,7 +168,7 @@ function startTorrentUrl(url){
   say(message,true);
  });
 }
-fileInput.addEventListener("change",function(){var f=fileInput.files&&fileInput.files[0];if(!f)return;objectUrl=URL.createObjectURL(f);playSource(objectUrl,f.name,null);});
+fileInput.addEventListener("change",function(){var f=fileInput.files&&fileInput.files[0];if(!f)return;cleanPrevious();objectUrl=URL.createObjectURL(f);setSourceKey(null);video.src=objectUrl;showVideo(f.name);say("تم تحميل المصدر");video.play().catch(function(){say("اضغط تشغيل لبدء الفيديو");});});
 torrentFileInput.addEventListener("change",function(){
  var f=torrentFileInput.files&&torrentFileInput.files[0];if(!f)return;
  if(!/\.torrent$/i.test(f.name)){say("اختر ملفًا بامتداد .torrent",true);return;}
