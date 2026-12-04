@@ -10,6 +10,19 @@ assert(home.includes("new LinearLayout.LayoutParams(dp(112),dp(63))"),
   "live channel guide uses a larger 16:9 preview image");
 assert(home.includes("LinearLayout.LayoutParams outer=space(-1,dp(100),4)"),
   "live channel cards have enough height for readable artwork");
+assert(home.includes("Google TV-style top navigation"),
+  "home and section navigation is redesigned for remote-first TV use");
+assert(home.includes("مساء السينما") && home.includes("تصفّح العز"),
+  "home screen uses the cinematic discovery layout");
+assert(home.includes("اختيارات العز") && home.includes("أحدث الأفلام") &&
+  home.includes("مسلسلات تستحق المشاهدة"),
+  "home screen contains curated horizontal content shelves");
+assert(home.includes("Full-width cinematic detail hero") &&
+  home.includes("قد يعجبك أيضاً"),
+  "content details include a cinematic hero and related titles");
+assert(home.includes("dp(wide?176:159)") &&
+  home.includes("dp(wide?260:241)"),
+  "horizontal TV shelves use larger poster cards");
 assert(workflow.includes('workflow_run:') &&
   workflow.includes('Al Ezz TV — Stable signed release and in-app updates'),
   "Huidi build waits for the signed stable release workflow");
