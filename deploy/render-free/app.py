@@ -78,6 +78,7 @@ def _torrent_status(job: dict[str, Any]) -> dict[str, Any]:
         status = handle.status()
         result = {
             "id": job["id"],
+            "stream_key": job["stream_key"],
             "state": "downloading" if status.has_metadata else "metadata",
             "name": status.name or job.get("name") or "جارٍ قراءة البيانات",
             "progress": round(float(status.progress) * 100, 2),
@@ -191,6 +192,7 @@ async def add_torrent(payload: AddTorrent, request: Request) -> dict[str, Any]:
 
         JOBS[job_id] = {
             "id": job_id,
+            "stream_key": secrets.token_urlsafe(24),
             "session": session,
             "handle": handle,
             "path": job_path,
@@ -244,11 +246,13 @@ async def _wait_for_piece(handle: Any, piece: int, timeout: float = 900) -> None
 
 @app.get("/api/torrents/{job_id}/files/{file_index}/stream")
 async def stream_file(job_id: str, file_index: int, request: Request):
-    _authorize(request)
     _require_engine()
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(404, "المهمة غير موجودة أو انتهت صلاحيتها")
+    stream_key = request.query_params.get("stream_key", "")
+    if not hmac.compare_digest(stream_key, job["stream_key"]):
+        raise HTTPException(401, "رابط البث غير صالح")
     handle = job["handle"]
     if not handle.status().has_metadata:
         raise HTTPException(425, "بيانات التورنت لم تكتمل بعد")
