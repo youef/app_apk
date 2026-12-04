@@ -5,11 +5,16 @@ var client=null,currentTorrent=null,objectUrl=null,subtitleUrl=null,statsTimer=n
 var subtitleInput=document.getElementById("subtitleInput"),subtitleTrack=document.getElementById("subtitleTrack"),captionToggle=document.getElementById("captionToggle"),resumeButton=document.getElementById("resumeButton");
 var WEBRTC_TRACKERS=["wss://tracker.openwebtorrent.com","wss://tracker.btorrent.xyz"];
 
-var backendBaseInput=document.getElementById("backendBaseInput"),backendApiKeyInput=document.getElementById("backendApiKeyInput"),playBackendMagnet=document.getElementById("playBackendMagnet"),backendFileSelect=document.getElementById("backendFileSelect"),backendPollTimer=null,backendJobId=null;
+var backendBaseInput=document.getElementById("backendBaseInput"),backendApiKeyInput=document.getElementById("backendApiKeyInput"),playBackendMagnet=document.getElementById("playBackendMagnet"),backendFileSelect=document.getElementById("backendFileSelect"),backendPollTimer=null,backendJobId=null,playbackActions=document.getElementById("playbackActions"),copyStreamButton=document.getElementById("copyStreamButton"),downloadStreamLink=document.getElementById("downloadStreamLink"),backendCompatibilityNote=document.getElementById("backendCompatibilityNote"),activeBackendStreamUrl="";
 if(backendBaseInput){try{backendBaseInput.value=localStorage.getItem("alezz.backend.url")||"";backendApiKeyInput.value=localStorage.getItem("alezz.backend.key")||"";}catch(e){}}
 function backendBase(){var value=(backendBaseInput&&backendBaseInput.value||"").trim();if(value.endsWith("/"))value=value.slice(0,-1);if(value.indexOf("https://")!==0)throw new Error("أدخل رابط Render بصيغة https://…onrender.com");try{new URL(value);}catch(e){throw new Error("رابط Backend غير صالح");}try{localStorage.setItem("alezz.backend.url",value);}catch(e){}return value;}
 function backendHeaders(){var key=(backendApiKeyInput&&backendApiKeyInput.value||"").trim();if(!key)throw new Error("أدخل مفتاح API الخاص بالخادم");try{localStorage.setItem("alezz.backend.key",key);}catch(e){}return {"X-API-Key":key};}
 function stopBackendPoll(){if(backendPollTimer){clearInterval(backendPollTimer);backendPollTimer=null;}}
+function playbackHint(name){var ext=(String(name).match(/\.([a-z0-9]+)$/i)||[])[1]||"";ext=ext.toLowerCase();if(ext==="mkv")return "صيغة MKV لا تعمل في كثير من المتصفحات، وقد يكون ترميز HEVC/x265 غير مدعوم. استخدم VLC عبر رابط البث أدناه.";if(ext==="mov"||ext==="m4v")return "دعم هذه الصيغة يعتمد على الترميز والجهاز. إذا تعذر التشغيل، افتح رابط البث في VLC.";return "إذا ظهر خطأ فك ترميز، فالمتصفح أو الجهاز لا يدعم ترميز هذا الملف. جرّب VLC عبر رابط البث.";}
+function showBackendPlaybackActions(url,name){activeBackendStreamUrl=url;if(playbackActions)playbackActions.hidden=false;if(downloadStreamLink){downloadStreamLink.href=url+(url.indexOf("?")>=0?"&":"?")+"download=1";downloadStreamLink.download=String(name||"video").split(/[\\/]/).pop();}if(backendCompatibilityNote)backendCompatibilityNote.textContent=playbackHint(name);}
+function hideBackendPlaybackActions(){activeBackendStreamUrl="";if(playbackActions)playbackActions.hidden=true;}
+async function copyText(value){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);return true;}}catch(e){}try{var area=document.createElement("textarea");area.value=value;area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();var ok=document.execCommand("copy");area.remove();return ok;}catch(e){return false;}}
+if(copyStreamButton)copyStreamButton.addEventListener("click",async function(){if(!activeBackendStreamUrl)return;var ok=await copyText(activeBackendStreamUrl);say(ok?"تم نسخ رابط البث. افتح VLC ثم «فتح موقع شبكة» والصقه.":"تعذر النسخ تلقائيًا؛ حاول النسخ من الرابط يدويًا.",!ok);});
 async function releaseBackendJob(base,id){if(!id)return;try{await fetch(base+"/api/torrents/"+encodeURIComponent(id),{method:"DELETE",headers:backendHeaders(),cache:"no-store"});}catch(e){}if(backendJobId===id)backendJobId=null;}
 async function pollBackend(base,id){
  stopBackendPoll();var attempts=0,finished=false;
@@ -35,7 +40,7 @@ async function pollBackend(base,id){
     function playSelected(){
      var selected=videos.find(function(file){return String(file.index)===backendFileSelect.value;})||videos[0];
      var src=base+"/api/torrents/"+encodeURIComponent(id)+"/files/"+selected.index+"/stream?stream_key="+encodeURIComponent(data.stream_key);
-     cleanPrevious();backendJobId=id;video.src=src;showVideo(selected.name);setSourceKey("backend:"+id+":"+selected.index);
+     cleanPrevious();backendJobId=id;video.src=src;showVideo(selected.name);setSourceKey("backend:"+id+":"+selected.index);showBackendPlaybackActions(src,selected.name);
      say("تم جلب بيانات الملف من Python Backend — جارٍ انتظار أجزاء الفيديو");
      video.play().catch(function(){say("الملف جاهز؛ اضغط تشغيل لبدء البث");});
     }
@@ -108,7 +113,7 @@ function applySubtitle(file){
 }
 function loading(on,message){busy.hidden=!on;if(message)busyText.textContent=message;[playMagnet,playTorrentUrl].forEach(function(button){if(button)button.disabled=on;});}
 function cleanPrevious(){
- stopBackendPoll();clearSubtitle();setSourceKey(null);
+ stopBackendPoll();hideBackendPlaybackActions();clearSubtitle();setSourceKey(null);
  if(statsTimer){clearInterval(statsTimer);statsTimer=null;}
  if(metadataTimer){clearTimeout(metadataTimer);metadataTimer=null;}
  if(client){try{client.destroy();}catch(e){}client=null;}
@@ -255,7 +260,7 @@ playTorrentUrl.addEventListener("click",function(){
  try{var u=new URL(value);startTorrentUrl(u.href);}catch(e){say("رابط ملف التورنت غير صالح",true);}
 });
 playMagnet.addEventListener("click",function(){var magnet=magnetInput.value.trim();if(!/^magnet:\?/i.test(magnet)){say("أدخل رابط Magnet صحيحًا",true);return;}startTorrent(magnet,"Magnet");});
-video.addEventListener("error",function(){if(video.error)say("تعذر تشغيل الفيديو. قد يكون الترميز غير مدعوم أو المتصفح لا يدعم طريقة البث.",true);});
+video.addEventListener("error",function(){if(!video.error)return;var code=video.error.code,message=code===2?"حدث خطأ في نقل البيانات أو انقطع اتصال البث. تحقق من اتصالك ثم أعد المحاولة.":code===3?"وصلت بيانات الفيديو لكن تعذر فك ترميزها؛ غالبًا الصيغة أو الترميز غير مدعوم على هذا الجهاز.":code===4?"المتصفح لا يتعرف على صيغة الملف أو نوعه.":"تعذر تشغيل الفيديو.";if(activeBackendStreamUrl&&backendCompatibilityNote)backendCompatibilityNote.textContent=message+" "+(backendCompatibilityNote.textContent||"");say(message+" "+(activeBackendStreamUrl?"استخدم رابط VLC أدناه.":"جرّب صيغة MP4 بترميز H.264."),true);});
 video.addEventListener("timeupdate",function(){saveResume(false);});
 video.addEventListener("pause",function(){saveResume(true);});
 video.addEventListener("ended",function(){if(activeSourceKey){try{var map=JSON.parse(localStorage.getItem("alezz.player.resume.v1")||"{}");delete map[activeSourceKey];localStorage.setItem("alezz.player.resume.v1",JSON.stringify(map));}catch(e){}}if(resumeButton)resumeButton.hidden=true;});
@@ -274,5 +279,5 @@ zone.addEventListener("drop",function(e){
  else if(f.type.indexOf("video/")===0||isVideoFile(f)){fileInput.files=e.dataTransfer.files;fileInput.dispatchEvent(new Event("change"));}
 });
 window.addEventListener("beforeunload",function(){cleanPrevious();if(client)try{client.destroy();}catch(e){}});
-video.addEventListener("loadedmetadata",function(){placeholder.hidden=true;});
+video.addEventListener("loadedmetadata",function(){placeholder.hidden=true;if(activeBackendStreamUrl)say("تم التعرف على بيانات الفيديو — جارٍ تحميل أجزاء التشغيل");});
 })();
