@@ -5,6 +5,8 @@ import secrets
 import hmac
 import shutil
 import time
+import logging
+from urllib.parse import quote
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +31,7 @@ IDLE_TTL = max(300, int(os.getenv("TORRENT_IDLE_TTL", "1800")))
 MAX_MAGNET_LENGTH = 12_000
 API_KEY = os.getenv("API_KEY", "")
 CHUNK_SIZE = 256 * 1024
+logger = logging.getLogger('alezz.torrent')
 JOBS: dict[str, dict[str, Any]] = {}
 LOCK = asyncio.Lock()
 
@@ -248,7 +251,7 @@ async def _wait_for_piece(handle: Any, piece: int, timeout: float = 900) -> None
 
 
 @app.get("/api/torrents/{job_id}/files/{file_index}/stream")
-async def stream_file(job_id: str, file_index: int, request: Request):
+async def stream_file(job_id: str, file_index: int, request: Request, download: bool = False):
     _require_engine()
     job = JOBS.get(job_id)
     if not job:
@@ -279,6 +282,7 @@ async def stream_file(job_id: str, file_index: int, request: Request):
         try:
             while cursor <= end:
                 piece = (file_offset + cursor) // piece_length
+                started_wait = time.monotonic()
                 await _wait_for_piece(handle, piece)
                 piece_end = min(end + 1, ((file_offset + cursor) // piece_length + 1) * piece_length - file_offset)
                 count = min(CHUNK_SIZE, piece_end - cursor)
@@ -286,7 +290,11 @@ async def stream_file(job_id: str, file_index: int, request: Request):
                     source.seek(cursor)
                     data = source.read(count)
                 if not data:
+                    # libtorrent may report a completed piece just before the
+                    # storage layer has flushed its bytes to disk.
                     await asyncio.sleep(0.15)
+                    if time.monotonic() - started_wait > 30:
+                        raise RuntimeError("انتهت مهلة انتظار كتابة جزء الفيديو على القرص")
                     continue
                 yield data
                 cursor += len(data)
@@ -294,20 +302,36 @@ async def stream_file(job_id: str, file_index: int, request: Request):
         except asyncio.CancelledError:
             raise
         except Exception:
-            # A stream ending early is visible to the browser; the status endpoint
-            # continues to expose peer and download diagnostics.
-            return
+            # Do not silently disguise an interrupted stream as a successful EOF.
+            logger.exception("Torrent stream failed for job %s, file %s", job_id, file_index)
+            raise
 
+    file_name = _safe_name(fs.file_path(file_index))
+    encoded_name = quote(file_name, safe="")
+    fallback_name = re.sub(r"[^A-Za-z0-9._-]", "_", file_name) or "video"
+    disposition = "attachment" if download else "inline"
     headers = {
         "Accept-Ranges": "bytes",
         "Content-Length": str(end - start + 1),
-        "Content-Disposition": f'inline; filename="{_safe_name(fs.file_path(file_index))}"',
-        "Cache-Control": "no-store",
+        "Content-Disposition": f"{disposition}; filename=\"{fallback_name}\"; filename*=UTF-8''{encoded_name}",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "X-Content-Type-Options": "nosniff",
     }
     status_code = 206 if request.headers.get("range") else 200
     if status_code == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-    media_type = "video/mp4" if fs.file_path(file_index).lower().endswith(".mp4") else "video/x-matroska"
+    extension = Path(file_name).suffix.lower()
+    media_types = {
+        ".mp4": "video/mp4",
+        ".m4v": "video/mp4",
+        ".mov": "video/quicktime",
+        ".mkv": "video/x-matroska",
+        ".webm": "video/webm",
+        ".ogv": "video/ogg",
+        ".ogg": "video/ogg",
+        ".3gp": "video/3gpp",
+    }
+    media_type = media_types.get(extension, "application/octet-stream")
     return StreamingResponse(body(), status_code=status_code, headers=headers, media_type=media_type)
 
 
