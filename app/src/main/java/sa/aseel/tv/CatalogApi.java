@@ -45,7 +45,7 @@ public final class CatalogApi {
         JSONArray result=new JSONArray();
         for(int i=0;i<input.length();i++){
             JSONObject item=input.optJSONObject(i);
-            if(item!=null && "published".equals(item.optString("status","")))result.put(item);
+            if(item!=null && "published".equals(item.optString("status","")) && (!"aseel_channels".equals(table) || "healthy".equals(item.optString("link_health_status",""))))result.put(item);
         }
         return result;
     }
