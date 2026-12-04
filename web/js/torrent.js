@@ -4,6 +4,60 @@ var video=document.getElementById("video"),fileInput=document.getElementById("fi
 var client=null,currentTorrent=null,objectUrl=null,subtitleUrl=null,statsTimer=null,metadataTimer=null,selectedFiles=[],activeSourceKey=null,resumePoint=0,lastResumeWrite=0;
 var subtitleInput=document.getElementById("subtitleInput"),subtitleTrack=document.getElementById("subtitleTrack"),captionToggle=document.getElementById("captionToggle"),resumeButton=document.getElementById("resumeButton");
 var WEBRTC_TRACKERS=["wss://tracker.openwebtorrent.com","wss://tracker.btorrent.xyz"];
+
+var backendBaseInput=document.getElementById("backendBaseInput"),playBackendMagnet=document.getElementById("playBackendMagnet"),backendFileSelect=document.getElementById("backendFileSelect"),backendPollTimer=null,backendJobId=null;
+if(backendBaseInput){try{backendBaseInput.value=localStorage.getItem("alezz.backend.url")||"";}catch(e){}}
+function backendBase(){var value=(backendBaseInput&&backendBaseInput.value||"").trim().replace(/\\/$/,"");if(!/^https:\\/\\//i.test(value))throw new Error("أدخل رابط Hugging Face Space بصيغة https://…hf.space");try{new URL(value);}catch(e){throw new Error("رابط Backend غير صالح");}try{localStorage.setItem("alezz.backend.url",value);}catch(e){}return value;}
+function stopBackendPoll(){if(backendPollTimer){clearInterval(backendPollTimer);backendPollTimer=null;}}
+async function pollBackend(base,id){
+ stopBackendPoll();var attempts=0;
+ async function tick(){
+  attempts++;
+  try{
+   var response=await fetch(base+"/api/torrents/"+encodeURIComponent(id),{cache:"no-store"});
+   if(!response.ok)throw new Error("Backend HTTP "+response.status);
+   var data=await response.json();
+   document.getElementById("peerCount").textContent=String(data.peers||0);
+   document.getElementById("downloadSpeed").textContent=formatBytes(data.download_speed||0)+"/s";
+   document.getElementById("torrentProgress").textContent=(data.progress||0).toFixed(1)+"%";
+   torrentMeta.hidden=false;
+   if(data.error&&data.state==="error")throw new Error(data.error);
+   if(Array.isArray(data.files)&&data.files.length){
+    stopBackendPoll();loading(false);
+    var videos=data.files.filter(function(file){return /\\.(mp4|m4v|mov|webm|mkv|ogv|ogg)$/i.test(file.name);});
+    if(!videos.length)throw new Error("اكتملت بيانات التورنت لكن لم يظهر ملف فيديو");
+    backendFileSelect.innerHTML="";
+    videos.forEach(function(file){var option=document.createElement("option");option.value=String(file.index);option.textContent=file.name+" — "+formatBytes(file.size);backendFileSelect.appendChild(option);});
+    backendFileSelect.hidden=videos.length<2;
+    function playSelected(){
+     var selected=videos.find(function(file){return String(file.index)===backendFileSelect.value;})||videos[0];
+     var src=base+"/api/torrents/"+encodeURIComponent(id)+"/files/"+selected.index+"/stream";
+     cleanPrevious();backendJobId=id;video.src=src;showVideo(selected.name);setSourceKey("backend:"+id+":"+selected.index);
+     say("تم جلب بيانات الملف من Python Backend — جارٍ انتظار أجزاء الفيديو");
+     video.play().catch(function(){say("الملف جاهز؛ اضغط تشغيل لبدء البث");});
+    }
+    backendFileSelect.onchange=playSelected;backendFileSelect.value=String(videos[0].index);playSelected();
+    return;
+   }
+   say("Backend: "+(data.state==="metadata"?"جارٍ قراءة البيانات":"جارٍ الاتصال بالأقران")+" — "+(data.peers||0)+" أقران");
+   if(attempts>240){stopBackendPoll();loading(false);say("انتهت مهلة انتظار بيانات التورنت من الخادم",true);}
+  }catch(error){stopBackendPoll();loading(false);say("خطأ Backend: "+(error.message||error),true);}
+ }
+ await tick();if(backendPollTimer===null&&attempts<=240)backendPollTimer=setInterval(tick,2000);
+}
+async function startBackendMagnet(){
+ var magnet=magnetInput.value.trim();if(!/^magnet:\?/i.test(magnet)){say("أدخل رابط Magnet صحيحًا",true);return;}
+ var base;try{base=backendBase();}catch(e){say(e.message,true);return;}
+ stopBackendPoll();cleanPrevious();loading(true,"جارٍ إرسال رابط Magnet إلى Python Backend…");
+ try{
+  var response=await fetch(base+"/api/torrents",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({magnet:magnet})});
+  var data=await response.json().catch(function(){return {};});
+  if(!response.ok)throw new Error(data.detail||("Backend HTTP "+response.status));
+  backendJobId=data.id;say("وصل الرابط إلى الخادم — جارٍ قراءة بيانات التورنت");await pollBackend(base,data.id);
+ }catch(e){loading(false);say("تعذر الاتصال بـ Python Backend: "+(e.message||e),true);}
+}
+if(playBackendMagnet)playBackendMagnet.addEventListener("click",startBackendMagnet);
+
 function say(message,isError){status.textContent=message;status.style.color=isError?"#ff9b9b":"#e7c27c";}
 function clearSubtitle(){if(subtitleTrack){subtitleTrack.removeAttribute("src");try{subtitleTrack.track.mode="disabled";}catch(e){}}if(subtitleUrl){URL.revokeObjectURL(subtitleUrl);subtitleUrl=null;}if(captionToggle)captionToggle.hidden=true;}
 function setSourceKey(key){
