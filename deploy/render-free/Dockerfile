@@ -15,7 +15,7 @@ COPY requirements.txt .
 RUN python3 -m pip install --no-cache-dir --break-system-packages -r requirements.txt
 
 COPY app.py .
-RUN mkdir -p /data/torrents && chmod 777 /data/torrents
+RUN mkdir -p /tmp/alezz-torrents && chmod 777 /tmp/alezz-torrents
 
-EXPOSE 7860
-CMD ["sh", "-c", "python3 -m uvicorn app:app --host 0.0.0.0 --port \\"${PORT:-10000}\\""]
+EXPOSE 10000
+CMD ["sh", "-c", "python3 -m uvicorn app:app --host 0.0.0.0 --port ${PORT:-10000}"]
