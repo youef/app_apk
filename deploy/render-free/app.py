@@ -273,7 +273,9 @@ async def stream_file(job_id: str, file_index: int, request: Request, download: 
     file_offset = int(fs.file_offset(file_index))
     piece_length = int(ti.piece_length())
     handle.file_priority(file_index, 7)
-    handle.set_sequential_download(True)
+    # Honor browser byte-range requests (including seeks) instead of forcing
+    # the torrent to download strictly from byte zero.
+    handle.set_sequential_download(False)
     job["last_seen"] = time.time()
     path = job["path"] / fs.file_path(file_index)
 
@@ -282,6 +284,11 @@ async def stream_file(job_id: str, file_index: int, request: Request, download: 
         try:
             while cursor <= end:
                 piece = (file_offset + cursor) // piece_length
+                # Prioritize the requested piece and a small read-ahead window.
+                handle.piece_priority(piece, 7)
+                for ahead in range(1, 4):
+                    if piece + ahead < ti.num_pieces():
+                        handle.piece_priority(piece + ahead, 6)
                 started_wait = time.monotonic()
                 await _wait_for_piece(handle, piece)
                 piece_end = min(end + 1, ((file_offset + cursor) // piece_length + 1) * piece_length - file_offset)
