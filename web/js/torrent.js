@@ -48,7 +48,7 @@ function renderBlobFallback(file,previousError){
  Promise.resolve(blobPromise).then(function(blob){
   objectUrl=URL.createObjectURL(blob);video.src=objectUrl;showVideo(file.name);
   say("اكتمل تجهيز الملف — اضغط تشغيل");
- }).catch(function(err){say("تعذر تجهيز الفيديو: "+((err&&err.message)|| (previousError&&previousError.message)||"فشل تنزيل أجزاء الملف")),true);});
+ }).catch(function(err){say("تعذر تجهيز الفيديو: "+((err&&err.message)|| (previousError&&previousError.message)||"فشل تنزيل أجزاء الملف"),true);});
 }
 function populateFiles(torrent){
  var videos=torrent.files.filter(isVideoFile).sort(function(a,b){return b.length-a.length;});
