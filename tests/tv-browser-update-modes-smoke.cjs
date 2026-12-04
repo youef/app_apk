@@ -15,9 +15,9 @@ assert.match(up,/private void openBrowserDownload\(\)/);
 assert.match(up,/browser\.addCategory\(Intent\.CATEGORY_BROWSABLE\)/);
 assert.match(up,/new Intent\(Intent\.ACTION_VIEW,Uri\.parse\(url\)\)/);
 const prompt=up.slice(up.indexOf("private void showAvailable(boolean manual)"),up.indexOf("/**\n     * DownloadManager queries",up.indexOf("private void showAvailable(boolean manual)")));
-assert.match(prompt,/setPositiveButton\("فتح APK في المتصفح"/);
-assert.match(prompt,/openBrowserDownload\(\)/);
-assert.doesNotMatch(prompt,/beginDownload\(\)/,"no in-app DownloadManager update from prompt");
+assert.match(prompt,/setPositiveButton\("تنزيل داخل التطبيق"/);
+assert.match(prompt,/beginDownload\(\)/);\nassert.match(prompt,/setNeutralButton\("فتح APK في المتصفح"/);\nassert.match(prompt,/openBrowserDownload\(\)/,"browser is a fallback, not the primary update path");
+assert.match(up,/private void beginDownload\(\)[\\s\\S]*?new DownloadManager\\.Request/,"APK downloads inside the app");\nassert.match(up,/if\\(!trustedUrl\\(releaseUrl\\)\\)/,"download URL is revalidated before enqueue");\nassert.match(up,/verifyAndInstall\(\)/,"download is verified before Android installer");\nassert.doesNotMatch(prompt,/لا يُنزّل العز TV الملف داخليًا/);
 assert.doesNotMatch(prompt,/تحديث إلزامي/);
 assert.match(prompt,/setCancelable\(true\)/);
 for(const key of ["settings:apk-off","settings:apk-manual","settings:apk-auto-checks","settings:app-update"]){
