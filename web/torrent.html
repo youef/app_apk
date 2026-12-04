@@ -17,7 +17,7 @@
   <section class="intro">
     <span class="eyebrow">AL EZZ PLAYER</span>
     <h1>شغّل ملفاتك <em>بطريقتك.</em></h1>
-    <p>مشغل فيديو خاص بملفاتك وروابطك المباشرة، مع دعم Magnet للأقران المتوافقين مع WebRTC.</p>
+    <p>مشغل فيديو خاص بملفاتك وروابطك المباشرة، مع دعم روابط .torrent وMagnet للأقران المتوافقين مع WebRTC.</p>
   </section>
   <section class="layout">
     <div class="player-card">
@@ -50,7 +50,16 @@
         <button class="primary" id="playUrl">تشغيل الرابط</button>
       </section>
       <section class="panel">
-        <div class="panel-head"><span>03</span><div><h2>Magnet / WebTorrent</h2><p>للتورنت المصرح به والمتوافق مع WebRTC</p></div></div>
+        <div class="panel-head"><span>03</span><div><h2>ملف تورنت .torrent</h2><p>الصق رابط الملف أو اختره من جهازك</p></div></div>
+        <label class="field-label" for="torrentUrlInput">رابط ملف التورنت</label>
+        <input id="torrentUrlInput" type="url" dir="ltr" placeholder="https://example.com/file.torrent" autocomplete="url">
+        <button class="primary" id="playTorrentUrl">قراءة الرابط وتشغيله</button>
+        <label class="filepick" for="torrentFileInput"><b>＋</b><span>أو اختر ملف .torrent من الجهاز</span><small>يُقرأ محليًا دون رفعه</small></label>
+        <input id="torrentFileInput" type="file" accept=".torrent,application/x-bittorrent" hidden>
+        <p class="fine">إذا منع موقع الاستضافة طلب الرابط من المتصفح (CORS)، نزّل ملف .torrent واختره من جهازك.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><span>04</span><div><h2>Magnet / WebTorrent</h2><p>للتورنت المصرح به والمتوافق مع WebRTC</p></div></div>
         <label class="field-label" for="magnetInput">رابط Magnet</label>
         <textarea id="magnetInput" dir="ltr" rows="3" placeholder="magnet:?xt=urn:btih:..."></textarea>
         <button class="primary" id="playMagnet">اتصال وتشغيل</button>
@@ -59,7 +68,7 @@
           <div><span>المكتمل</span><b id="torrentProgress">0%</b></div>
           <div><span>الأقران</span><b id="peerCount">0</b></div>
         </div>
-        <p class="fine">قد لا يعمل Magnet تقليدي إذا لم تتوفر أقران WebRTC أو Web Seeds. لا يمكن للمتصفح الاتصال بكل شبكات BitTorrent التقليدية.</p>
+        <p class="fine">قد لا يعمل كل تورنت تقليدي داخل المتصفح؛ يلزم توفر أقران WebRTC أو Web Seeds. تشغيل التورنت لا يعني توفر المصدر أو امتلاك حق الوصول إليه.</p>
       </section>
     </aside>
   </section>
