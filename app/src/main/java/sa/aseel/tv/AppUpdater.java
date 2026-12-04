@@ -221,9 +221,13 @@ public final class AppUpdater {
         prompting=true;
         AlertDialog.Builder builder=new AlertDialog.Builder(activity)
             .setTitle("تحديث اختياري للعز TV")
-            .setMessage("الإصدار "+version+" متاح."+(notes.isEmpty()?"":"\n\n"+notes)+
-                "\n\nسيُفتح رابط APK الرسمي في متصفح التلفزيون، ثم تفتح ملفه من التنزيلات وتوافق على التثبيت. لا يُنزّل العز TV الملف داخليًا.")
-            .setPositiveButton("فتح APK في المتصفح",(d,w)->{
+            .setMessage("الإصدار "+version+" متاح."+(notes.isEmpty()?"":"\\n\\n"+notes)+
+                "\\n\\nسيُنزل التطبيق ملف APK داخليًا مع عرض التقدم، ثم يتحقق من البصمة ومعرّف الحزمة وشهادة التوقيع. بعد التحقق يفتح مثبت Android لتأكيد التحديث؛ لا يمكن التثبيت بصمت.")
+            .setPositiveButton("تنزيل داخل التطبيق",(d,w)->{
+                prompting=false;
+                beginDownload();
+            })
+            .setNeutralButton("فتح APK في المتصفح",(d,w)->{
                 prompting=false;
                 openBrowserDownload();
             })
@@ -241,7 +245,7 @@ public final class AppUpdater {
         if(!manual)preferences.edit().putLong("last_auto_prompt_at",now).apply();
         dialog.show();
     }
-    /** Browser owns the download; Android owns the installer. No DownloadManager pause loop. */
+    /** Optional browser fallback for TV firmware whose DownloadManager cannot follow GitHub redirects. */
     private void openBrowserDownload(){
         if(selected==null)return;
         final String url=selected.optString("download_url","");
@@ -254,11 +258,11 @@ public final class AppUpdater {
             browser.addCategory(Intent.CATEGORY_BROWSABLE);
             browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(browser);
-            say("نزّل APK في المتصفح، ثم افتح الملف من التنزيلات واختر «تحديث». قد يلزم السماح بالتثبيت من المتصفح.");
+            say("نزّل APK الرسمي، ثم افتحه من التنزيلات ووافق على التحديث. قد يلزم السماح بالتثبيت من المتصفح.");
         }catch(Exception e){
             Log.w(TAG,"No compatible TV browser for APK download",e);
             new AlertDialog.Builder(activity).setTitle("لا يوجد متصفح متوافق")
-                .setMessage("ثبّت متصفحًا على التلفزيون، أو نزّل APK الرسمي من GitHub على جوالك وانقله إلى التلفزيون. لا يمكن تثبيت ملف بدون موافقة Android.")
+                .setMessage("يمكن تنزيل APK الرسمي من GitHub على جوالك ونقله إلى التلفزيون. لا يمكن تثبيت ملف بدون موافقة Android.")
                 .setPositiveButton("حسنًا",null).show();
         }
     }
@@ -397,7 +401,10 @@ public final class AppUpdater {
             cleanupTemporaryApks();
             // Let Android DownloadManager manage its own cache directory.
             // Android TV firmware may prohibit /Android/data even for the owning app.
-            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(selected.getString("download_url")));
+            String releaseUrl=selected.optString("download_url","");
+            if(!trustedUrl(releaseUrl))throw new SecurityException("رابط APK غير موثوق");
+            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(releaseUrl));
+            request.setMimeType("application/vnd.android.package-archive");
             request.setTitle("العز TV — تحديث رسمي");
             request.setDescription(selected.optString("version_name","نسخة أحدث"));
             request.setAllowedOverMetered(true);
@@ -413,7 +420,7 @@ public final class AppUpdater {
             say("بدأ تنزيل التحديث. ستبقى بياناتك محفوظة عند تثبيته على النسخة نفسها.");
         }catch(Exception e){
             downloadId=-1;downloading=false;forgetDownload();
-            say("فشل بدء التنزيل: "+e.getMessage());
+            say("تعذر بدء التنزيل الداخلي: "+e.getMessage()+" • أعد المحاولة أو استخدم خيار المتصفح.");
             if(requiredUpdate)handler.postDelayed(()->showAvailable(true),900L);
         }
     }
