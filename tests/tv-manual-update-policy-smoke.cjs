@@ -22,6 +22,9 @@ assert.match(up,/MessageDigest\.getInstance\("SHA-256"\)/,"Downloaded APK digest
 const resume=up.slice(up.indexOf("public void onResume()"),up.indexOf("public void onPause()"));
 assert.match(resume,/restoreDownload\(\)/,"pending DownloadManager task is restored after process restart");
 assert.doesNotMatch(resume,/cancelPendingDownload\(\)/,"resuming the app must not cancel its own active update");
+const resume=up.slice(up.indexOf("public void onResume()"),up.indexOf("public void onPause()"));
+assert.match(resume,/restoreDownload\(\)/,"pending DownloadManager task is restored after process restart");
+assert.doesNotMatch(resume,/cancelPendingDownload\(\)/,"resuming the app must not cancel its own active update");
 assert.match(up,/public void cancelPendingDownload\(\)/);
 assert.match(up,/manager\.remove\(id\)/,"Stuck download must be cancellable without removing the app");
 assert.match(up,/DownloadManager\.STATUS_PAUSED/);
