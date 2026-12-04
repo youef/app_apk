@@ -2224,6 +2224,7 @@ public final class TVHomeActivity extends Activity {
         java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US);
         return format.format(new java.util.Date());
     }
+    /** Full-width cinematic detail hero with TV-remote-first actions. */
     private void detail(final JSONObject item){
         if("series".equals(kind(item))){episodes(item);return;}
         if("youtube".equals(kind(item))){openYouTube(item);return;}
@@ -2232,29 +2233,81 @@ public final class TVHomeActivity extends Activity {
         final boolean missingMovieSource="movie".equals(kind(item)) &&
             !StreamQuality.isDirectUrl(value(item,"stream_url")) &&
             !YouTubeLink.usable(value(item,"youtube_url"));
-        heading(label(item),"channel".equals(kind(item))?("official_link".equals(value(item,"playback_mode"))?"↗ صفحة مشاهدة خارجية":"● قناة مباشرة"):
-            missingMovieSource?"فيلم • البوستر متاح والتشغيل قريبًا":"فيلم • مشاهدة مباشرة");
-        LinearLayout hero=row();content.addView(hero,space(-1,dp(240),7));
-        CinemaPosterView poster=new CinemaPosterView(this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        hero.addView(poster,new LinearLayout.LayoutParams(dp(190),dp(235)));
-        String image=value(item,"poster_url");if(image.startsWith("https://"))PosterLoader.load(poster,image);
-        LinearLayout info=column();hero.addView(info,new LinearLayout.LayoutParams(0,-1,1));
-        info.addView(text(value(item,"description"),16,MUTED,false),space(-1,-2,9));
-        Button play=primaryButton(missingMovieSource?"◌ قريبًا • المصدر قيد التحديث":
-            "official_link".equals(value(item,"playback_mode"))?"↗ فتح صفحة المشاهدة":"▶ ابدأ المشاهدة");
-        info.addView(play,space(dp(260),dp(56),7));
+        String type="channel".equals(kind(item))?
+            ("official_link".equals(value(item,"playback_mode"))?"صفحة مشاهدة رسمية":"بث مباشر"):
+            missingMovieSource?"المصدر قيد التحديث":"فيلم";
+        FrameLayout hero=new FrameLayout(this);
+        hero.setBackgroundDrawable(bg(0xFF17121B,0xAA8E3047,22));
+        hero.setClipChildren(true);
+        ImageView backdrop=new ImageView(this);
+        backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        hero.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));
+        String background=value(item,"backdrop_url");
+        if(background.isEmpty())background=value(item,"poster_url");
+        if(background.startsWith("https://"))PosterLoader.load(backdrop,background);
+        View shade=new View(this);
+        shade.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0xE9090810,0xC60D0A13,0x8D100B14}));
+        hero.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout layout=row();
+        layout.setGravity(Gravity.CENTER_VERTICAL);
+        layout.setPadding(dp(27),dp(19),dp(27),dp(19));
+        CinemaPosterView poster=new CinemaPosterView(this);
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.setBackgroundDrawable(bg(0xFF32232E,0x99E36A83,13));
+        String posterUrl=value(item,"poster_url");
+        if(posterUrl.startsWith("https://"))PosterLoader.load(poster,posterUrl);
+        layout.addView(poster,space(dp(170),dp(225),5));
+        LinearLayout info=column();
+        info.setPadding(dp(20),0,dp(14),0);
+        info.addView(text("العز TV  •  "+type,13,0xFFFF9BAD,true),space(-1,dp(29),1));
+        TextView title=text(label(item),31,WHITE,true);
+        title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(title,space(-1,dp(75),1));
+        String year=value(item,"release_year");
+        if(year.isEmpty())year=value(item,"year");
+        String quality=value(item,"quality");
+        String category=value(item,"category_name");
+        String meta=(year.isEmpty()?"":year+"   •   ")+(quality.isEmpty()?"":quality+"   •   ")+
+            (category.isEmpty()?"":category);
+        if(meta.isEmpty())meta=type;
+        info.addView(text(meta,14,0xFFF2C8D1,false),space(-1,dp(31),1));
+        TextView description=text(value(item,"description"),15,0xFFE0DCE5,false);
+        description.setMaxLines(4);description.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(description,space(-1,dp(82),2));
+        LinearLayout actions=row();
+        Button play=primaryButton(missingMovieSource?"◌ المصدر قيد التحديث":
+            "official_link".equals(value(item,"playback_mode"))?"↗ فتح صفحة المشاهدة":"▶ شاهد الآن");
+        play.setTag("detail:play");
+        actions.addView(play,space(dp(205),dp(55),3));
         play.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
-            if(missingMovieSource) UnavailableVideoActivity.show(TVHomeActivity.this,"movie",label(item));
+            if(missingMovieSource)UnavailableVideoActivity.show(TVHomeActivity.this,"movie",label(item));
             else play(item);
         }});
-        Button favorite=button(isFavorite(item)?"♥ إزالة من قائمتي":"♡ أضف إلى قائمتي");
-        info.addView(favorite,space(dp(260),dp(50),7));
+        Button favorite=button(isFavorite(item)?"♥ في قائمتي":"♡ أضف إلى قائمتي");
+        favorite.setTag("detail:favorite");
+        actions.addView(favorite,space(dp(175),dp(55),3));
         favorite.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
-            toggleFavorite(item);favorite.setText(isFavorite(item)?"♥ إزالة من قائمتي":"♡ أضف إلى قائمتي");
+            toggleFavorite(item);
+            favorite.setText(isFavorite(item)?"♥ في قائمتي":"♡ أضف إلى قائمتي");
         }});
-        Button back=button("رجوع إلى القسم");
-        info.addView(back,space(dp(260),dp(50),7));
+        Button back=button("رجوع");
+        actions.addView(back,space(dp(110),dp(55),3));
         back.setOnClickListener(new View.OnClickListener(){public void onClick(View v){closeDetails();}});
+        info.addView(actions,space(-1,dp(65),3));
+        layout.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        hero.addView(layout,new FrameLayout.LayoutParams(-1,-1));
+        content.addView(hero,space(-1,dp(300),7));
+        ArrayList<JSONObject> related=new ArrayList<JSONObject>();
+        ArrayList<JSONObject> source="series".equals(kind(item))?series:movies;
+        for(JSONObject candidate:source){
+            if(!value(candidate,"id").equals(value(item,"id")) &&
+                (category.isEmpty()||category.equals(value(candidate,"category_name")))){
+                related.add(candidate);
+                if(related.size()>=12)break;
+            }
+        }
+        homeShelf("قد يعجبك أيضاً","أعمال أخرى من مكتبة العز",related);
         play.requestFocus();
     }
     private void episodes(final JSONObject show){
