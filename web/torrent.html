@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#100b13">
 <title>مشغل الملفات | العز TV</title>
 <link rel="icon" href="assets/al-ezz-app-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/torrent.css">
+<link rel="stylesheet" href="css/torrent.css?v=player-plus-20261204">
 </head>
 <body>
 <header class="top">
@@ -22,13 +22,13 @@
   <section class="layout">
     <div class="player-card">
       <div class="stage" id="dropZone">
-        <video id="video" controls playsinline preload="metadata"></video>
+        <video id="video" controls playsinline preload="metadata"><track id="subtitleTrack" kind="subtitles" srclang="ar" label="الترجمة العربية"></video>
         <div class="placeholder" id="placeholder"><span class="playmark">▶</span><strong>مساحة المشاهدة</strong><small>اختر ملفًا أو أضف رابطًا للبدء</small></div>
         <div class="busy" id="busy" hidden><i></i><span id="busyText">جارٍ تجهيز الفيديو…</span></div>
       </div>
       <div class="now">
         <div><small>يُعرض الآن</small><strong id="mediaName">لم يتم اختيار فيديو</strong></div>
-        <span class="status" id="status" role="status" aria-live="polite">جاهز</span>
+        <div class="now__actions"><span class="status" id="status" role="status" aria-live="polite">جاهز</span><button class="resume-btn" id="resumeButton" type="button" hidden>استئناف المشاهدة</button></div>
       </div>
       <div class="progress"><i id="progressBar"></i></div>
       <p class="notice">استخدم ملفات ومصادر تملك حق الوصول إليها. المشغل لا يتجاوز DRM أو الاشتراكات.</p>
@@ -40,13 +40,20 @@
         <input id="fileInput" type="file" accept="video/*,.mkv,.mov,.m4v,.3gp" hidden>
       </section>
       <section class="panel">
-        <div class="panel-head"><span>02</span><div><h2>رابط فيديو مباشر</h2><p>رابط HTTP(S) لملف فيديو متاح لك</p></div></div>
+        <div class="panel-head"><span>02</span><div><h2>الترجمة الخارجية</h2><p>أضف ملف ترجمة عربي أو أجنبي بصيغة VTT أو SRT</p></div></div>
+        <label class="filepick" for="subtitleInput"><b>＋</b><span>اختيار ملف الترجمة</span><small>VTT · SRT — تتم المعالجة داخل جهازك</small></label>
+        <input id="subtitleInput" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" hidden>
+        <button class="primary" id="captionToggle" type="button" hidden>إظهار الترجمة</button>
+        <p class="fine">تُعرض الترجمة عبر إمكانات المتصفح. دعم الترميز العربي يعتمد على الملف والمتصفح.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><span>03</span><div><h2>رابط فيديو مباشر</h2><p>رابط HTTP(S) لملف فيديو متاح لك</p></div></div>
         <label class="field-label" for="urlInput">رابط الفيديو</label>
         <input id="urlInput" type="url" dir="ltr" placeholder="https://example.com/video.mp4" autocomplete="url">
         <button class="primary" id="playUrl">تشغيل الرابط</button>
       </section>
       <section class="panel">
-        <div class="panel-head"><span>03</span><div><h2>ملف تورنت .torrent</h2><p>الصق رابط الملف أو اختره من الجهاز</p></div></div>
+        <div class="panel-head"><span>04</span><div><h2>ملف تورنت .torrent</h2><p>الصق رابط الملف أو اختره من الجهاز</p></div></div>
         <label class="field-label" for="torrentUrlInput">رابط ملف التورنت</label>
         <input id="torrentUrlInput" type="url" dir="ltr" placeholder="https://example.com/file.torrent" autocomplete="url">
         <button class="primary" id="playTorrentUrl">تنزيل بيانات التورنت وقراءتها</button>
@@ -59,7 +66,7 @@
         <p class="fine">إذا منع الموقع الوصول المباشر (CORS)، نزّل ملف .torrent ثم اختره من جهازك.</p>
       </section>
       <section class="panel">
-        <div class="panel-head"><span>04</span><div><h2>Magnet / WebTorrent</h2><p>لأقران WebRTC المتوافقين</p></div></div>
+        <div class="panel-head"><span>05</span><div><h2>Magnet / WebTorrent</h2><p>لأقران WebRTC المتوافقين</p></div></div>
         <label class="field-label" for="magnetInput">رابط Magnet</label>
         <textarea id="magnetInput" dir="ltr" rows="3" placeholder="magnet:?xt=urn:btih:..."></textarea>
         <button class="primary" id="playMagnet">اتصال وتشغيل</button>
@@ -75,6 +82,6 @@
 </main>
 <footer>العز TV · مشغل شخصي للملفات والمصادر المصرّح بها</footer>
 <script src="https://cdn.jsdelivr.net/npm/webtorrent@2.5.19/webtorrent.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/webtorrent@2.5.19/webtorrent.min.js';"></script>
-<script src="js/torrent.js"></script>
+<script src="js/torrent.js?v=player-plus-20261204"></script>
 </body>
 </html>
