@@ -206,8 +206,23 @@ async def add_torrent(payload: AddTorrent, request: Request) -> dict[str, Any]:
             "created": time.time(),
             "last_seen": time.time(),
             "name": "",
+            "magnet": magnet,
         }
     return {"id": job_id, "state": "metadata", "poll": f"/api/torrents/{job_id}"}
+
+
+@app.get("/api/torrents")
+async def list_torrents(request: Request) -> dict[str, Any]:
+    """List active in-memory torrent jobs for the authenticated owner."""
+    _authorize(request)
+    items = []
+    for job in list(JOBS.values()):
+        item = _torrent_status(job)
+        item["created"] = int(job.get("created", 0))
+        item["magnet"] = job.get("magnet", "")
+        items.append(item)
+    items.sort(key=lambda item: item.get("created", 0), reverse=True)
+    return {"items": items, "active": len(items), "limit": MAX_ACTIVE}
 
 
 @app.get("/api/torrents/{job_id}")
