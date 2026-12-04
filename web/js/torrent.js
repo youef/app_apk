@@ -134,7 +134,16 @@ function attachTorrentEvents(torrent){
  },1500);
 }
 function startTorrent(torrentId,sourceLabel){
- if(!window.WebTorrent){say("تعذر تحميل محرك التورنت. تحقق من الاتصال وأعد تحميل الصفحة.",true);return;}
+ if(!window.WebTorrent){
+  if(window.__webtorrentReady){
+   loading(true,"جارٍ تحميل محرك التورنت…");say("جارٍ تجهيز محرك التورنت من مصدر بديل");
+   window.__webtorrentReady.then(function(){loading(false);startTorrent(torrentId,sourceLabel);}).catch(function(err){
+    loading(false);say((err&&err.message)||"تعذر تحميل محرك التورنت. تحقق من الاتصال وأعد تحميل الصفحة.",true);
+   });
+   return;
+  }
+  say("تعذر تحميل محرك التورنت. تحقق من الاتصال وأعد تحميل الصفحة.",true);return;
+ }
  if(WebTorrent.WEBRTC_SUPPORT===false){say("هذا المتصفح لا يدعم WebRTC. جرّب متصفح Chrome حديثًا أو تطبيق Android الأصلي.",true);return;}
  cleanPrevious();
  if(client){try{client.destroy();}catch(e){}client=null;}
