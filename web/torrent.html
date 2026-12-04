@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#100b13">
 <title>مشغل الملفات المطوّر | العز TV</title>
 <link rel="icon" href="assets/al-ezz-app-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/torrent.css?v=player-plus-20261204">
+<link rel="stylesheet" href="css/torrent.css?v=player-plus-20261205f">
 </head>
 <body>
 <header class="top">
@@ -30,7 +30,7 @@
         <div><small>يُعرض الآن</small><strong id="mediaName">لم يتم اختيار فيديو</strong></div>
         <div class="now__actions"><span class="status" id="status" role="status" aria-live="polite">جاهز</span><button class="resume-btn" id="resumeButton" type="button" hidden>استئناف المشاهدة</button></div>
       </div>
-      <div class="progress"><i id="progressBar"></i></div>
+      <div class="playback-actions" id="playbackActions" hidden><div class="playback-actions__head"><strong>خيارات تشغيل الملف</strong><span id="backendCompatibilityNote">إذا لم يعمل التشغيل داخل المتصفح، استخدم مشغلًا خارجيًا.</span></div><div class="playback-actions__buttons"><button class="secondary-action" id="copyStreamButton" type="button">نسخ رابط البث لـ VLC</button><a class="secondary-action" id="downloadStreamLink" href="#" rel="noopener">تنزيل الملف</a></div><small>في VLC: افتح «وسائط» ثم «فتح موقع شبكة» والصق رابط البث المنسوخ. اترك صفحة المشغل مفتوحة أثناء المشاهدة.</small></div><div class="progress"><i id="progressBar"></i></div>
       <p class="notice">استخدم ملفات ومصادر تملك حق الوصول إليها. المشغل لا يتجاوز DRM أو الاشتراكات.</p><p class="notice player-shortcuts">اختصارات: Space تشغيل/إيقاف · ← / → تقديم أو ترجيع 10 ثوانٍ · M كتم الصوت · F ملء الشاشة. يمكن إسقاط ملف فيديو أو تورنت أو ترجمة على المشغل.</p>
     </div>
     <aside class="controls">
@@ -119,6 +119,6 @@ window.__webtorrentReady = (async function () {
   }
 })();
 </script>
-<script src="js/torrent.js?v=player-plus-20261205e"></script>
+<script src="js/torrent.js?v=player-plus-20261205f"></script>
 </body>
 </html>
