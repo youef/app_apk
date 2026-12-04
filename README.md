@@ -93,3 +93,8 @@ APK الجديد حزمة مستقلة عن v7 لأن شهادات Debug كان�
 ## مشغل الملفات الشخصي
 
 أُضيف مشغل مستقل للملفات المحلية والروابط المباشرة وMagnet المتوافق مع WebRTC داخل `web/torrent.html`. افتحه من خيار «مشغل الملفات» في شريط التنقل. راجع [توثيق المشغل](docs/WEBTORRENT_PLAYER.md) للقيود التقنية والتوافق. لا يعمل كل Magnet داخل المتصفح، ولا يوفّر المشغل تجاوز DRM أو الوصول إلى محتوى مدفوع.
+
+
+## البث السحابي عبر Webtor
+
+أُضيفت صفحة [البث السحابي](web/stream.html) التي تتصل بنسخة Webtor مستضافة ذاتيًا عبر Embed SDK، مع إعداد Docker Compose في `deploy/webtor/` ودليل النشر في [WEBTOR_STREAMING_SETUP.md](docs/WEBTOR_STREAMING_SETUP.md). يلزم خادم Linux ونطاق HTTPS وإعداد أسرار `.env`؛ GitHub Pages وحده لا يستضيف محرك التورنت أو التخزين.
