@@ -61,10 +61,69 @@ async function startBackendMagnet(){
   var response=await fetch(base+"/api/torrents",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},backendHeaders()),body:JSON.stringify({magnet:magnet})});
   var data=await response.json().catch(function(){return {};});
   if(!response.ok)throw new Error(data.detail||("Backend HTTP "+response.status));
-  backendJobId=data.id;say("وصل الرابط إلى الخادم — جارٍ قراءة بيانات التورنت");await pollBackend(base,data.id);
+  backendJobId=data.id;rememberBackendMagnet(magnet,magnetLabel(magnet));refreshBackendJobs();say("وصل الرابط إلى الخادم — جارٍ قراءة بيانات التورنت");await pollBackend(base,data.id);
  }catch(e){loading(false);say("تعذر الاتصال بـ Python Backend: "+(e.message||e),true);}
 }
 if(playBackendMagnet)playBackendMagnet.addEventListener("click",startBackendMagnet);
+
+var backendJobsList=document.getElementById("backendJobsList"),refreshBackendJobsButton=document.getElementById("refreshBackendJobs");
+function readBackendHistory(){try{var value=JSON.parse(localStorage.getItem("alezz.torrent.history.v1")||"[]");return Array.isArray(value)?value:[];}catch(e){return [];}}
+function writeBackendHistory(items){try{localStorage.setItem("alezz.torrent.history.v1",JSON.stringify(items.slice(0,30)));}catch(e){}}
+function magnetLabel(magnet){try{var match=String(magnet||"").match(/[?&]dn=([^&]+)/i);if(match)return decodeURIComponent(match[1].replace(/\+/g," "));}catch(e){}return "تورنت محفوظ";}
+function rememberBackendMagnet(magnet,label){var items=readBackendHistory().filter(function(item){return item.magnet!==magnet;});items.unshift({magnet:magnet,label:label||magnetLabel(magnet),updatedAt:Date.now()});writeBackendHistory(items);}
+function removeBackendHistory(magnet){writeBackendHistory(readBackendHistory().filter(function(item){return item.magnet!==magnet;}));}
+function jobStateLabel(item){if(item.state==="metadata")return "قراءة البيانات";if(item.state==="downloading")return "نشط / جارٍ التنزيل";if(item.state==="error")return "خطأ";return item.state||"نشط";}
+function renderBackendJobs(activeItems){
+ if(!backendJobsList)return;
+ var history=readBackendHistory(),activeMagnets={};
+ (activeItems||[]).forEach(function(item){if(item.magnet)activeMagnets[item.magnet]=true;});
+ backendJobsList.innerHTML="";
+ var rows=(activeItems||[]).map(function(item){return {active:true,item:item,magnet:item.magnet||"",label:item.name||magnetLabel(item.magnet)};});
+ history.forEach(function(item){if(!activeMagnets[item.magnet])rows.push({active:false,item:item,magnet:item.magnet,label:item.label||magnetLabel(item.magnet)});});
+ if(!rows.length){var empty=document.createElement("p");empty.className="jobs-empty";empty.textContent="لا توجد طلبات نشطة أو روابط محفوظة حتى الآن.";backendJobsList.appendChild(empty);return;}
+ rows.forEach(function(row){
+  var card=document.createElement("div");card.className="backend-job";
+  var top=document.createElement("div");top.className="backend-job__top";
+  var name=document.createElement("div");name.className="backend-job__name";name.textContent=row.label;
+  var state=document.createElement("span");state.className="backend-job__state";state.textContent=row.active?jobStateLabel(row.item):"محفوظ — غير نشط";
+  top.appendChild(name);top.appendChild(state);card.appendChild(top);
+  var meta=document.createElement("div");meta.className="backend-job__meta";
+  if(row.active){var p=Number(row.item.progress||0).toFixed(1);meta.textContent="التقدم "+p+"% · الأقران "+(row.item.peers||0)+" · السرعة "+formatBytes(row.item.download_speed||0)+"/s";}
+  else{meta.textContent="آخر حفظ: "+new Date(row.item.updatedAt||Date.now()).toLocaleString("ar");}
+  card.appendChild(meta);
+  var actions=document.createElement("div");actions.className="backend-job__actions";
+  var play=document.createElement("button");play.type="button";play.className="job-play";play.textContent=row.active?"تشغيل الطلب":"إعادة تشغيل الرابط";
+  play.addEventListener("click",function(){if(row.active)openExistingBackendJob(row.item.id);else{magnetInput.value=row.magnet;startBackendMagnet();}});
+  var del=document.createElement("button");del.type="button";del.className="job-delete";del.textContent=row.active?"حذف الطلب":"حذف من السجل";
+  del.addEventListener("click",function(){deleteBackendHistoryRow(row);});
+  actions.appendChild(play);actions.appendChild(del);card.appendChild(actions);backendJobsList.appendChild(card);
+ });
+}
+async function refreshBackendJobs(){
+ if(!backendJobsList)return;
+ try{
+  var base=backendBase(),response=await fetch(base+"/api/torrents",{cache:"no-store",headers:backendHeaders()});
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  var data=await response.json();renderBackendJobs(Array.isArray(data.items)?data.items:[]);
+ }catch(e){if(backendJobsList&&!backendJobsList.children.length){var empty=document.createElement("p");empty.className="jobs-empty";empty.textContent="تعذر جلب الطلبات: "+(e.message||e);backendJobsList.appendChild(empty);}say("تعذر تحديث قائمة التورنت: "+(e.message||e),true);}
+}
+async function openExistingBackendJob(id){
+ var base;try{base=backendBase();}catch(e){say(e.message,true);return;}
+ stopBackendPoll();cleanPrevious();backendJobId=id;loading(true,"جارٍ استعادة طلب التورنت…");say("جارٍ استعادة الطلب النشط من الخادم");await pollBackend(base,id);
+}
+async function deleteBackendHistoryRow(row){
+ var base;try{base=backendBase();}catch(e){say(e.message,true);return;}
+ if(row.active){
+  try{var response=await fetch(base+"/api/torrents/"+encodeURIComponent(row.item.id),{method:"DELETE",headers:backendHeaders(),cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);
+   if(backendJobId===row.item.id){stopBackendPoll();backendJobId=null;cleanPrevious();video.pause();video.removeAttribute("src");video.load();placeholder.hidden=false;mediaName.textContent="لم يتم اختيار فيديو";}
+  }catch(e){say("تعذر حذف الطلب: "+(e.message||e),true);return;}
+ }
+ if(row.magnet)removeBackendHistory(row.magnet);
+ await refreshBackendJobs();say(row.active?"تم حذف الطلب وإيقافه على الخادم":"تم حذف الرابط من السجل");
+}
+if(refreshBackendJobsButton)refreshBackendJobsButton.addEventListener("click",refreshBackendJobs);
+if(backendBaseInput&&backendApiKeyInput&&backendBaseInput.value&&backendApiKeyInput.value){refreshBackendJobs();setInterval(refreshBackendJobs,15000);}
+
 
 function say(message,isError){status.textContent=message;status.style.color=isError?"#ff9b9b":"#e7c27c";}
 function clearSubtitle(){if(subtitleTrack){subtitleTrack.removeAttribute("src");try{subtitleTrack.track.mode="disabled";}catch(e){}}if(subtitleUrl){URL.revokeObjectURL(subtitleUrl);subtitleUrl=null;}if(captionToggle)captionToggle.hidden=true;}
