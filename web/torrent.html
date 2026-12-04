@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#100b13">
 <title>مشغل الملفات المطوّر | العز TV</title>
 <link rel="icon" href="assets/al-ezz-app-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/torrent.css?v=player-plus-20261205f">
+<link rel="stylesheet" href="css/torrent.css?v=player-plus-20261205g">
 </head>
 <body>
 <header class="top">
@@ -75,6 +75,11 @@
         <label class="field-label" for="backendApiKeyInput">مفتاح الوصول الخاص بالخادم</label>
         <input id="backendApiKeyInput" type="password" dir="ltr" autocomplete="off" placeholder="ألصق مفتاح API هنا">
         <button class="primary" id="playBackendMagnet">تشغيل عبر Python Backend</button>
+        <div class="backend-jobs">
+          <div class="backend-jobs__head"><div><strong>طلبات التورنت</strong><small>النشطة على الخادم وسجل الروابط المحفوظة في هذا المتصفح</small></div><button type="button" id="refreshBackendJobs" class="jobs-refresh">تحديث</button></div>
+          <div id="backendJobsList" class="backend-jobs__list"><p class="jobs-empty">اضغط «تحديث» لعرض الطلبات.</p></div>
+          <p class="fine">الطلبات النشطة محفوظة مؤقتًا على الخادم وقد تختفي عند إعادة تشغيل الخدمة أو انتهاء المهلة. سجل الروابط محفوظ محليًا في متصفحك ويمكن تشغيلها مجددًا.</p>
+        </div>
         <select id="backendFileSelect" hidden aria-label="اختيار ملف الفيديو من الخادم"></select>
         <p class="fine">يتطلب نشر Backend على Render أولًا. احفظ رابط الخادم ومفتاح API هنا. قد تدخل الاستضافة المجانية في وضع السكون.</p>
         <div class="torrent-meta" id="torrentMeta" hidden>
