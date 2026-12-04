@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100b13"><title>البث الفوري | العز TV</title>
+<link rel="icon" href="assets/al-ezz-app-icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:dark;--gold:#e7c27c;--muted:#a9a6b0;--line:rgba(255,255,255,.1)}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 15% 0%,#382330 0,transparent 40%),#090a10;color:#f8f5ef;font-family:Tahoma,Arial,sans-serif}.top{height:70px;padding:0 clamp(16px,5vw,70px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#090a10b8}.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:800;font-size:20px}.brand img{width:40px}.brand b{color:var(--gold)}.back{color:var(--gold);text-decoration:none;font-size:13px}main{width:min(1100px,calc(100% - 30px));margin:auto}.hero{padding:38px 0 24px}.eyebrow{color:var(--gold);font-size:11px;letter-spacing:2px}.hero h1{font-size:clamp(30px,5vw,48px);margin:10px 0}.hero h1 em{font-style:normal;color:var(--gold)}.hero p{color:var(--muted);line-height:1.9;max-width:700px;font-size:13px}.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.8fr);gap:18px;align-items:start}.player,.panel{background:linear-gradient(145deg,#1c1e2b,#11121a);border:1px solid var(--line);border-radius:18px;overflow:hidden}.screen{background:#020307;aspect-ratio:16/9;min-height:230px;display:grid;place-items:center;position:relative}.screen iframe{width:100%;height:100%;border:0;position:absolute;inset:0}.empty{text-align:center;color:#bcb8c2;padding:20px}.empty b{display:block;color:var(--gold);font-size:36px;margin-bottom:10px}.playerfoot{padding:14px 17px;color:var(--muted);font-size:11px;line-height:1.8}.panel{padding:18px}.panel h2{font-size:16px;margin:0 0 7px}.panel p{font-size:11px;color:var(--muted);line-height:1.8;margin:0 0 16px}.label{display:block;color:#d4cfc5;font-size:11px;margin:12px 0 7px}input{width:100%;border:1px solid var(--line);border-radius:10px;background:#0b0c13;color:#fff;padding:12px;font:12px Tahoma,Arial,sans-serif;direction:ltr;text-align:left;outline:none}input:focus{border-color:var(--gold)}button,.open{display:block;width:100%;margin-top:11px;padding:12px;border:0;border-radius:10px;background:linear-gradient(110deg,#f0d394,#c89c55);color:#1a140b;font-weight:800;text-align:center;text-decoration:none;cursor:pointer}.secondary{background:#282632;color:#eee;border:1px solid var(--line)}.hint{font-size:10px!important;margin-top:12px!important}.state{min-height:20px;margin-top:12px;color:var(--gold);font-size:11px;line-height:1.7}.state.error{color:#ff9d9d}footer{text-align:center;color:#77747e;padding:28px 12px;font-size:10px}@media(max-width:800px){.layout{grid-template-columns:1fr}.hero{padding-top:26px}.screen{min-height:205px}}
+</style>
+</head>
+<body>
+<header class="top"><a class="brand" href="./"><img src="assets/al-ezz-app-icon.svg" alt=""><span>العز <b>TV</b></span></a><a class="back" href="./">العودة للرئيسية</a></header>
+<main>
+<section class="hero"><span class="eyebrow">AL EZZ · INSTANT STREAM</span><h1>شاهد مباشرة، <em>بدون انتظار.</em></h1><p>مشغل بث تورنت سحابي داخل العز TV. أضف Magnet أو رابط ملف تورنت، اختر ملف الفيديو، ثم ابدأ المشاهدة مع الترجمة والتحكم بالجودة حسب إعداد خادمك.</p></section>
+<section class="layout">
+<div class="player"><div class="screen" id="screen"><div class="empty" id="empty"><b>▶</b>سيظهر مشغل البث هنا<br><small>أدخل المصدر وعنوان خادم البث أولًا</small></div></div><div class="playerfoot">البث يتم عبر خادم Webtor الخاص بك؛ جهاز المشاهد يستقبل الفيديو عبر HTTPS ولا يحتاج إلى WebTorrent أو أقران WebRTC في المتصفح.</div></div>
+<aside class="panel"><h2>ابدأ البث</h2><p>اربط هذه الصفحة بنسخة Webtor المستضافة على خادمك. لا تستخدم خادمًا لا تملكه أو لا تملك إذن استخدامه.</p>
+<label class="label" for="server">عنوان خادم Webtor الخاص بك</label><input id="server" type="url" placeholder="https://stream.example.com" autocomplete="url">
+<label class="label" for="source">Magnet أو رابط .torrent مباشر</label><input id="source" type="text" placeholder="magnet:?xt=urn:btih:...">
+<label class="label" for="title">اسم العرض (اختياري)</label><input id="title" type="text" placeholder="اسم الفيديو">
+<button id="start">تشغيل البث الآن</button><a class="open secondary" id="openServer" href="#" target="_blank" rel="noopener" hidden>فتح واجهة Webtor الكاملة</a>
+<div class="state" id="state" role="status" aria-live="polite">بانتظار إدخال عنوان خادمك ومصدر تملك حق استخدامه.</div>
+<p class="hint">ملف .torrent المحلي: افتح واجهة Webtor الكاملة من الزر بعد إعداد الخادم، ثم ارفع الملف هناك. رابط .torrent المباشر يتطلب أن يسمح مصدره بطلبات CORS.</p>
+</aside>
+</section>
+</main><footer>العز TV · بث المصادر المصرّح بها فقط · لا يوجد تجاوز DRM أو اشتراكات</footer>
+<script>
+(function(){
+"use strict";
+var server=document.getElementById("server"),source=document.getElementById("source"),title=document.getElementById("title"),start=document.getElementById("start"),screen=document.getElementById("screen"),empty=document.getElementById("empty"),state=document.getElementById("state"),openServer=document.getElementById("openServer"),sdkLoading=null;
+function cleanBase(value){var u=new URL(value);if(u.protocol!=="https:"&&u.hostname!=="localhost"&&u.hostname!=="127.0.0.1")throw new Error("يجب استخدام HTTPS لخادم البث.");return u.href.replace(/\/$/,"");}
+function setState(msg,error){state.textContent=msg;state.className=error?"state error":"state";}
+function loadSdk(){if(window.webtor)return Promise.resolve();if(sdkLoading)return sdkLoading;sdkLoading=new Promise(function(resolve,reject){var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@webtor/embed-sdk-js/dist/index.min.js";s.async=true;s.onload=resolve;s.onerror=function(){reject(new Error("تعذر تحميل مشغل Webtor SDK"));};document.head.appendChild(s);});return sdkLoading;}
+start.addEventListener("click",function(){
+ var src=source.value.trim(),base;
+ if(!src){setState("أدخل رابط Magnet أو رابط .torrent أولًا.",true);return;}
+ try{base=cleanBase(server.value.trim());}catch(e){setState(e.message||"عنوان الخادم غير صالح.",true);return;}
+ if(!/^magnet:\?/i.test(src)&&!/^https:\/\//i.test(src)){setState("المصدر يجب أن يكون Magnet أو رابط HTTPS مباشر لملف .torrent.",true);return;}
+ start.disabled=true;setState("جارٍ الاتصال بخادم البث وتحميل المشغل…");
+ openServer.href=base;openServer.hidden=false;
+ loadSdk().then(function(){
+  screen.innerHTML='<div id="webtor-player" style="width:100%;height:100%;min-height:230px"></div>';
+  window.webtor=window.webtor||[];
+  var config={id:"webtor-player",baseUrl:base,width:"100%",height:"100%",lang:"ar",userLang:"ar",controls:true,header:true};
+  if(/^magnet:/i.test(src))config.magnet=src;else config.torrentUrl=src;
+  if(title.value.trim())config.title=title.value.trim();
+  window.webtor.push(config);
+  setState("تم إرسال المصدر إلى خادمك. انتظر قراءة الملفات وبدء البث.");
+ }).catch(function(e){setState(e.message||"تعذر تشغيل المشغل.",true);}).finally(function(){start.disabled=false;});
+});
+})();
+</script>
+</body></html>
