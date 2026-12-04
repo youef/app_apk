@@ -27,6 +27,7 @@
 <script>
 (function(){
 "use strict";
+window.webtor=window.webtor||[];
 var server=document.getElementById("server"),source=document.getElementById("source"),title=document.getElementById("title"),start=document.getElementById("start"),screen=document.getElementById("screen"),empty=document.getElementById("empty"),state=document.getElementById("state"),openServer=document.getElementById("openServer"),sdkLoading=null;
 function cleanBase(value){var u=new URL(value);if(u.protocol!=="https:"&&u.hostname!=="localhost"&&u.hostname!=="127.0.0.1")throw new Error("يجب استخدام HTTPS لخادم البث.");return u.href.replace(/\/$/,"");}
 function setState(msg,error){state.textContent=msg;state.className=error?"state error":"state";}
