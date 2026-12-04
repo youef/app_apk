@@ -10,6 +10,7 @@ if(backendBaseInput){try{backendBaseInput.value=localStorage.getItem("alezz.back
 function backendBase(){var value=(backendBaseInput&&backendBaseInput.value||"").trim();if(value.endsWith("/"))value=value.slice(0,-1);if(value.indexOf("https://")!==0)throw new Error("أدخل رابط Render بصيغة https://…onrender.com");try{new URL(value);}catch(e){throw new Error("رابط Backend غير صالح");}try{localStorage.setItem("alezz.backend.url",value);}catch(e){}return value;}
 function backendHeaders(){var key=(backendApiKeyInput&&backendApiKeyInput.value||"").trim();if(!key)throw new Error("أدخل مفتاح API الخاص بالخادم");try{localStorage.setItem("alezz.backend.key",key);}catch(e){}return {"X-API-Key":key};}
 function stopBackendPoll(){if(backendPollTimer){clearInterval(backendPollTimer);backendPollTimer=null;}}
+async function releaseBackendJob(base,id){if(!id)return;try{await fetch(base+"/api/torrents/"+encodeURIComponent(id),{method:"DELETE",headers:backendHeaders(),cache:"no-store"});}catch(e){}if(backendJobId===id)backendJobId=null;}
 async function pollBackend(base,id){
  stopBackendPoll();var attempts=0,finished=false;
  async function tick(){
@@ -50,7 +51,7 @@ async function pollBackend(base,id){
 async function startBackendMagnet(){
  var magnet=magnetInput.value.trim();if(!/^magnet:\?/i.test(magnet)){say("أدخل رابط Magnet صحيحًا",true);return;}
  var base;try{base=backendBase();}catch(e){say(e.message,true);return;}
- stopBackendPoll();cleanPrevious();loading(true,"جارٍ إرسال رابط Magnet إلى Python Backend…");
+ stopBackendPoll();var previousJob=backendJobId;backendJobId=null;if(previousJob){try{await fetch(base+"/api/torrents/"+encodeURIComponent(previousJob),{method:"DELETE",headers:backendHeaders(),cache:"no-store"});}catch(e){}}cleanPrevious();loading(true,"جارٍ إرسال رابط Magnet إلى Python Backend…");
  try{
   var response=await fetch(base+"/api/torrents",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},backendHeaders()),body:JSON.stringify({magnet:magnet})});
   var data=await response.json().catch(function(){return {};});
