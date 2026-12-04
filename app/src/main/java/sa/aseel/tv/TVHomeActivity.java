@@ -650,53 +650,22 @@ public final class TVHomeActivity extends Activity {
         episodeGeneration++;detailVisible=false;section=target;cardGridLimit=cardGridStep;
         render();if(scroller!=null)scroller.scrollTo(0,0);
     }
-    /** Google TV-style top navigation with large, explicit remote focus targets. */
     private void updateNav(){
         if(navBar==null)return;
         navBar.removeAllViews();
-        navBar.setVisibility(View.VISIBLE);
-        if("home".equals(section)){
-            String[][] tabs={
-                {"⌂  الرئيسية","home"},{"الأفلام","movies"},{"المسلسلات","series"},
-                {"● مباشر","live"},{"♡ قائمتي","favorites"},{"⌕ بحث","search"}
-            };
-            for(String[] tab:tabs){
-                final String target=tab[1];
-                final Button item=button(tab[0]);
-                item.setTag("nav:"+target);
-                item.setTextSize(13);
-                item.setPadding(dp(7),0,dp(7),0);
-                final boolean selected=section.equals(target);
-                item.setBackgroundDrawable(new CinemaGlassButtonDrawable(selected,false,
-                    selected?0xFF751C35:0xFF201B27));
-                item.setOnFocusChangeListener(new View.OnFocusChangeListener(){
-                    public void onFocusChange(View v,boolean focused){
-                        item.setBackgroundDrawable(new CinemaGlassButtonDrawable(
-                            selected||focused,false,focused?0xFF9B2947:
-                            selected?0xFF751C35:0xFF201B27));
-                        item.setScaleX(focused?1.035f:1f);
-                        item.setScaleY(focused?1.035f:1f);
-                    }
-                });
-                item.setOnClickListener(new View.OnClickListener(){public void onClick(View v){goTo(target);}});
-                navBar.addView(item,new LinearLayout.LayoutParams(0,dp(47),1));
-            }
-            return;
-        }
-        Button back=button("❮  رجوع");
+        navBar.setVisibility("home".equals(section)?View.GONE:View.VISIBLE);
+        if("home".equals(section))return;
+        Button back=button("browse".equals(section)?"❮  رجوع للفئات":"⌂  القائمة الرئيسية");
         back.setTag("nav:back");
         back.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
             if(detailVisible)closeDetails();
             else if("browse".equals(section))closeBrowse();
             else goTo("home");
         }});
-        navBar.addView(back,space(dp(160),dp(46),2));
-        TextView breadcrumb=text("العز TV   /   "+sectionName(section),18,GOLD,true);
+        navBar.addView(back,space(dp(210),dp(48),2));
+        TextView breadcrumb=text("العز TV   /   "+sectionName(section),19,GOLD,true);
         navBar.addView(breadcrumb,new LinearLayout.LayoutParams(0,-1,1));
-        Button home=button("⌂ الرئيسية");
-        home.setTag("nav:home");
-        home.setOnClickListener(new View.OnClickListener(){public void onClick(View v){goTo("home");}});
-        navBar.addView(home,space(dp(150),dp(46),2));
+        // One clear Back/Home action is sufficient; avoid duplicate remote targets.
     }
     private int screenWidthDp(){
         return Math.round(getResources().getDisplayMetrics().widthPixels/
@@ -797,9 +766,9 @@ public final class TVHomeActivity extends Activity {
             new int[]{0xC0080710,0xD5110712,0xEC130B16}));
         banner.addView(shade,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout overlay=column();
-        overlay.setPadding(dp(30),dp(20),dp(30),dp(17));
+        overlay.setPadding(dp(24),dp(15),dp(24),dp(10));
         overlay.addView(text("●  العمل المميز",13,0xFFFF8295,true));
-        featuredTitle=text("",33,WHITE,true);
+        featuredTitle=text("",27,WHITE,true);
         featuredTitle.setSingleLine(true);
         featuredTitle.setEllipsize(TextUtils.TruncateAt.END);
         overlay.addView(featuredTitle,space(-1,dp(51),1));
@@ -807,56 +776,80 @@ public final class TVHomeActivity extends Activity {
         overlay.addView(featuredMeta,space(-1,dp(27),0));
         Button watch=primaryButton("▶ شاهد الآن");
         watch.setTag("featured:watch");
-        overlay.addView(watch,space(dp(230),dp(57),1));
+        overlay.addView(watch,space(dp(210),dp(52),1));
         watch.setOnClickListener(new View.OnClickListener(){
             public void onClick(View v){if(featuredItem!=null)detail(featuredItem);}
         });
         FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(-1,-2,
             Gravity.RIGHT|Gravity.BOTTOM);
         banner.addView(overlay,pos);
-        content.addView(banner,space(-1,dp(Math.max(238,Math.min(300,screenHeightDp()/2))),6));
+        content.addView(banner,space(-1,dp(Math.max(187,Math.min(235,screenHeightDp()/3))),6));
         applyFeatured(featuredItems.get(featuredIndex));
         ui.postDelayed(featureRotation,10000L);
     }
-    /** Cinematic Google TV-inspired landing page, tuned for a 10-foot TV interface. */
     private void portal(){
-        LinearLayout intro=column();
-        intro.setPadding(dp(12),dp(3),dp(12),dp(5));
-        content.addView(intro,space(-1,-2,2));
-        intro.addView(text("AL EZZ  •  RED GLASS CINEMA",12,GOLD,true));
-        intro.addView(text("مساء السينما",30,WHITE,true),space(-1,dp(43),0));
-        intro.addView(text("اكتشف جديد الأفلام والمسلسلات والقنوات في مكان واحد",14,MUTED,false));
+        LinearLayout heading=column();heading.setPadding(dp(12),dp(7),dp(12),dp(7));
+        content.addView(heading,space(-1,-2,3));
+        heading.addView(text("AL EZZ  •  RED CINEMA",12,GOLD,true));
+        heading.addView(text("اختر عالمك",33,WHITE,true));
+        heading.addView(text("اختر ما تريد مشاهدته — أقسام واضحة بالريموت",15,MUTED,false));
         featuredBanner();
-
-        TextView quickTitle=text("تصفّح العز",17,WHITE,true);
-        content.addView(quickTitle,space(-1,dp(34),5));
-        HorizontalScrollView quickScroll=new HorizontalScrollView(this);
-        quickScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout quick=row();quick.setGravity(Gravity.CENTER_VERTICAL);
-        quickScroll.addView(quick);
-        content.addView(quickScroll,space(-1,dp(62),2));
-        String[][] links={
-            {"▶ الأفلام","movies"},{"▤ المسلسلات","series"},{"● البث المباشر","live"},
-            {"♡ قائمتي","favorites"},{"⌕ البحث","search"},{"◉ الأطفال","kids"}
+        final String[][] main={
+            {"المسلسلات","المواسم والحلقات","series"},
+            {"الأفلام","مكتبة السينما","movies"},
+            {"البث المباشر","القنوات والبرامج","live"}
         };
-        for(String[] link:links){
-            final String target=link[1];
-            Button chip=button(link[0]);
-            chip.setTag("nav:"+target);
-            chip.setTextSize(14);
-            chip.setBackgroundDrawable(new CinemaGlassButtonDrawable(false,true,0xFF28202D));
-            chip.setOnFocusChangeListener(new View.OnFocusChangeListener(){
+        LinearLayout primary=row();primary.setGravity(Gravity.TOP);
+        primary.setFocusable(false);
+        content.addView(primary,space(-1,-2,4));
+        final int cardHeight=Math.max(165,Math.min(250,screenHeightDp()/3));
+        for(int i=0;i<main.length;i++){
+            LinearLayout tile=dashboardTile(main[i][0],main[i][1],"",main[i][2],
+                i==0?0xFF34212E:i==1?0xFF30222A:0xFF272631);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(cardHeight),1);
+            params.setMargins(dp(6),dp(5),dp(6),dp(7));
+            primary.addView(tile,params);
+        }
+        TextView secondaryTitle=text("المزيد",16,MUTED,true);
+        content.addView(secondaryTitle,space(-1,dp(29),7));
+        final String[][] small={
+            {"الأطفال","kids"},{"قائمتي","favorites"},{"البحث","search"},{"مشاهداتي","watching"},{"الإعدادات","settings"}
+        };
+        LinearLayout secondary=row();
+        secondary.setFocusable(false);
+        content.addView(secondary,space(-1,dp(106),4));
+        for(int i=0;i<small.length;i++){
+            final String target=small[i][1];
+            LinearLayout tile=column();
+            tile.setGravity(Gravity.CENTER);
+            tile.setFocusable(true);tile.setClickable(true);
+            tile.setTag("nav:"+target);
+            tile.setBackgroundDrawable(new CinemaNeonDrawable(0xFF201B28,dp(16),false));
+            ImageView icon=new ImageView(this);
+            icon.setImageDrawable(new CinemaGlyph(target,0xFFFF778A));
+            tile.setContentDescription(small[i][0]);
+            tile.addView(icon,new LinearLayout.LayoutParams(dp(30),dp(30)));
+            TextView label=text(small[i][0],14,WHITE,true);
+            label.setGravity(Gravity.CENTER);
+            tile.addView(label,space(-1,dp(29),1));
+            final LinearLayout focusTile=tile;
+            tile.setOnFocusChangeListener(new View.OnFocusChangeListener(){
                 public void onFocusChange(View v,boolean focused){
-                    chip.setBackgroundDrawable(new CinemaGlassButtonDrawable(focused,true,
-                        focused?0xFF84213D:0xFF28202D));
-                    chip.setScaleX(focused?1.035f:1f);chip.setScaleY(focused?1.035f:1f);
+                    focusTile.setBackgroundDrawable(new CinemaNeonDrawable(focused?0xFF60233A:0xFF201B28,dp(16),focused));
+                    focusTile.setScaleX(focused?1.015f:1f);
+                    focusTile.setScaleY(focused?1.015f:1f);
                 }
             });
-            chip.setOnClickListener(new View.OnClickListener(){public void onClick(View v){goTo(target);}});
-            quick.addView(chip,space(dp(158),dp(49),4));
+            tile.setOnClickListener(new View.OnClickListener(){public void onClick(View v){goTo(target);}});
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(91),1);
+            params.setMargins(dp(6),0,dp(6),0);
+            secondary.addView(tile,params);
         }
-        showContinueWatching(false);
+        TextView guide=text("← → اختيار القسم   •   OK فتح   •   رجوع للصفحة السابقة",12,MUTED,false);
+        guide.setGravity(Gravity.CENTER);
+        content.addView(guide,space(-1,dp(35),4));
     }
+
     /**
      * Device-local playlists are not written to Supabase or published for other viewers.
      * Failed updates keep the last in-memory channel set and never mark links as verified.
@@ -1808,7 +1801,7 @@ public final class TVHomeActivity extends Activity {
             LinearLayout line=channelLine(list.get(i),channels.indexOf(list.get(i)));
             if(paired){
                 if(i%2==0){
-                    pair=row();content.addView(pair,space(-1,dp(108),3));
+                    pair=row();content.addView(pair,space(-1,dp(92),3));
                 }
                 pair.addView(line,new LinearLayout.LayoutParams(0,dp(84),1));
             }else content.addView(line);
@@ -1829,42 +1822,22 @@ public final class TVHomeActivity extends Activity {
                 return value(b,"created_at").compareTo(value(a,"created_at"));
             }
         });
+        homeShelf("أحدث الإضافات",latest);
         ArrayList<JSONObject> picks=new ArrayList<JSONObject>();
         for(JSONObject item:latest)
-            if(item.optBoolean("featured",false)&&picks.size()<16)picks.add(item);
-        if(!picks.isEmpty())homeShelf("اختيارات العز","أعمال مميزة اختيرت لك",picks);
-        homeShelf("أضيفت حديثًا","أحدث ما وصل إلى مكتبتك",latest);
-        ArrayList<JSONObject> newMovies=new ArrayList<JSONObject>(movies);
-        java.util.Collections.sort(newMovies,new java.util.Comparator<JSONObject>(){
-            public int compare(JSONObject a,JSONObject b){return value(b,"created_at").compareTo(value(a,"created_at"));}
-        });
-        homeShelf("أحدث الأفلام","اكتشف أحدث إضافات السينما",newMovies);
-        ArrayList<JSONObject> newSeries=new ArrayList<JSONObject>(series);
-        java.util.Collections.sort(newSeries,new java.util.Comparator<JSONObject>(){
-            public int compare(JSONObject a,JSONObject b){return value(b,"created_at").compareTo(value(a,"created_at"));}
-        });
-        homeShelf("مسلسلات تستحق المشاهدة","مواسم وحلقات من مكتبة العز",newSeries);
-        ArrayList<JSONObject> live=new ArrayList<JSONObject>(channels);
-        if(!live.isEmpty())livePreview();
+            if(item.optBoolean("featured",false)&&picks.size()<12)picks.add(item);
+        homeShelf("مختارات لك",picks);
         showLastChannel();
     }
-    private void homeShelf(String title,String subtitle,ArrayList<JSONObject> entries){
+    private void homeShelf(String title,ArrayList<JSONObject> entries){
         if(entries.isEmpty())return;
-        LinearLayout headingRow=row();
-        TextView h=text(title,20,WHITE,true);
-        headingRow.addView(h,new LinearLayout.LayoutParams(0,dp(37),1));
-        TextView count=text(entries.size()+" عمل",12,MUTED,false);
-        headingRow.addView(count,new LinearLayout.LayoutParams(-2,dp(37)));
-        content.addView(headingRow,space(-1,dp(38),7));
-        if(subtitle!=null&&!subtitle.isEmpty())
-            content.addView(text(subtitle,12,MUTED,false),space(-1,dp(24),0));
+        heading(title,"");
         HorizontalScrollView scroll=new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout cards=row();
         scroll.addView(cards);
-        int countItems=Math.min(entries.size(),14);
-        for(int i=0;i<countItems;i++)cards.addView(card(entries.get(i),true));
-        content.addView(scroll,space(-1,dp(274),3));
+        for(int i=0;i<Math.min(entries.size(),12);i++)cards.addView(card(entries.get(i),true));
+        content.addView(scroll,space(-1,dp(251),4));
     }
     private void showContinueWatching(boolean episodesOnly){
         final String profile=PlaybackMemory.activeProfile(this);
@@ -2042,7 +2015,7 @@ public final class TVHomeActivity extends Activity {
                     pair=row();
                     content.addView(pair,space(-1,dp(92),3));
                 }
-                pair.addView(card,new LinearLayout.LayoutParams(0,dp(100),1));
+                pair.addView(card,new LinearLayout.LayoutParams(0,dp(84),1));
             }else content.addView(card);
             displayed++;
         }
@@ -2071,7 +2044,7 @@ public final class TVHomeActivity extends Activity {
         line.setFocusable(true);line.setClickable(true);
         line.setTag("channel:"+value(channel,"id"));
         line.setBackgroundDrawable(new CinemaNeonDrawable(0xFF172236,dp(15),false));
-        LinearLayout.LayoutParams outer=space(-1,dp(100),4);
+        LinearLayout.LayoutParams outer=space(-1,dp(83),4);
         line.setLayoutParams(outer);
         TextView number=text(String.format(Locale.US,"%03d",position+1),20,0xFFF3D293,true);
         number.setGravity(Gravity.CENTER);
@@ -2080,7 +2053,7 @@ public final class TVHomeActivity extends Activity {
         poster.setBackgroundDrawable(bg(0xFF1E2634,0,8));
         String image=value(channel,"poster_url");
         if(image.startsWith("https://"))PosterLoader.load(poster,image);
-        line.addView(poster,new LinearLayout.LayoutParams(dp(112),dp(63)));
+        line.addView(poster,new LinearLayout.LayoutParams(dp(76),dp(55)));
         LinearLayout information=column();information.setPadding(dp(14),0,dp(14),0);
         information.addView(text(label(channel),17,WHITE,true));
         information.addView(text("● "+channelCompany(channel)+"   •   "+channelCategory(channel),12,0xFF9FE2BF,false));
@@ -2127,13 +2100,13 @@ public final class TVHomeActivity extends Activity {
         outer.setTag("item:"+kind(item)+":"+value(item,"id"));
         outer.setBackgroundDrawable(new CinemaNeonDrawable(0xFF201C25,dp(19),false));
         outer.setPadding(dp(7),dp(7),dp(7),dp(7));
-        LinearLayout.LayoutParams p=space(wide?dp(218):-1,dp(wide?260:241),6);
+        LinearLayout.LayoutParams p=space(wide?dp(205):-1,dp(241),6);
         if(wide)outer.setLayoutParams(p);
         FrameLayout imageSurface=new FrameLayout(this);
         imageSurface.setBackgroundDrawable(new CinemaNeonDrawable(0xFF412335,dp(16),false));
         imageSurface.setPadding(dp(4),dp(4),dp(4),dp(4));
         imageSurface.setClipChildren(true);
-        outer.addView(imageSurface,new LinearLayout.LayoutParams(-1,dp(wide?176:159)));
+        outer.addView(imageSurface,new LinearLayout.LayoutParams(-1,dp(159)));
         CinemaPosterView image=new CinemaPosterView(this);
         image.setScaleType("movie".equals(kind(item))||"series".equals(kind(item))
             ?ImageView.ScaleType.FIT_CENTER:ImageView.ScaleType.CENTER_CROP);
@@ -2224,7 +2197,6 @@ public final class TVHomeActivity extends Activity {
         java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US);
         return format.format(new java.util.Date());
     }
-    /** Full-width cinematic detail hero with TV-remote-first actions. */
     private void detail(final JSONObject item){
         if("series".equals(kind(item))){episodes(item);return;}
         if("youtube".equals(kind(item))){openYouTube(item);return;}
@@ -2233,81 +2205,29 @@ public final class TVHomeActivity extends Activity {
         final boolean missingMovieSource="movie".equals(kind(item)) &&
             !StreamQuality.isDirectUrl(value(item,"stream_url")) &&
             !YouTubeLink.usable(value(item,"youtube_url"));
-        String type="channel".equals(kind(item))?
-            ("official_link".equals(value(item,"playback_mode"))?"صفحة مشاهدة رسمية":"بث مباشر"):
-            missingMovieSource?"المصدر قيد التحديث":"فيلم";
-        FrameLayout hero=new FrameLayout(this);
-        hero.setBackgroundDrawable(bg(0xFF17121B,0xAA8E3047,22));
-        hero.setClipChildren(true);
-        ImageView backdrop=new ImageView(this);
-        backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        hero.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));
-        String background=value(item,"backdrop_url");
-        if(background.isEmpty())background=value(item,"poster_url");
-        if(background.startsWith("https://"))PosterLoader.load(backdrop,background);
-        View shade=new View(this);
-        shade.setBackgroundDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{0xE9090810,0xC60D0A13,0x8D100B14}));
-        hero.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout layout=row();
-        layout.setGravity(Gravity.CENTER_VERTICAL);
-        layout.setPadding(dp(27),dp(19),dp(27),dp(19));
-        CinemaPosterView poster=new CinemaPosterView(this);
-        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        poster.setBackgroundDrawable(bg(0xFF32232E,0x99E36A83,13));
-        String posterUrl=value(item,"poster_url");
-        if(posterUrl.startsWith("https://"))PosterLoader.load(poster,posterUrl);
-        layout.addView(poster,space(dp(170),dp(225),5));
-        LinearLayout info=column();
-        info.setPadding(dp(20),0,dp(14),0);
-        info.addView(text("العز TV  •  "+type,13,0xFFFF9BAD,true),space(-1,dp(29),1));
-        TextView title=text(label(item),31,WHITE,true);
-        title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(title,space(-1,dp(75),1));
-        String year=value(item,"release_year");
-        if(year.isEmpty())year=value(item,"year");
-        String quality=value(item,"quality");
-        String category=value(item,"category_name");
-        String meta=(year.isEmpty()?"":year+"   •   ")+(quality.isEmpty()?"":quality+"   •   ")+
-            (category.isEmpty()?"":category);
-        if(meta.isEmpty())meta=type;
-        info.addView(text(meta,14,0xFFF2C8D1,false),space(-1,dp(31),1));
-        TextView description=text(value(item,"description"),15,0xFFE0DCE5,false);
-        description.setMaxLines(4);description.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(description,space(-1,dp(82),2));
-        LinearLayout actions=row();
-        Button play=primaryButton(missingMovieSource?"◌ المصدر قيد التحديث":
-            "official_link".equals(value(item,"playback_mode"))?"↗ فتح صفحة المشاهدة":"▶ شاهد الآن");
-        play.setTag("detail:play");
-        actions.addView(play,space(dp(205),dp(55),3));
+        heading(label(item),"channel".equals(kind(item))?("official_link".equals(value(item,"playback_mode"))?"↗ صفحة مشاهدة خارجية":"● قناة مباشرة"):
+            missingMovieSource?"فيلم • البوستر متاح والتشغيل قريبًا":"فيلم • مشاهدة مباشرة");
+        LinearLayout hero=row();content.addView(hero,space(-1,dp(240),7));
+        CinemaPosterView poster=new CinemaPosterView(this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        hero.addView(poster,new LinearLayout.LayoutParams(dp(190),dp(235)));
+        String image=value(item,"poster_url");if(image.startsWith("https://"))PosterLoader.load(poster,image);
+        LinearLayout info=column();hero.addView(info,new LinearLayout.LayoutParams(0,-1,1));
+        info.addView(text(value(item,"description"),16,MUTED,false),space(-1,-2,9));
+        Button play=primaryButton(missingMovieSource?"◌ قريبًا • المصدر قيد التحديث":
+            "official_link".equals(value(item,"playback_mode"))?"↗ فتح صفحة المشاهدة":"▶ ابدأ المشاهدة");
+        info.addView(play,space(dp(260),dp(56),7));
         play.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
-            if(missingMovieSource)UnavailableVideoActivity.show(TVHomeActivity.this,"movie",label(item));
+            if(missingMovieSource) UnavailableVideoActivity.show(TVHomeActivity.this,"movie",label(item));
             else play(item);
         }});
-        Button favorite=button(isFavorite(item)?"♥ في قائمتي":"♡ أضف إلى قائمتي");
-        favorite.setTag("detail:favorite");
-        actions.addView(favorite,space(dp(175),dp(55),3));
+        Button favorite=button(isFavorite(item)?"♥ إزالة من قائمتي":"♡ أضف إلى قائمتي");
+        info.addView(favorite,space(dp(260),dp(50),7));
         favorite.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
-            toggleFavorite(item);
-            favorite.setText(isFavorite(item)?"♥ في قائمتي":"♡ أضف إلى قائمتي");
+            toggleFavorite(item);favorite.setText(isFavorite(item)?"♥ إزالة من قائمتي":"♡ أضف إلى قائمتي");
         }});
-        Button back=button("رجوع");
-        actions.addView(back,space(dp(110),dp(55),3));
+        Button back=button("رجوع إلى القسم");
+        info.addView(back,space(dp(260),dp(50),7));
         back.setOnClickListener(new View.OnClickListener(){public void onClick(View v){closeDetails();}});
-        info.addView(actions,space(-1,dp(65),3));
-        layout.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        hero.addView(layout,new FrameLayout.LayoutParams(-1,-1));
-        content.addView(hero,space(-1,dp(300),7));
-        ArrayList<JSONObject> related=new ArrayList<JSONObject>();
-        ArrayList<JSONObject> source="series".equals(kind(item))?series:movies;
-        for(JSONObject candidate:source){
-            if(!value(candidate,"id").equals(value(item,"id")) &&
-                (category.isEmpty()||category.equals(value(candidate,"category_name")))){
-                related.add(candidate);
-                if(related.size()>=12)break;
-            }
-        }
-        homeShelf("قد يعجبك أيضاً","أعمال أخرى من مكتبة العز",related);
         play.requestFocus();
     }
     private void episodes(final JSONObject show){

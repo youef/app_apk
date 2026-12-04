@@ -13,11 +13,12 @@ check("A featured title preview updates on focus without video autoplay",
     home.includes("private void scheduleFeatured(")&&home.includes("private void applyFeatured(")&&
     home.includes("if(focused&&\"home\".equals(section))scheduleFeatured(item)")&&
     !home.includes("featuredArtwork.setOnClickListener("));
-check("Main portal uses persistent Google TV navigation and a cinematic discovery hero",
-    home.includes("Google TV-style top navigation") &&
-    home.includes("مساء السينما") && home.includes("تصفّح العز") &&
-    home.includes('{"⌂  الرئيسية","home"}') &&
-    home.includes('{"● مباشر","live"}'));
+check("Main portal keeps exactly three primary categories with compact extras",
+    home.includes('{"المسلسلات","المواسم والحلقات","series"}') &&
+    home.includes('{"الأفلام","مكتبة السينما","movies"}') &&
+    home.includes('{"البث المباشر","القنوات والبرامج","live"}')&&
+    home.includes('{"الأطفال","kids"},{"قائمتي","favorites"},{"البحث","search"},{"مشاهداتي","watching"},{"الإعدادات","settings"}') &&
+    home.includes('for(int i=0;i<main.length;i++)') && home.includes('for(int i=0;i<small.length;i++)'));
 check("Native poster quality badges and saved watch progress are data-driven",
     home.includes('quality.contains("4K")')&&home.includes('quality.contains("1080")')&&
     home.includes('PlaybackMemory.recent(this,PlaybackMemory.activeProfile(this))')&&
