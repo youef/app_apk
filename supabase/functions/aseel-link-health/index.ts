@@ -254,7 +254,8 @@ async function probe(raw:unknown,mode:"stream"|"official"|"youtube"):Promise<Pro
       const type=response.headers.get("content-type")||"";
       const path=u.pathname.toLowerCase();
       const isHls=/\.m3u8$/.test(path),isDash=/\.mpd$/.test(path);
-      if(mode==="official"||mode==="youtube")return {kind:"healthy",reason:mode==="youtube"?"فيديو متاح عبر معلومات يوتيوب الرسمية":"صفحة المصدر استجابت بنجاح"};
+      if(mode==="official")return {kind:"unknown",reason:"صفحة الموقع تستجيب، لكن ذلك لا يثبت أن المشغل الداخلي يشغّل البث؛ يلزم رابط بث مباشر تم التحقق منه"};
+      if(mode==="youtube")return {kind:"healthy",reason:"فيديو متاح عبر معلومات يوتيوب الرسمية"};
       if(isHls||isDash){
         const text=(await response.text()).slice(0,8000).trimStart();
         const valid=isHls ? text.startsWith("#EXTM3U") : /<MPD\b/i.test(text);
