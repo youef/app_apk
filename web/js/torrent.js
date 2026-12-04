@@ -9,9 +9,24 @@ function clearSubtitle(){if(subtitleTrack){subtitleTrack.removeAttribute("src");
 function setSourceKey(key){activeSourceKey=key||null;resumePoint=0;if(resumeButton)resumeButton.hidden=true;if(!activeSourceKey)return;try{var saved=JSON.parse(localStorage.getItem("alezz.player.resume.v1")||"null");if(saved&&saved.key===activeSourceKey&&Number(saved.time)>5&&Date.now()-Number(saved.updatedAt)<2592000000){resumePoint=Number(saved.time);resumeButton.hidden=false;resumeButton.textContent="استئناف عند "+formatTime(resumePoint);}}catch(e){}}
 function formatTime(seconds){seconds=Math.max(0,Math.floor(Number(seconds)||0));var h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;return h? h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0"):m+":"+String(s).padStart(2,"0");}
 function saveResume(force){if(!activeSourceKey||!Number.isFinite(video.currentTime)||!Number.isFinite(video.duration)||video.duration<10)return;if(!force&&Date.now()-lastResumeWrite<4000)return;lastResumeWrite=Date.now();try{if(video.currentTime>video.duration-12){localStorage.removeItem("alezz.player.resume.v1");if(resumeButton)resumeButton.hidden=true;}else if(video.currentTime>5){localStorage.setItem("alezz.player.resume.v1",JSON.stringify({key:activeSourceKey,time:video.currentTime,updatedAt:Date.now()}));}}catch(e){}}
-function applySubtitle(file){if(!file)return;if(!/\\.(vtt|srt)$/i.test(file.name)){say("اختر ملف ترجمة VTT أو SRT",true);return;}var reader=new FileReader();reader.onload=function(){var raw=String(reader.result||"").replace(/^\\uFEFF/,"");var vtt=/^WEBVTT(?:\\s|$)/i.test(raw)?raw:"WEBVTT\
-\
-"+raw.replace(/(\\d{2}:\\d{2}:\\d{2}),(\\d{3})/g,"$1.$2");clearSubtitle();subtitleUrl=URL.createObjectURL(new Blob([vtt],{type:"text/vtt;charset=utf-8"}));subtitleTrack.src=subtitleUrl;subtitleTrack.addEventListener("load",function(){}, {once:true});captionToggle.hidden=false;captionToggle.textContent="إظهار الترجمة";try{subtitleTrack.track.mode="hidden";}catch(e){}say("تم تحميل الترجمة: "+file.name+" — اضغط إظهار الترجمة");};reader.onerror=function(){say("تعذرت قراءة ملف الترجمة",true);};reader.readAsText(file,"UTF-8");}
+function applySubtitle(file){
+ if(!file)return;
+ if(!/\.(vtt|srt)$/i.test(file.name)){say("اختر ملف ترجمة VTT أو SRT",true);return;}
+ var reader=new FileReader();
+ reader.onload=function(){
+  var raw=String(reader.result||"").replace(/^\uFEFF/,"");
+  var vtt=/^WEBVTT(?:\s|$)/i.test(raw)?raw:"WEBVTT\n\n"+raw.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g,"$1.$2");
+  clearSubtitle();
+  subtitleUrl=URL.createObjectURL(new Blob([vtt],{type:"text/vtt;charset=utf-8"}));
+  subtitleTrack.src=subtitleUrl;
+  captionToggle.hidden=false;
+  captionToggle.textContent="إظهار الترجمة";
+  try{subtitleTrack.track.mode="hidden";}catch(e){}
+  say("تم تحميل الترجمة: "+file.name+" — اضغط إظهار الترجمة");
+ };
+ reader.onerror=function(){say("تعذرت قراءة ملف الترجمة",true);};
+ reader.readAsText(file,"UTF-8");
+}
 function loading(on,message){busy.hidden=!on;if(message)busyText.textContent=message;[playMagnet,playTorrentUrl].forEach(function(button){if(button)button.disabled=on;});}
 function cleanPrevious(){
  clearSubtitle();setSourceKey(null);
