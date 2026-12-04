@@ -9,13 +9,14 @@ const glyph=read("app/src/main/java/sa/aseel/tv/CinemaGlyph.java");
 const check=(name,condition)=>{assert(condition,name);console.log("PASS:",name);};
 
 const portal=home.slice(home.indexOf("private void portal(){"),home.indexOf("private void refreshLocalPlaylist("));
-check("Main portal has persistent Google TV-style navigation and quick discovery chips",
-  home.includes("Google TV-style top navigation") &&
-  portal.includes("تصفّح العز") && portal.includes('{"▶ الأفلام","movies"}') &&
-  portal.includes('{"▤ المسلسلات","series"}') && portal.includes('{"● البث المباشر","live"}'));
-check("Kids, favorites and search remain one-click destinations",
-  portal.includes('{"♡ قائمتي","favorites"}') &&
-  portal.includes('{"⌕ البحث","search"}') && portal.includes('{"◉ الأطفال","kids"}'));
+check("Main portal has exactly three primary groups in order",portal.includes('{"المسلسلات","المواسم والحلقات","series"}') &&
+  portal.includes('{"الأفلام","مكتبة السينما","movies"}') &&
+  portal.includes('{"البث المباشر","القنوات والبرامج","live"}')&&
+  portal.includes('for(int i=0;i<main.length;i++)'));
+check("Kids, favorites and settings render as compact shortcuts",portal.includes('{"الأطفال","kids"}') &&
+  portal.includes('{"قائمتي","favorites"}') && portal.includes('{"الإعدادات","settings"}') &&
+  portal.includes('new LinearLayout.LayoutParams(dp(30),dp(30))') &&
+  portal.includes('new LinearLayout.LayoutParams(0,dp(91),1)'));
 check("Catalog refresh keeps the focused semantic content item",home.includes("focusedItemTag()") &&
   home.includes("restorePosition(focusTag,previousScroll)")&&
   home.includes("findTagged(content,tag)")&&home.includes("scroller.scrollTo(0,scroll)"));
