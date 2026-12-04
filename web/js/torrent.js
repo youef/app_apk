@@ -3,7 +3,7 @@
 var video=document.getElementById("video"),fileInput=document.getElementById("fileInput"),torrentFileInput=document.getElementById("torrentFileInput"),urlInput=document.getElementById("urlInput"),magnetInput=document.getElementById("magnetInput"),torrentUrlInput=document.getElementById("torrentUrlInput"),placeholder=document.getElementById("placeholder"),busy=document.getElementById("busy"),busyText=document.getElementById("busyText"),status=document.getElementById("status"),mediaName=document.getElementById("mediaName"),progressBar=document.getElementById("progressBar"),playUrl=document.getElementById("playUrl"),playMagnet=document.getElementById("playMagnet"),playTorrentUrl=document.getElementById("playTorrentUrl"),torrentMeta=document.getElementById("torrentMeta"),torrentFileSelect=document.getElementById("torrentFileSelect"),torrentFilesBox=document.getElementById("torrentFilesBox");
 var client=null,currentTorrent=null,objectUrl=null,subtitleUrl=null,statsTimer=null,metadataTimer=null,selectedFiles=[],activeSourceKey=null,resumePoint=0,lastResumeWrite=0;
 var subtitleInput=document.getElementById("subtitleInput"),subtitleTrack=document.getElementById("subtitleTrack"),captionToggle=document.getElementById("captionToggle"),resumeButton=document.getElementById("resumeButton");
-var WEBRTC_TRACKERS=["wss://tracker.openwebtorrent.com","wss://tracker.btorrent.xyz","wss://tracker.webtorrent.io","wss://tracker.fastcast.nz"];
+var WEBRTC_TRACKERS=["wss://tracker.openwebtorrent.com","wss://tracker.btorrent.xyz"];
 function say(message,isError){status.textContent=message;status.style.color=isError?"#ff9b9b":"#e7c27c";}
 function clearSubtitle(){if(subtitleTrack){subtitleTrack.removeAttribute("src");try{subtitleTrack.track.mode="disabled";}catch(e){}}if(subtitleUrl){URL.revokeObjectURL(subtitleUrl);subtitleUrl=null;}if(captionToggle)captionToggle.hidden=true;}
 function setSourceKey(key){
@@ -133,6 +133,10 @@ function attachTorrentEvents(torrent){
   if(torrent.numPeers===0&&torrent.progress===0)say("لا يوجد أقران WebRTC حتى الآن — التورنت التقليدي قد لا يقبل الاتصال من المتصفح");
  },1500);
 }
+function normalizeTorrentId(torrentId){
+ if(typeof torrentId!=="string"||!/^magnet:\?/i.test(torrentId))return torrentId;
+ try{var parsed=new URL(torrentId);parsed.searchParams.delete("tr");WEBRTC_TRACKERS.forEach(function(tracker){parsed.searchParams.append("tr",tracker);});return parsed.href;}catch(e){return torrentId;}
+}
 function startTorrent(torrentId,sourceLabel){
  if(!window.WebTorrent){
   if(window.__webtorrentReady){
@@ -152,7 +156,7 @@ function startTorrent(torrentId,sourceLabel){
   client=new WebTorrent({maxConns:80});
   client.on("error",function(err){loading(false);say("تعذر الاتصال: "+((err&&err.message)||"خطأ غير معروف"),true);});
   metadataTimer=setTimeout(function(){if(!currentTorrent){loading(false);say("انتهت مهلة قراءة بيانات التورنت. تحقق من الرابط أو جرّب تنزيل ملف .torrent وفتحه محليًا.",true);}},45000);
-  client.add(torrentId,{announce:WEBRTC_TRACKERS},function(torrent){
+  client.add(normalizeTorrentId(torrentId),{announce:WEBRTC_TRACKERS},function(torrent){
    if(metadataTimer){clearTimeout(metadataTimer);metadataTimer=null;}
    attachTorrentEvents(torrent);populateFiles(torrent);
    if(sourceLabel)say("تمت قراءة المصدر: "+sourceLabel+" — بانتظار أقران WebRTC");
