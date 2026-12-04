@@ -1,12 +1,9 @@
 name: Al Ezz TV Huidi SMART_PC822 Android 4.4 ARMv7
 on:
-  push:
+  workflow_run:
+    workflows: ["Al Ezz TV — Stable signed release and in-app updates"]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'app/**'
-      - 'scripts/verify_apk.py'
-      - 'tests/huidi-kitkat-profile-smoke.cjs'
-      - '.github/workflows/android-huidi-kitkat.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-huidi:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 35
     env:
@@ -26,6 +24,8 @@ jobs:
       AL_EZZ_KEY_PASSWORD: ${{ secrets.AL_EZZ_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Verify Huidi source profile
         run: node tests/huidi-kitkat-profile-smoke.cjs
       - name: Decode permanent signing keystore
