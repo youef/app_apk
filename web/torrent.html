@@ -81,7 +81,37 @@
   </section>
 </main>
 <footer>العز TV · مشغل شخصي للملفات والمصادر المصرّح بها</footer>
-<script src="https://cdn.jsdelivr.net/npm/webtorrent@2.5.19/webtorrent.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/webtorrent@2.5.19/webtorrent.min.js';"></script>
+<script>
+window.__webtorrentReady = (async function () {
+  try {
+    var mod = await import("https://esm.sh/webtorrent@2.5.19/dist/webtorrent.min.js");
+    window.WebTorrent = mod.default || mod.WebTorrent || mod;
+    if (typeof window.WebTorrent === "function") return window.WebTorrent;
+    throw new Error("WebTorrent module did not expose a constructor");
+  } catch (moduleError) {
+    var urls = [
+      "https://cdn.jsdelivr.net/npm/webtorrent@1.9.7/webtorrent.min.js",
+      "https://unpkg.com/webtorrent@1.9.7/webtorrent.min.js"
+    ];
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        await new Promise(function (resolve, reject) {
+          var script = document.createElement("script");
+          script.src = urls[i];
+          script.onload = function () {
+            if (typeof window.WebTorrent === "function") resolve();
+            else { script.remove(); reject(new Error("WebTorrent global missing")); }
+          };
+          script.onerror = function () { script.remove(); reject(new Error("CDN unavailable")); };
+          document.head.appendChild(script);
+        });
+        return window.WebTorrent;
+      } catch (fallbackError) {}
+    }
+    throw new Error("تعذر تحميل WebTorrent من مصادر CDN المتاحة");
+  }
+})();
+</script>
 <script src="js/torrent.js?v=player-plus-20261204"></script>
 </body>
 </html>
