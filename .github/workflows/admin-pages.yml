@@ -6,6 +6,8 @@ on:
       - "web/**"
       - "admin/**"
       - "tests/**"
+      - "deploy/huggingface/**"
+      - "docs/HUGGINGFACE_BACKEND.md"
       - "supabase/functions/aseel-inspect-media/**"
       - "supabase/functions/aseel-batch-discover/**"
       - "supabase/functions/aseel-link-health/**"
@@ -16,6 +18,8 @@ on:
       - "web/**"
       - "admin/**"
       - "tests/**"
+      - "deploy/huggingface/**"
+      - "docs/HUGGINGFACE_BACKEND.md"
       - "python-cloud-studio/member_portal.py"
       - ".github/workflows/admin-pages.yml"
   workflow_dispatch:
@@ -45,6 +49,7 @@ jobs:
           node --check web/config.js
           node --check web/js/player.js
           node --check web/js/torrent.js
+          python3 -m py_compile deploy/huggingface/app.py
           node --check web/js/app.js
           node --check web/js/api.js
           node --check web/js/live.js
