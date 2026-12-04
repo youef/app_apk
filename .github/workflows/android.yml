@@ -154,6 +154,7 @@ jobs:
             tests/glass-v19-smoke.cjs
             tests/red-glass-cinema-smoke.cjs
             tests/tv-iptv-nimbus-smoke.cjs
+            tests/live-seamless-zap-recovery-smoke.cjs
             tests/quality-picker-smoke.cjs
             tests/embed-playback-smoke.cjs
             tests/unified-sources-smoke.cjs
