@@ -64,8 +64,11 @@ def _require_engine() -> None:
 
 
 def _client_ip(request: Request) -> str:
-    # Do not trust arbitrary forwarded headers on a public service.
-    return request.client.host if request.client else "unknown"
+    # Render terminates the public connection at its proxy. Use the client
+    # address forwarded by the platform proxy, not request.client.host
+    # (an internal proxy IP shared by many visitors).
+    forwarded = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
+    return forwarded or (request.client.host if request.client else "unknown")
 
 
 def _safe_name(name: str) -> str:
