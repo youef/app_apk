@@ -5,9 +5,10 @@ var client=null,currentTorrent=null,objectUrl=null,subtitleUrl=null,statsTimer=n
 var subtitleInput=document.getElementById("subtitleInput"),subtitleTrack=document.getElementById("subtitleTrack"),captionToggle=document.getElementById("captionToggle"),resumeButton=document.getElementById("resumeButton");
 var WEBRTC_TRACKERS=["wss://tracker.openwebtorrent.com","wss://tracker.btorrent.xyz"];
 
-var backendBaseInput=document.getElementById("backendBaseInput"),playBackendMagnet=document.getElementById("playBackendMagnet"),backendFileSelect=document.getElementById("backendFileSelect"),backendPollTimer=null,backendJobId=null;
-if(backendBaseInput){try{backendBaseInput.value=localStorage.getItem("alezz.backend.url")||"";}catch(e){}}
+var backendBaseInput=document.getElementById("backendBaseInput"),backendApiKeyInput=document.getElementById("backendApiKeyInput"),playBackendMagnet=document.getElementById("playBackendMagnet"),backendFileSelect=document.getElementById("backendFileSelect"),backendPollTimer=null,backendJobId=null;
+if(backendBaseInput){try{backendBaseInput.value=localStorage.getItem("alezz.backend.url")||"";backendApiKeyInput.value=localStorage.getItem("alezz.backend.key")||"";}catch(e){}}
 function backendBase(){var value=(backendBaseInput&&backendBaseInput.value||"").trim();if(value.endsWith("/"))value=value.slice(0,-1);if(value.indexOf("https://")!==0)throw new Error("أدخل رابط Render بصيغة https://…onrender.com");try{new URL(value);}catch(e){throw new Error("رابط Backend غير صالح");}try{localStorage.setItem("alezz.backend.url",value);}catch(e){}return value;}
+function backendHeaders(){var key=(backendApiKeyInput&&backendApiKeyInput.value||"").trim();if(!key)throw new Error("أدخل مفتاح API الخاص بالخادم");try{localStorage.setItem("alezz.backend.key",key);}catch(e){}return {"X-API-Key":key};}
 function stopBackendPoll(){if(backendPollTimer){clearInterval(backendPollTimer);backendPollTimer=null;}}
 async function pollBackend(base,id){
  stopBackendPoll();var attempts=0,finished=false;
@@ -15,7 +16,7 @@ async function pollBackend(base,id){
   if(finished)return;
   attempts++;
   try{
-   var response=await fetch(base+"/api/torrents/"+encodeURIComponent(id),{cache:"no-store"});
+   var response=await fetch(base+"/api/torrents/"+encodeURIComponent(id),{cache:"no-store",headers:backendHeaders()});
    if(!response.ok)throw new Error("Backend HTTP "+response.status);
    var data=await response.json();
    document.getElementById("peerCount").textContent=String(data.peers||0);
@@ -32,7 +33,7 @@ async function pollBackend(base,id){
     backendFileSelect.hidden=videos.length<2;
     function playSelected(){
      var selected=videos.find(function(file){return String(file.index)===backendFileSelect.value;})||videos[0];
-     var src=base+"/api/torrents/"+encodeURIComponent(id)+"/files/"+selected.index+"/stream";
+     var src=base+"/api/torrents/"+encodeURIComponent(id)+"/files/"+selected.index+"/stream?stream_key="+encodeURIComponent(data.stream_key);
      cleanPrevious();backendJobId=id;video.src=src;showVideo(selected.name);setSourceKey("backend:"+id+":"+selected.index);
      say("تم جلب بيانات الملف من Python Backend — جارٍ انتظار أجزاء الفيديو");
      video.play().catch(function(){say("الملف جاهز؛ اضغط تشغيل لبدء البث");});
@@ -51,7 +52,7 @@ async function startBackendMagnet(){
  var base;try{base=backendBase();}catch(e){say(e.message,true);return;}
  stopBackendPoll();cleanPrevious();loading(true,"جارٍ إرسال رابط Magnet إلى Python Backend…");
  try{
-  var response=await fetch(base+"/api/torrents",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({magnet:magnet})});
+  var response=await fetch(base+"/api/torrents",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},backendHeaders()),body:JSON.stringify({magnet:magnet})});
   var data=await response.json().catch(function(){return {};});
   if(!response.ok)throw new Error(data.detail||("Backend HTTP "+response.status));
   backendJobId=data.id;say("وصل الرابط إلى الخادم — جارٍ قراءة بيانات التورنت");await pollBackend(base,data.id);
