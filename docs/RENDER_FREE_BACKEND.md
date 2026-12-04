@@ -33,14 +33,14 @@
 
 ## ربط المشغّل
 
-افتح صفحة المشغّل، ألصق رابط الخدمة `https://<service>.onrender.com` في حقل **رابط Python Backend المجاني**، ثم استخدم زر **تشغيل عبر Python Backend**.
+افتح صفحة المشغّل، ألصق رابط الخدمة `https://<service>.onrender.com` في حقل **رابط Python Backend المجاني**، وأدخل قيمة متغير البيئة `API_KEY` في حقل مفتاح الوصول (لا تحفظها في GitHub)، ثم استخدم زر **تشغيل عبر Python Backend**. مفتاح API يحمي إنشاء المهام وقراءة حالتها، ويصدر الخادم رمز بث مؤقتًا خاصًا بكل مهمة.
 
 ## واجهات API
 
 - `GET /health`
 - `POST /api/torrents` مع JSON `{"magnet":"magnet:?xt=urn:btih:..."}`
 - `GET /api/torrents/{id}`
-- `GET /api/torrents/{id}/files/{file_index}/stream` مع دعم Range
+- `GET /api/torrents/{id}/files/{file_index}/stream?stream_key=...` مع دعم Range (رمز خاص بالمهمة)
 - `DELETE /api/torrents/{id}`
 
 الخادم يحدّ عدد المهام النشطة عالميًا باثنتين، ومهمة واحدة لكل عنوان IP، ويحذف المهام الخاملة. لا تستخدمه كمخزن دائم أو خدمة بث عامة.
