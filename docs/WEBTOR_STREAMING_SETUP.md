@@ -21,7 +21,7 @@ docker compose up -d
 docker compose logs -f webtor
 ```
 
-الحاوية مربوطة على `127.0.0.1:8080` فقط. اضبط Nginx أو Caddy أو Cloudflare Tunnel ليحوّل النطاق HTTPS إلى `http://127.0.0.1:8080`. لا تعرض المنفذ 8080 مباشرة للإنترنت.
+الحاوية مربوطة على `127.0.0.1:8080` فقط. اضبط Nginx أو Caddy أو Cloudflare Tunnel ليحوّل النطاق HTTPS إلى `http://127.0.0.1:8080`. يوجد مثال Caddy جاهز في `deploy/webtor/Caddyfile.example`؛ استبدل النطاق التجريبي بنطاقك. لا تعرض المنفذ 8080 مباشرة للإنترنت.
 
 ## 3) إعداد النطاق والتضمين
 
