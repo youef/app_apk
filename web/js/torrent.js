@@ -10,8 +10,9 @@ if(backendBaseInput){try{backendBaseInput.value=localStorage.getItem("alezz.back
 function backendBase(){var value=(backendBaseInput&&backendBaseInput.value||"").trim().replace(/\\/$/,"");if(!/^https:\\/\\//i.test(value))throw new Error("أدخل رابط Hugging Face Space بصيغة https://…hf.space");try{new URL(value);}catch(e){throw new Error("رابط Backend غير صالح");}try{localStorage.setItem("alezz.backend.url",value);}catch(e){}return value;}
 function stopBackendPoll(){if(backendPollTimer){clearInterval(backendPollTimer);backendPollTimer=null;}}
 async function pollBackend(base,id){
- stopBackendPoll();var attempts=0;
+ stopBackendPoll();var attempts=0,finished=false;
  async function tick(){
+  if(finished)return;
   attempts++;
   try{
    var response=await fetch(base+"/api/torrents/"+encodeURIComponent(id),{cache:"no-store"});
@@ -23,7 +24,7 @@ async function pollBackend(base,id){
    torrentMeta.hidden=false;
    if(data.error&&data.state==="error")throw new Error(data.error);
    if(Array.isArray(data.files)&&data.files.length){
-    stopBackendPoll();loading(false);
+    finished=true;stopBackendPoll();loading(false);
     var videos=data.files.filter(function(file){return /\\.(mp4|m4v|mov|webm|mkv|ogv|ogg)$/i.test(file.name);});
     if(!videos.length)throw new Error("اكتملت بيانات التورنت لكن لم يظهر ملف فيديو");
     backendFileSelect.innerHTML="";
@@ -40,10 +41,10 @@ async function pollBackend(base,id){
     return;
    }
    say("Backend: "+(data.state==="metadata"?"جارٍ قراءة البيانات":"جارٍ الاتصال بالأقران")+" — "+(data.peers||0)+" أقران");
-   if(attempts>240){stopBackendPoll();loading(false);say("انتهت مهلة انتظار بيانات التورنت من الخادم",true);}
-  }catch(error){stopBackendPoll();loading(false);say("خطأ Backend: "+(error.message||error),true);}
+   if(attempts>240){finished=true;stopBackendPoll();loading(false);say("انتهت مهلة انتظار بيانات التورنت من الخادم",true);}
+  }catch(error){finished=true;stopBackendPoll();loading(false);say("خطأ Backend: "+(error.message||error),true);}
  }
- await tick();if(backendPollTimer===null&&attempts<=240)backendPollTimer=setInterval(tick,2000);
+ await tick();if(!finished)backendPollTimer=setInterval(tick,2000);
 }
 async function startBackendMagnet(){
  var magnet=magnetInput.value.trim();if(!/^magnet:\?/i.test(magnet)){say("أدخل رابط Magnet صحيحًا",true);return;}
@@ -105,7 +106,7 @@ function applySubtitle(file){
 }
 function loading(on,message){busy.hidden=!on;if(message)busyText.textContent=message;[playMagnet,playTorrentUrl].forEach(function(button){if(button)button.disabled=on;});}
 function cleanPrevious(){
- clearSubtitle();setSourceKey(null);
+ stopBackendPoll();clearSubtitle();setSourceKey(null);
  if(statsTimer){clearInterval(statsTimer);statsTimer=null;}
  if(metadataTimer){clearTimeout(metadataTimer);metadataTimer=null;}
  if(client){try{client.destroy();}catch(e){}client=null;}
