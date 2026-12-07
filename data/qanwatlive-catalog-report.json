@@ -1,5 +1,5 @@
 {
-  "time": "2026-11-30T15:42:39.605191+00:00",
+  "time": "2026-12-07T15:41:24.487874+00:00",
   "source": "https://www.qanwatlive.com",
   "dry_run": true,
   "discovered": 77,
@@ -10,10 +10,9 @@
   "existing": 0,
   "inserted_drafts": 0,
   "errors": [
-    "Feed: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1081)>",
-    "Sitemap: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1081)>",
-    "Sitemap: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1081)>",
-    "Category https://www.qanwatlive.com/: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol ("
+    "Feed: HTTP Error 404: Not Found",
+    "Sitemap: HTTP Error 404: Not Found",
+    "Sitemap: HTTP Error 404: Not Found"
   ],
   "channels": [
     {
