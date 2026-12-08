@@ -254,8 +254,16 @@ struct RootView: View {
             bottomItem("bookmark", "قائمتي", 4)
         }
         .padding(.top, 10).padding(.bottom, 5)
-        .background(Cinema.bg.opacity(0.98))
-        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
+                .overlay(Color.black.opacity(0.24))
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .overlay(alignment: .top) {
+            Rectangle().fill(.white.opacity(0.16)).frame(height: 1)
+        }
     }
 
     private func bottomItem(_ icon: String, _ label: String, _ index: Int) -> some View {
