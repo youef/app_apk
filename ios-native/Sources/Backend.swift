@@ -115,9 +115,12 @@ final class TokenVault {
         return String(data: data, encoding: .utf8)
     }
     func clear() {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service]
-        SecItemDelete(query as CFDictionary)
+        for account in ["refresh", "access"] {
+            let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                        kSecAttrService as String: service,
+                                        kSecAttrAccount as String: account]
+            SecItemDelete(query as CFDictionary)
+        }
     }
 }
 
@@ -287,7 +290,7 @@ final class Backend {
         return AccountOverview(username: account?.username ?? "", isActive: active,
                                 expiresAt: expiry,
                                 startedAt: account.flatMap { parseISODate($0.created_at) } ?? fallbackCreatedAt.flatMap(parseISODate),
-                                lastLoginAt: account?.last_login_at.flatMap(parseISODate),
+                                lastLoginAt: account.flatMap { $0.last_login_at.flatMap(parseISODate) },
                                 devices: devices)
     }
 
