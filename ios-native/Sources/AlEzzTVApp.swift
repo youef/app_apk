@@ -6,6 +6,7 @@ struct AlEzzTVApp: App {
     @StateObject private var catalog = CatalogStore()
     @State private var showSplash = true
     @State private var logoVisible = false
+    @State private var shineOffset: CGFloat = -230
 
     var body: some Scene {
         WindowGroup {
@@ -23,6 +24,22 @@ struct AlEzzTVApp: App {
                         VStack(spacing: 18) {
                             Image("AlEzzLogo")
                                 .resizable().scaledToFit().frame(width: 156, height: 156)
+                                .overlay {
+                                    GeometryReader { proxy in
+                                        LinearGradient(stops: [
+                                            .init(color: .clear, location: 0),
+                                            .init(color: .white.opacity(0.12), location: 0.34),
+                                            .init(color: .white.opacity(0.92), location: 0.50),
+                                            .init(color: .white.opacity(0.12), location: 0.66),
+                                            .init(color: .clear, location: 1)
+                                        ], startPoint: .leading, endPoint: .trailing)
+                                        .frame(width: proxy.size.width * 0.62)
+                                        .rotationEffect(.degrees(18))
+                                        .offset(x: shineOffset)
+                                        .blendMode(.screen)
+                                        .mask(Image("AlEzzLogo").resizable().scaledToFit())
+                                    }
+                                }
                                 .scaleEffect(logoVisible ? 1 : 0.72)
                                 .opacity(logoVisible ? 1 : 0)
                                 .shadow(color: Color(red: 0.91, green: 0.055, blue: 0.16).opacity(0.45), radius: 28, y: 8)
@@ -43,6 +60,7 @@ struct AlEzzTVApp: App {
             }
             .task {
                 withAnimation(.spring(response: 0.85, dampingFraction: 0.78)) { logoVisible = true }
+                withAnimation(.linear(duration: 1.7).repeatForever(autoreverses: false)) { shineOffset = 260 }
                 await session.restoreSession()
                 if session.isSignedIn { await catalog.refresh(using: session) }
                 try? await Task.sleep(nanoseconds: 1_650_000_000)
