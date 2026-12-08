@@ -17,7 +17,25 @@ permissions:
   contents: write
 
 jobs:
+  check-latest:
+    runs-on: ubuntu-latest
+    outputs:
+      is_latest: ${{ steps.check.outputs.is_latest }}
+    steps:
+      - name: Check whether this commit is still the branch head
+        id: check
+        run: |
+          latest_sha=$(git ls-remote https://github.com/${GITHUB_REPOSITORY}.git refs/heads/ios-native-swiftui-v1 | cut -f1)
+          if [ "$latest_sha" = "$GITHUB_SHA" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping stale queued build for $GITHUB_SHA; branch head is $latest_sha"
+          fi
+
   build:
+    needs: check-latest
+    if: needs.check-latest.outputs.is_latest == 'true'
     runs-on: macos-15
     steps:
       - name: Checkout
