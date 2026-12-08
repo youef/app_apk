@@ -303,8 +303,8 @@ struct RootView: View {
     private func bottomItem(_ icon: String, _ label: String, _ index: Int) -> some View {
         Button { selectedTab = index } label: {
             VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
-                Text(label).font(.system(size: 9, weight: .semibold))
+                Image(systemName: icon).font(.system(size: 21, weight: .semibold))
+                Text(label).font(.system(size: 10, weight: .semibold))
             }
             .foregroundStyle(selectedTab == index ? Cinema.red : Cinema.muted)
             .frame(maxWidth: .infinity)
