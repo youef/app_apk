@@ -844,21 +844,25 @@ struct ProfileView: View {
 
     private var statusText: String {
         guard let overview else { return "جار التحقق" }
-        return overview.isActive ? "الحساب نشط" : "الحساب غير نشط"
+        guard overview.hasAccountRecord, let active = overview.isActive else { return "بيانات غير متاحة" }
+        return active ? "الحساب نشط" : "الحساب غير نشط"
     }
 
     private var statusDetail: String {
         guard let overview else { return session.isLoadingAccount ? "يتم جلب الحالة" : "تعذر قراءة الحالة" }
-        return overview.isActive ? "يمكنك استخدام الخدمة" : "راجع إدارة الاشتراكات"
+        guard overview.hasAccountRecord else { return "لم يتم العثور على سجل الاشتراك" }
+        return overview.isActive == true ? "يمكنك استخدام الخدمة" : "راجع إدارة الاشتراكات"
     }
 
     private var expiryText: String {
-        guard let expiry = overview?.expiresAt else { return overview == nil ? "—" : "مفتوح" }
+        guard let overview, overview.hasAccountRecord else { return "غير متوفر" }
+        guard let expiry = overview.expiresAt else { return "مفتوح" }
         return dateText(expiry, withTime: false)
     }
 
     private var expiryDetail: String {
-        guard let expiry = overview?.expiresAt else { return overview == nil ? "بانتظار البيانات" : "لا يوجد تاريخ انتهاء مسجل" }
+        guard let overview, overview.hasAccountRecord else { return "بيانات الاشتراك غير متاحة" }
+        guard let expiry = overview.expiresAt else { return "لا يوجد تاريخ انتهاء مسجل" }
         let days = Calendar.current.dateComponents([.day], from: Date(), to: expiry).day ?? 0
         if days < 0 { return "انتهت الصلاحية" }
         if days == 0 { return "ينتهي اليوم" }
