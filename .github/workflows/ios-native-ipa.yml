@@ -109,3 +109,5 @@ jobs:
 # Rebuild after offline playback and episode notification updates.
 
 # Rebuild after glass UI, adaptive text and watch-resume polish.
+
+# Rebuild after compile fixes for adaptive UI and watch resume.
