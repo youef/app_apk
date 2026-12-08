@@ -595,7 +595,7 @@ struct DetailView: View {
                 ], startPoint: .top, endPoint: .bottom)
             }
             .frame(height: 320)
-            .accessibilityLabel("صورة العمل: \\(item.title)")
+            .accessibilityLabel("صورة العمل: \(item.title)")
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .bold))
