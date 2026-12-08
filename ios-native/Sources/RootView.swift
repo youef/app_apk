@@ -190,7 +190,7 @@ struct DetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showPlayer = false
     var body: some View {
-        NavigationStack {
+        NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     AsyncImage(url: item.artwork) { phase in
@@ -216,7 +216,7 @@ struct DetailView: View {
                 }.padding(.bottom, 28)
             }
             .background(AlEzzTheme.background)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
             .fullScreenCover(isPresented: $showPlayer) { NativePlayerView(url: item.playableURL!, title: item.title) }
         }
     }
