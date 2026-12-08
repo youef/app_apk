@@ -38,6 +38,18 @@ struct CreatedWatchRoom: Decodable {
 }
 
 extension Backend {
+    func recordPlaybackIssue(userID: String, itemType: String, itemID: String, errorCode: String, errorMessage: String, positionMS: Int64, accessToken: String) async throws {
+        let payload: [String: Any] = [
+            "user_id": userID, "item_type": itemType, "item_id": itemID,
+            "error_code": errorCode, "error_message": errorMessage,
+            "player_engine": "AVPlayer", "platform": "ios",
+            "device_model": UIDevice.current.model,
+            "app_version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
+            "playback_position_ms": max(0, positionMS)
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await request(path: "rest/v1/aseel_playback_reports", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
+    }
     func recordWatchProgress(itemType: String, itemID: String, episodeID: String?, profileID: String?, positionMS: Int64, durationMS: Int64, completed: Bool, accessToken: String) async throws {
         let payload: [String: Any] = [
             "p_item_type": itemType, "p_item_id": itemID,
