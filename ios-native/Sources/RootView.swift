@@ -265,7 +265,7 @@ struct RootView: View {
                     Circle().fill(Cinema.gold).frame(width: 5, height: 5)
                     Text(item.quality ?? "HD").font(.system(size: 10, weight: .bold)).foregroundStyle(Cinema.gold)
                 }
-                .foregroundStyle(Cinema.primaryText)
+                .foregroundStyle(.white)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(.black.opacity(0.38), in: Capsule())
                 Text(item.title)
@@ -450,12 +450,12 @@ struct RootView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Cinema.stroke, lineWidth: 1))
     }
 
-    private func pageHeading(_ title: String, subtitle: String, count: Int) -> some View {
+    private func pageHeading(_ title: String, subtitle: String, count: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.system(size: 31, weight: .black, design: .rounded)).foregroundStyle(Cinema.primaryText)
                 Spacer()
-                Text("\(count) عمل").font(.caption.weight(.bold)).foregroundStyle(Cinema.gold)
+                if let count { Text("\(count) عمل").font(.caption.weight(.bold)).foregroundStyle(Cinema.gold) }
             }
             Text(subtitle).font(.subheadline).foregroundStyle(Cinema.muted)
             Rectangle().fill(LinearGradient(colors: [Cinema.red, Cinema.red.opacity(0)], startPoint: .leading, endPoint: .trailing))
@@ -465,7 +465,7 @@ struct RootView: View {
 
     private var morePage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            pageHeading("المزيد", subtitle: "كل أدوات العز TV في مكان واحد", count: 4)
+            pageHeading("المزيد", subtitle: "كل أدوات العز TV في مكان واحد")
             VStack(spacing: 11) {
                 moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
                 moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
