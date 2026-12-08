@@ -117,14 +117,27 @@ struct RootView: View {
     @State private var showViewerProfiles = false
     @State private var showWatchParty = false
     @State private var showUpdateAlert = false
-    @AppStorage("alezz_favorites_v2") private var favoriteIDs = ""
-    @AppStorage("alezz_continue_ids_v1") private var continueIDs = ""
+    @AppStorage("alezz_favorites_by_profile_v1") private var favoriteProfileMapData = "{}"
+    @AppStorage("alezz_continue_by_profile_v1") private var continueProfileMapData = "{}"
+    @AppStorage("alezz_active_profile_id") private var activeProfileID = ""
     @State private var isTabBarVisible = true
     @State private var lastScrollOffset: CGFloat = 0
     @State private var scrollRevealTask: Task<Void, Never>?
     @AppStorage("alezz_dark_mode") private var darkMode = true
 
-    private var favorites: Set<String> { Set(favoriteIDs.split(separator: "|").map(String.init)) }
+    private var favorites: Set<String> {
+        let map = (try? JSONDecoder().decode([String: String].self, from: Data(favoriteProfileMapData.utf8))) ?? [:]
+        return Set((map[activeProfileID.isEmpty ? "default" : activeProfileID] ?? "").split(separator: "|").map(String.init))
+    }
+    private var continueIDs: String {
+        let map = (try? JSONDecoder().decode([String: String].self, from: Data(continueProfileMapData.utf8))) ?? [:]
+        return map[activeProfileID.isEmpty ? "default" : activeProfileID] ?? ""
+    }
+    private func saveProfileValue(_ value: String, in storage: inout String) {
+        var map = (try? JSONDecoder().decode([String: String].self, from: Data(storage.utf8))) ?? [:]
+        map[activeProfileID.isEmpty ? "default" : activeProfileID] = value
+        if let data = try? JSONEncoder().encode(map), let json = String(data: data, encoding: .utf8) { storage = json }
+    }
     private var allItems: [CatalogItem] { catalog.movies + catalog.series + catalog.channels }
     private var continueWatchingItems: [CatalogItem] {
         continueIDs.split(separator: "|").compactMap { id in allItems.first(where: { $0.id == String(id) }) }
@@ -544,7 +557,7 @@ struct RootView: View {
     private func recordContinueWatching(_ id: String) {
         var ids = continueIDs.split(separator: "|").map(String.init).filter { $0 != id }
         ids.insert(id, at: 0)
-        continueIDs = ids.prefix(18).joined(separator: "|")
+        saveProfileValue(ids.prefix(18).joined(separator: "|"), in: &continueProfileMapData)
     }
 
     private func subscriptionWhatsAppMessage(purpose: String) -> String {
@@ -677,7 +690,7 @@ struct RootView: View {
     private func setFavorite(_ id: String, enabled: Bool) {
         var next = favorites
         if enabled { next.insert(id) } else { next.remove(id) }
-        favoriteIDs = next.sorted().joined(separator: "|")
+        saveProfileValue(next.sorted().joined(separator: "|"), in: &favoriteProfileMapData)
     }
 
     private func toggleFavorite(_ id: String) { setFavorite(id, enabled: !favorites.contains(id)) }
