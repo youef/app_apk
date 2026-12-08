@@ -209,7 +209,7 @@ struct RootView: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(Cinema.primaryText)
                 .frame(width: 42, height: 42)
                 .background(Cinema.surface, in: Circle())
                 .overlay(Circle().stroke(Cinema.stroke, lineWidth: 1))
@@ -255,14 +255,14 @@ struct RootView: View {
                     Circle().fill(Cinema.gold).frame(width: 5, height: 5)
                     Text(item.quality ?? "HD").font(.system(size: 10, weight: .bold)).foregroundStyle(Cinema.gold)
                 }
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(Cinema.primaryText)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(.black.opacity(0.38), in: Capsule())
                 Text(item.title)
                     .font(.system(size: 29, weight: .black, design: .rounded))
                     .foregroundStyle(Cinema.primaryText).multilineTextAlignment(.trailing).lineLimit(2)
                 if let description = item.description, !description.isEmpty {
-                    Text(description).font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                    Text(description).font(.subheadline).foregroundStyle(Cinema.muted)
                         .multilineTextAlignment(.trailing).lineLimit(2)
                 }
                 HStack(spacing: 10) {
@@ -971,7 +971,7 @@ struct ProfileView: View {
                     }
                 }
                 Text("إدارة اشتراكك والأجهزة المرتبطة بحسابك")
-                    .font(.caption).foregroundStyle(.white.opacity(0.65))
+                    .font(.caption).foregroundStyle(Cinema.muted)
             }
             .padding(20)
         }
@@ -1152,7 +1152,7 @@ struct DetailView: View {
             GeometryReader { proxy in
                 CinemaCachedImage(url: item.artwork, contentMode: .fill) {
                     LinearGradient(colors: [Cinema.elevated, Cinema.surface, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .overlay(Image(systemName: item.isChannel ? "tv" : "film").font(.system(size: 52)).foregroundStyle(.white.opacity(0.15)))
+                        .overlay(Image(systemName: item.isChannel ? "tv" : "film").font(.system(size: 52)).foregroundStyle(Cinema.muted.opacity(0.28)))
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height).clipped()
             }
@@ -1191,7 +1191,7 @@ struct DetailView: View {
             Spacer(minLength: 0)
             Button(action: toggleFavorite) {
                 Image(systemName: isFavorite ? "bookmark.fill" : "bookmark")
-                    .font(.headline).foregroundStyle(isFavorite ? Cinema.gold : .white)
+                    .font(.headline).foregroundStyle(isFavorite ? Cinema.gold : Cinema.primaryText)
                     .frame(width: 48, height: 48)
                     .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15).stroke(Cinema.stroke, lineWidth: 1))
