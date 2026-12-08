@@ -9,6 +9,10 @@ on:
       - "ios-native/**"
       - ".github/workflows/ios-native-ipa.yml"
 
+concurrency:
+  group: ios-native-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
