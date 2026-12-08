@@ -628,7 +628,7 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             settingsIcon("moon.stars.fill")
                             VStack(alignment: .trailing, spacing: 4) {
-                                Text("الوضع الداكن").font(.subheadline.bold()).foregroundStyle(.white)
+                                Text(darkMode ? "الوضع الداكن" : "الوضع الفاتح").font(.subheadline.bold()).foregroundStyle(Cinema.primaryText)
                                 Text(darkMode ? "مظهر سينمائي داكن" : "مظهر فاتح وواضح").font(.caption).foregroundStyle(Cinema.muted)
                             }
                             Spacer()
@@ -647,6 +647,24 @@ struct SettingsView: View {
                             }
                             .contentShape(Rectangle())
                         }.buttonStyle(.plain)
+                    }
+
+                    settingsGroup(title: "الإشعارات", icon: "bell.badge.fill") {
+                        HStack(spacing: 12) {
+                            settingsIcon("film.stack")
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("إشعار المحتوى الجديد").font(.subheadline.bold()).foregroundStyle(Cinema.primaryText)
+                                Text("تنبيه عند اكتشاف أفلام أو مسلسلات جديدة بعد تحديث المكتبة").font(.caption).foregroundStyle(Cinema.muted)
+                            }
+                            Spacer()
+                            Toggle("إشعارات المحتوى الجديد", isOn: Binding(
+                                get: { UserDefaults.standard.bool(forKey: AlezzNotifications.enabledKey) },
+                                set: { enabled in
+                                    UserDefaults.standard.set(enabled, forKey: AlezzNotifications.enabledKey)
+                                    if enabled { Task { _ = await AlezzNotifications.requestPermission() } }
+                                }
+                            )).labelsHidden().tint(Cinema.red)
+                        }
                     }
 
                     settingsGroup(title: "إصدار التطبيق", icon: "arrow.down.app.fill") {
@@ -1122,6 +1140,35 @@ struct DetailView: View {
                     .frame(maxWidth: .infinity).frame(height: 56)
                     .background(LinearGradient(colors: [Cinema.red, Color(red: 0.62, green: 0.02, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
                 }.buttonStyle(.plain)
+                if !item.isChannel {
+                    Button {
+                        guard !isDownloading else { return }
+                        isDownloading = true
+                        downloadMessage = nil
+                        Task {
+                            do {
+                                _ = try await AlezzDownloads.download(url)
+                                downloadMessage = "تم حفظ المحتوى على جهازك للمشاهدة دون إنترنت."
+                            } catch { downloadMessage = error.localizedDescription }
+                            isDownloading = false
+                        }
+                    } label: {
+                        HStack(spacing: 9) {
+                            if isDownloading { ProgressView().tint(Cinema.primaryText) }
+                            else { Image(systemName: AlezzDownloads.localURL(for: url) == nil ? "arrow.down.to.line" : "checkmark.circle.fill") }
+                            Text(isDownloading ? "جارٍ التنزيل…" : (AlezzDownloads.localURL(for: url) == nil ? "تنزيل للمشاهدة دون إنترنت" : "متاح دون إنترنت"))
+                        }
+                        .font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                        .frame(maxWidth: .infinity).frame(height: 50)
+                        .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 15))
+                        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Cinema.stroke, lineWidth: 1))
+                    }
+                    .disabled(isDownloading || AlezzDownloads.localURL(for: url) != nil)
+                    if let downloadMessage {
+                        Text(downloadMessage).font(.caption).foregroundStyle(Cinema.muted)
+                            .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
             } else if !seasons.isEmpty {
                 Label("اختر حلقة من قائمة الحلقات", systemImage: "list.bullet")
                     .font(.subheadline.bold()).foregroundStyle(.white)
