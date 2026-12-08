@@ -1,3 +1,7 @@
+import Foundation
+import SwiftUI
+import UIKit
+
 
 struct ViewerProfileRecord: Decodable, Identifiable {
     let id: String
