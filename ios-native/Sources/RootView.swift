@@ -856,7 +856,6 @@ struct ProfileView: View {
             }
         }
         .navigationViewStyle(.stack)
-        .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
         .task { await session.refreshAccountOverview() }
     }
@@ -1013,6 +1012,7 @@ struct DetailView: View {
     @State private var playback: EpisodePlayback?
     @State private var isDownloading = false
     @State private var downloadMessage: String?
+    @State private var downloadingEpisodeIDs: Set<String> = []
 
     var body: some View {
         NavigationView {
@@ -1220,36 +1220,62 @@ struct DetailView: View {
     }
 
     private func episodeRow(_ episode: CatalogEpisode) -> some View {
-        Button {
-            if let url = episode.playableURL { playback = EpisodePlayback(url: url, title: episode.title) }
-        } label: {
-            HStack(spacing: 12) {
-                CinemaCachedImage(url: episode.artwork ?? item.artwork, contentMode: .fill) { posterPlaceholder }
-                .frame(width: 112, height: 74).clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text("الحلقة \(episode.number)").font(.system(size: 9, weight: .heavy)).foregroundStyle(Cinema.gold)
-                    Text(episode.title).font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                        .multilineTextAlignment(.trailing).lineLimit(2)
-                    HStack(spacing: 7) {
-                        if let duration = episode.duration_minutes {
-                            Text("\(duration) دقيقة")
-                        }
-                        if episode.playableURL == nil { Text("الرابط غير متاح").foregroundStyle(.orange) }
-                    }
-                    .font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
+        HStack(spacing: 9) {
+            Button {
+                if let url = episode.playableURL {
+                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: episode.playableURL == nil ? "lock.fill" : "play.circle.fill")
-                    .font(.system(size: 27)).foregroundStyle(episode.playableURL == nil ? Cinema.muted : Cinema.red)
+            } label: {
+                HStack(spacing: 12) {
+                    CinemaCachedImage(url: episode.artwork ?? item.artwork, contentMode: .fill) { posterPlaceholder }
+                        .frame(width: 104, height: 70).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Text("الحلقة \\(episode.number)").font(.system(size: 9, weight: .heavy)).foregroundStyle(Cinema.gold)
+                        Text(episode.title).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                            .multilineTextAlignment(.trailing).lineLimit(2)
+                        HStack(spacing: 7) {
+                            if let duration = episode.duration_minutes { Text("\\(duration) دقيقة") }
+                            if episode.playableURL == nil { Text("الرابط غير متاح").foregroundStyle(.orange) }
+                        }
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: episode.playableURL == nil ? "lock.fill" : "play.circle.fill")
+                        .font(.system(size: 25)).foregroundStyle(episode.playableURL == nil ? Cinema.muted : Cinema.red)
+                }
+                .contentShape(Rectangle())
             }
-            .padding(10)
-            .background(Cinema.bg.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cinema.stroke, lineWidth: 1))
+            .buttonStyle(.plain)
+            .disabled(episode.playableURL == nil)
+            if let url = episode.playableURL {
+                Button {
+                    guard !downloadingEpisodeIDs.contains(episode.id), AlezzDownloads.localURL(for: url) == nil else { return }
+                    downloadingEpisodeIDs.insert(episode.id)
+                    Task {
+                        do { _ = try await AlezzDownloads.download(url) }
+                        catch { downloadMessage = error.localizedDescription }
+                        downloadingEpisodeIDs.remove(episode.id)
+                    }
+                } label: {
+                    Group {
+                        if downloadingEpisodeIDs.contains(episode.id) { ProgressView().tint(Cinema.primaryText) }
+                        else { Image(systemName: AlezzDownloads.localURL(for: url) == nil ? "arrow.down.to.line" : "checkmark.circle.fill") }
+                    }
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(AlezzDownloads.localURL(for: url) == nil ? Cinema.primaryText : .green)
+                    .frame(width: 38, height: 42)
+                    .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .disabled(downloadingEpisodeIDs.contains(episode.id) || AlezzDownloads.localURL(for: url) != nil)
+                .accessibilityLabel("تنزيل الحلقة للمشاهدة دون إنترنت")
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(episode.playableURL == nil)
-        .accessibilityHint(episode.playableURL == nil ? "رابط تشغيل الحلقة غير متوفر" : "تشغيل الحلقة")
+        .padding(9)
+        .background(Cinema.bg.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cinema.stroke, lineWidth: 1))
+        .accessibilityHint(episode.playableURL == nil ? "رابط تشغيل الحلقة غير متوفر" : "تشغيل الحلقة أو تنزيلها")
     }
 
     private var posterPlaceholder: some View {
