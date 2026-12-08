@@ -218,6 +218,8 @@ struct WatchPartyHubView: View {
     @State private var selectedEpisodeID = ""
     @State private var roomTitle = "جلسة مشاهدة"
     @State private var inviteCode = ""
+    @State private var showShareSheet = false
+    @State private var shareText = ""
     @State private var roomID: String?
     @State private var createdCode: String?
     @State private var error: String?
@@ -265,7 +267,13 @@ struct WatchPartyHubView: View {
                         .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
                     if let code = createdCode {
                         Text("رمز الدعوة: \(code)").font(.title2.bold()).textSelection(.enabled)
-                        Button("نسخ الرمز") { UIPasteboard.general.string = code }
+                        HStack {
+                            Button("نسخ الرمز") { UIPasteboard.general.string = code }
+                            Button("مشاركة الدعوة") {
+                                shareText = "دعوتك لمشاهدة \(roomTitle) معي في العز TV. افتح المتابعة الجماعية وأدخل رمز الدعوة: \(code). يشترط تسجيل الدخول بحساب مشترك نشط."
+                                showShareSheet = true
+                            }.buttonStyle(.borderedProminent)
+                        }
                     }
                 }
                 Divider()
@@ -283,6 +291,7 @@ struct WatchPartyHubView: View {
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
             .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, items: items, episodes: episodes) }
+            .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
         }
     }
     private func createRoom() async {
@@ -524,4 +533,13 @@ struct ViewerWatchHistoryView: View {
         do { let token = try await session.validAccessToken(); rows = try await Backend.shared.viewerWatchHistory(profileID: profileID, accessToken: token) }
         catch { self.error = error.localizedDescription }
     }
+}
+
+
+private struct WatchPartyShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
