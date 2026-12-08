@@ -148,6 +148,21 @@ struct RootView: View {
             ($0.created_at ?? "") > ($1.created_at ?? "")
         }
     }
+    private var profileRecommendations: [CatalogItem] {
+        let seeds = favoriteItems + continueWatchingItems
+        let interests = Set(seeds.flatMap { ($0.genre_tags ?? []) + ($0.auto_tags ?? []) })
+        guard !interests.isEmpty else { return [] }
+        let seen = Set(seeds.map { $0.id })
+        return allItems.filter { item in
+            !seen.contains(item.id) && !favorites.contains(item.id) &&
+            !Set((item.genre_tags ?? []) + (item.auto_tags ?? [])).isDisjoint(with: interests)
+        }.sorted {
+            let left = Set(($0.genre_tags ?? []) + ($0.auto_tags ?? [])).intersection(interests).count
+            let right = Set(($1.genre_tags ?? []) + ($1.auto_tags ?? [])).intersection(interests).count
+            return left > right
+        }.prefix(12).map { $0 }
+    }
+
     private var featured: CatalogItem? {
         catalog.movies.first(where: { $0.featured == true }) ?? catalog.series.first ?? catalog.movies.first
     }
@@ -267,6 +282,7 @@ struct RootView: View {
         VStack(alignment: .leading, spacing: 30) {
             if let item = featured { hero(item) }
             if !continueWatchingItems.isEmpty { horizontalShelf("أكمل المشاهدة", subtitle: "تابع الأعمال التي بدأت بمشاهدتها", items: continueWatchingItems) }
+            if !profileRecommendations.isEmpty { horizontalShelf("مقترحات ملفك", subtitle: "اقتراحات مبنية على اهتمامات هذا الملف", items: profileRecommendations) }
             if !recentlyAddedItems.isEmpty {
                 horizontalShelf("جديد العز", subtitle: "أحدث الأفلام والمسلسلات المضافة إلى مكتبتك", items: Array(recentlyAddedItems.prefix(18)))
             }
