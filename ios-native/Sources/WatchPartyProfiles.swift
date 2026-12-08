@@ -113,21 +113,33 @@ extension Backend {
 
 struct ViewerProfilesView: View {
     @ObservedObject var session: SessionStore
+    var requiresSelection: Bool = false
+    var onSelected: (() -> Void)? = nil
     @AppStorage("alezz_active_profile_id") private var activeProfileID = ""
     @State private var profiles: [ViewerProfileRecord] = []
     @State private var name = ""
     @State private var kids = false
     @State private var error: String?
     @State private var loading = false
+    private let profileLimit = 4
 
     var body: some View {
         NavigationView {
             VStack(spacing: 16) {
-                HStack {
-                    TextField("اسم الملف الشخصي", text: $name).textFieldStyle(.roundedBorder)
-                    Button("إضافة") { Task { await addProfile() } }.buttonStyle(.borderedProminent).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || loading)
+                Text(requiresSelection ? "من سيشاهد اليوم؟ اختر ملفاً أو أنشئ ملفاً جديداً" : "يمكنك إنشاء حتى ٤ ملفات شخصية للحساب")
+                    .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
+                if profiles.count < profileLimit {
+                    HStack {
+                        TextField("اسم الملف الشخصي", text: $name).textFieldStyle(.roundedBorder)
+                        Button("إضافة") { Task { await addProfile() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loading)
+                    }
+                    Toggle("ملف أطفال", isOn: $kids).tint(.red)
+                } else {
+                    Label("وصلت إلى الحد الأقصى: ٤ ملفات شخصية", systemImage: "person.3.fill")
+                        .font(.footnote).foregroundColor(.secondary)
                 }
-                Toggle("ملف أطفال", isOn: $kids).tint(.red)
                 if let error { Text(error).font(.caption).foregroundColor(.red) }
                 List {
                     ForEach(profiles) { profile in
@@ -139,17 +151,26 @@ struct ViewerProfilesView: View {
                             }
                             Spacer()
                             if activeProfileID == profile.id { Image(systemName: "checkmark.circle.fill").foregroundColor(.green) }
-                            Button("اختيار") { activeProfileID = profile.id }
-                                .buttonStyle(.bordered)
-                            Button(role: .destructive) { Task { await remove(profile) } } label: { Image(systemName: "trash") }
+                            Button("اختيار") {
+                                activeProfileID = profile.id
+                                onSelected?()
+                            }.buttonStyle(.bordered)
+                            if !requiresSelection {
+                                Button(role: .destructive) { Task { await remove(profile) } } label: { Image(systemName: "trash") }
+                            }
                         }
                     }
                 }
-                Text("سجل بدء المشاهدة يُربط بالملف على الخادم، بينما المفضلة واستكمال المشاهدة محفوظان محليًا لكل ملف على هذا الجهاز.").font(.footnote).foregroundColor(.secondary)
+                Text("سجل المشاهدة والمفضلة واستكمال المشاهدة مرتبطة بالملف الشخصي الحالي.")
+                    .font(.footnote).foregroundColor(.secondary)
             }
             .padding()
             .navigationTitle("الملفات الشخصية")
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .toolbar {
+                if !requiresSelection {
+                    ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } }
+                }
+            }
             .task { await load() }
         }
     }
@@ -158,21 +179,30 @@ struct ViewerProfilesView: View {
         do {
             let token = try await session.validAccessToken()
             profiles = try await Backend.shared.viewerProfiles(accessToken: token)
-            if profiles.isEmpty {
-                try await Backend.shared.createViewerProfile(name: "الرئيسي", kids: false, ownerUserID: session.currentUserID, accessToken: token)
-                profiles = try await Backend.shared.viewerProfiles(accessToken: token)
-            }
-            if activeProfileID.isEmpty, let first = profiles.first { activeProfileID = first.id }
         } catch { self.error = error.localizedDescription }
     }
     private func addProfile() async {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty, profiles.count < profileLimit else { return }
         loading = true; defer { loading = false }
-        do { let token = try await session.validAccessToken(); try await Backend.shared.createViewerProfile(name: name.trimmingCharacters(in: .whitespaces), kids: kids, ownerUserID: session.currentUserID, accessToken: token); name = ""; await load() }
-        catch { self.error = error.localizedDescription }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.createViewerProfile(name: cleanName, kids: kids, ownerUserID: session.currentUserID, accessToken: token)
+            name = ""
+            await load()
+            if let created = profiles.last {
+                activeProfileID = created.id
+                onSelected?()
+            }
+        } catch { self.error = error.localizedDescription }
     }
     private func remove(_ profile: ViewerProfileRecord) async {
-        do { let token = try await session.validAccessToken(); try await Backend.shared.deleteViewerProfile(id: profile.id, accessToken: token); if activeProfileID == profile.id { activeProfileID = "" }; await load() }
-        catch { self.error = error.localizedDescription }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.deleteViewerProfile(id: profile.id, accessToken: token)
+            if activeProfileID == profile.id { activeProfileID = "" }
+            await load()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -342,7 +372,8 @@ struct WatchPartyRoomView: View {
                 nextURL: nil, nextTitle: nil, watchRoomID: roomID,
                 watchRoomHost: selection.isHost, watchRoomSession: session,
                 watchHistorySession: session, watchHistoryItemType: room?.item_type ?? "movie",
-                watchHistoryItemID: room?.item_id, watchHistoryProfileID: UserDefaults.standard.string(forKey: "alezz_active_profile_id"))
+                watchHistoryItemID: room?.item_id, watchHistoryProfileID: UserDefaults.standard.string(forKey: "alezz_active_profile_id"),
+                isLiveContent: room?.item_type == "channel")
         }
     }
     private func playableURL(for room: WatchRoomRecord) -> URL? {
