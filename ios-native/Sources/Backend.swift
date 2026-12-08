@@ -143,6 +143,7 @@ struct CatalogItem: Identifiable, Decodable, Hashable {
     let duration_minutes: Int?
     let display_order: Int?
     let is_kids: Bool?
+    let created_at: String?
 
     var title: String { title_ar?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? title_ar! : "بدون عنوان" }
     var artwork: URL? { URL(string: backdrop_url?.isEmpty == false ? backdrop_url! : (poster_url ?? "")) }
