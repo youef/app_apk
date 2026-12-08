@@ -15,6 +15,7 @@ final class SessionStore: ObservableObject {
     private var refreshToken = ""
     private var userID = ""
     private var authUser: AuthUser?
+    var currentUserID: String { userID }
 
     func signIn(username: String, password: String) async {
         guard !isBusy else { return }
