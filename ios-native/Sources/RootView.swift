@@ -1533,6 +1533,7 @@ struct NativePlayerView: View {
     @State private var retryCount = 0
     @State private var gestureText: String?
     @State private var gestureOriginTime: Double = 0
+    @State private var isAdjustingGesture = false
     @State private var gestureOriginVolume: Float = 1
     @State private var gestureOriginBrightness: CGFloat = UIScreen.main.brightness
 
@@ -1573,6 +1574,12 @@ struct NativePlayerView: View {
         .gesture(DragGesture(minimumDistance: 16)
             .onChanged { value in
                 guard !isLocked else { return }
+                if !isAdjustingGesture {
+                    gestureOriginTime = currentSeconds
+                    gestureOriginVolume = player?.volume ?? 1
+                    gestureOriginBrightness = UIScreen.main.brightness
+                    isAdjustingGesture = true
+                }
                 if abs(value.translation.width) > abs(value.translation.height) {
                     guard !isLive else { return }
                     let target = max(0, min(durationSeconds, gestureOriginTime + Double(value.translation.width) * 0.45))
@@ -1593,6 +1600,7 @@ struct NativePlayerView: View {
                 }
             }
             .onEnded { _ in
+                isAdjustingGesture = false
                 gestureOriginTime = currentSeconds
                 gestureOriginVolume = player?.volume ?? 1
                 gestureOriginBrightness = UIScreen.main.brightness
@@ -1657,7 +1665,7 @@ struct NativePlayerView: View {
                     Text(currentTitle.isEmpty ? title : currentTitle).font(.subheadline.bold()).lineLimit(1)
                     Text(isLive ? "بث مباشر" : "العز TV").font(.caption2).foregroundStyle(isLive ? .red : .white.opacity(0.65))
                 }
-                if !isLive && !queue.isEmpty {
+                if !isLive && !activeQueue.isEmpty {
                     Button { showQueue = true; revealControls() } label: {
                         Image(systemName: "list.bullet").font(.title3).padding(10).background(.ultraThinMaterial, in: Circle())
                     }.accessibilityLabel("قائمة الحلقات")
@@ -1694,7 +1702,7 @@ struct NativePlayerView: View {
                         HStack { Text(timeText(currentSeconds)); Spacer(); Text(timeText(durationSeconds)) }
                             .font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
                     }
-                    if canAdvance && remainingSeconds <= 10 && remainingSeconds > 0 {
+                    if canAdvance && isPlaying && remainingSeconds <= 10 && remainingSeconds > 0 {
                         HStack {
                             Button { autoNextCancelled = true } label: { Text("إلغاء الانتقال") }
                             Spacer()
