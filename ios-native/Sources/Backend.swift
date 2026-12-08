@@ -52,7 +52,8 @@ struct AccountDevice: Identifiable {
 
 struct AccountOverview {
     let username: String
-    let isActive: Bool
+    let isActive: Bool?
+    let hasAccountRecord: Bool
     let expiresAt: Date?
     let startedAt: Date?
     let lastLoginAt: Date?
@@ -286,9 +287,9 @@ final class Backend {
 
         let account = accounts.first
         let expiry = account.flatMap { $0.expires_at.flatMap(parseISODate) }
-        let active = (account?.is_active ?? true) && (expiry.map { $0 > Date() } ?? true)
+        let active = account.map { $0.is_active && (expiry.map { $0 > Date() } ?? true) }
         return AccountOverview(username: account?.username ?? "", isActive: active,
-                                expiresAt: expiry,
+                                hasAccountRecord: account != nil, expiresAt: expiry,
                                 startedAt: account.flatMap { parseISODate($0.created_at) } ?? fallbackCreatedAt.flatMap(parseISODate),
                                 lastLoginAt: account.flatMap { $0.last_login_at.flatMap(parseISODate) },
                                 devices: devices)
