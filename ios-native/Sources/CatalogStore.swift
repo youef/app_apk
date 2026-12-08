@@ -29,9 +29,9 @@ final class CatalogStore: ObservableObject {
             movies = result.0
             series = result.1
             channels = result.2
-            if !previousIDs.isEmpty { AlezzNotifications.compareAndNotify(items: movies + series) }
             seasons = result.3
             episodes = result.4
+            if !previousIDs.isEmpty { AlezzNotifications.compareAndNotify(items: movies + series, episodes: episodes) }
             errorMessage = nil
         } catch { errorMessage = error.localizedDescription }
     }
