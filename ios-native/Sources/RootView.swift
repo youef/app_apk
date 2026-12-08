@@ -1092,11 +1092,11 @@ struct ProfileView: View {
 
 struct DetailView: View {
     let item: CatalogItem
-    let onPlaybackStarted: (String) -> Void
     let seasons: [CatalogSeason]
     let episodesFor: (CatalogSeason) -> [CatalogEpisode]
     @Binding var isFavorite: Bool
     let toggleFavorite: () -> Void
+    let onPlaybackStarted: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selectedSeason = 0
     @State private var playback: EpisodePlayback?
