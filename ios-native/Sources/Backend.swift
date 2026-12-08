@@ -110,7 +110,11 @@ final class Backend {
 
     private func request(path: String, method: String = "GET", token: String? = nil,
                          body: Data? = nil, extraHeaders: [String: String] = [:]) async throws -> Data {
-        let url = BackendConfig.projectURL.appendingPathComponent(path)
+        let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        var endpoint = URLComponents(url: BackendConfig.projectURL, resolvingAgainstBaseURL: false)!
+        endpoint.path = "/" + String(parts[0])
+        endpoint.query = parts.count > 1 ? String(parts[1]) : nil
+        guard let url = endpoint.url else { throw BackendError.badResponse }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 25
@@ -168,7 +172,12 @@ final class Backend {
         guard metadata["alezz_customer"]?.string == "active" else { throw BackendError.inactive }
         if let raw = metadata["alezz_expires_at"]?.string, !raw.isEmpty {
             let formatter = ISO8601DateFormatter()
-            guard let date = formatter.date(from: raw), date > Date() else { throw BackendError.expired }
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let date = formatter.date(from: raw) ?? {
+                formatter.formatOptions = [.withInternetDateTime]
+                return formatter.date(from: raw)
+            }()
+            guard let date, date > Date() else { throw BackendError.expired }
         }
     }
 
