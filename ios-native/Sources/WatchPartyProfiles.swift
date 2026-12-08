@@ -195,9 +195,9 @@ struct WatchPartyHubView: View {
                         } else {
                             ForEach(items.filter { item in
                                 switch selectedType {
-                                case "series": return seriesIDs.contains(item.id)
-                                case "channel": return channelIDs.contains(item.id)
-                                default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id)
+                                case "series": return seriesIDs.contains(item.id) && !seasons.filter { $0.series_id == item.id }.isEmpty
+                                case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
+                                default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
                                 }
                             }) { item in Text(item.title).tag(item.id) }
                         }
