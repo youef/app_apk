@@ -209,9 +209,10 @@ struct RootView: View {
             headerButton("person.crop.circle", label: "الملف الشخصي") { showProfile = true }
             headerButton("slider.horizontal.3", label: "الإعدادات") { showSettings = true }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .padding(.bottom, 15)
+        .padding(12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
+        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 5)
     }
 
     private func headerButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
@@ -301,7 +302,6 @@ struct RootView: View {
 
     private var heroPlaceholder: some View {
         LinearGradient(colors: [Cinema.elevated, Cinema.surface, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay(AlezzBrandMark(size: 112, watermark: true).opacity(0.68))
     }
 
     private func horizontalShelf(_ title: String, subtitle: String, items: [CatalogItem]) -> some View {
@@ -375,7 +375,6 @@ struct RootView: View {
 
     private var posterPlaceholder: some View {
         Rectangle().fill(LinearGradient(colors: [Cinema.elevated, Cinema.surface], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(AlezzBrandMark(size: 70, watermark: true).opacity(0.82))
     }
 
     private var channelStrip: some View {
@@ -470,8 +469,15 @@ struct RootView: View {
             VStack(spacing: 11) {
                 moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
                 moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
-                moreRow(icon: "arrow.down.circle", title: "المحتوى المحفوظ", subtitle: "إدارة التنزيلات المتاحة دون إنترنت") { }
-                moreRow(icon: "sparkles", title: "إضافات مستقبلية", subtitle: "مساحة جاهزة للميزات الجديدة") { }
+                HStack(spacing: 13) {
+                    Image(systemName: "sparkles").font(.system(size: 17, weight: .semibold)).foregroundStyle(Cinema.gold)
+                        .frame(width: 42, height: 42).background(Cinema.gold.opacity(0.10), in: Circle())
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("إضافات مستقبلية").font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                        Text("مساحة مخصصة للميزات القادمة والتوسعات الجديدة").font(.caption).foregroundStyle(Cinema.muted)
+                    }
+                    Spacer()
+                }.padding(10)
             }
             .padding(14).alezzGlass(radius: 24).padding(.horizontal, 16)
             VStack(alignment: .trailing, spacing: 7) {
