@@ -93,6 +93,12 @@ struct CatalogItem: Identifiable, Decodable, Hashable {
     let playback_mode: String?
     let link_health_status: String?
     let status: String?
+    let featured: Bool?
+    let genre_tags: [String]?
+    let auto_tags: [String]?
+    let duration_minutes: Int?
+    let display_order: Int?
+    let is_kids: Bool?
 
     var title: String { title_ar?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? title_ar! : "بدون عنوان" }
     var artwork: URL? { URL(string: backdrop_url?.isEmpty == false ? backdrop_url! : (poster_url ?? "")) }
