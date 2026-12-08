@@ -37,6 +37,22 @@ jobs:
           cp ../web/alizz-tv-transparent.png Resources/AlEzzLogo.png
           rm -rf Assets.xcassets
           cp -R ../ios/Assets.xcassets Assets.xcassets
+          mkdir -p Assets.xcassets/AlEzzLogo.imageset
+          cp ../web/alizz-tv-transparent.png Assets.xcassets/AlEzzLogo.imageset/AlEzzLogo.png
+          cat > Assets.xcassets/AlEzzLogo.imageset/Contents.json <<'EOF'
+          {
+            "images" : [
+              {
+                "filename" : "AlEzzLogo.png",
+                "idiom" : "universal"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
 
       - name: Generate project
         working-directory: ios-native
