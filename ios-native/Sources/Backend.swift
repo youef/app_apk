@@ -1,5 +1,7 @@
 import Foundation
 import Security
+import CryptoKit
+import UIKit
 
 enum BackendConfig {
     static let projectURL = URL(string: "https://qyzmlwtvzzgooccqxglq.supabase.co")!
@@ -17,7 +19,45 @@ struct AuthTokens: Codable {
 
 struct AuthUser: Decodable {
     let id: String
+    let created_at: String?
     let app_metadata: [String: JSONValue]?
+}
+
+struct CustomerAccountRecord: Decodable {
+    let user_id: String
+    let username: String
+    let is_active: Bool
+    let expires_at: String?
+    let created_at: String
+    let last_login_at: String?
+}
+
+struct DeviceSessionRecord: Decodable {
+    let id: String
+    let device_hash: String
+    let platform: String
+    let device_model: String?
+    let app_version: String?
+    let last_seen_at: String
+    let created_at: String
+}
+
+struct AccountDevice: Identifiable {
+    let id: String
+    let platform: String
+    let model: String
+    let lastSeenAt: Date?
+    let isCurrent: Bool
+}
+
+struct AccountOverview {
+    let username: String
+    let isActive: Bool
+    let expiresAt: Date?
+    let startedAt: Date?
+    let lastLoginAt: Date?
+    let devices: [AccountDevice]
+    var deviceCount: Int { devices.count }
 }
 
 enum JSONValue: Decodable {
@@ -155,7 +195,7 @@ final class Backend {
         let data = try await request(path: "auth/v1/token?grant_type=password", method: "POST", body: body)
         let tokens = try decoder.decode(AuthTokens.self, from: data)
         let user = try await currentUser(accessToken: tokens.access_token)
-        try validate(user)
+        try await validate(user, accessToken: tokens.access_token)
         return (tokens, user)
     }
 
@@ -173,18 +213,108 @@ final class Backend {
         return try decoder.decode(AuthUser.self, from: data)
     }
 
-    private func validate(_ user: AuthUser) throws {
+    private func validate(_ user: AuthUser, accessToken: String) async throws {
         let metadata = user.app_metadata ?? [:]
         guard metadata["alezz_customer"]?.string == "active" else { throw BackendError.inactive }
-        if let raw = metadata["alezz_expires_at"]?.string, !raw.isEmpty {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            let date = formatter.date(from: raw) ?? {
-                formatter.formatOptions = [.withInternetDateTime]
-                return formatter.date(from: raw)
-            }()
-            guard let date, date > Date() else { throw BackendError.expired }
+        if let raw = metadata["alezz_expires_at"]?.string, let date = parseISODate(raw), date <= Date() {
+            throw BackendError.expired
         }
+        let accounts: [CustomerAccountRecord] = try await getRows(
+            table: "aseel_customer_accounts",
+            query: "select=user_id,username,is_active,expires_at,created_at,last_login_at&user_id=eq.\(user.id)&limit=1",
+            accessToken: accessToken
+        )
+        if let account = accounts.first {
+            guard account.is_active else { throw BackendError.inactive }
+            if let raw = account.expires_at, let expiry = parseISODate(raw), expiry <= Date() {
+                throw BackendError.expired
+            }
+        }
+    }
+
+    func registerCurrentDevice(userID: String, accessToken: String) async throws {
+        let hash = currentDeviceHash()
+        let existing: [DeviceSessionRecord] = try await getRows(
+            table: "aseel_device_sessions",
+            query: "select=id,device_hash,platform,device_model,app_version,last_seen_at,created_at&user_id=eq.\(userID)&device_hash=eq.\(hash)&limit=1",
+            accessToken: accessToken
+        )
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let body: [String: Any] = [
+            "user_id": userID,
+            "device_hash": hash,
+            "platform": "ios",
+            "device_model": UIDevice.current.model,
+            "app_version": version,
+            "last_seen_at": ISO8601DateFormatter().string(from: Date())
+        ]
+        let data = try JSONSerialization.data(withJSONObject: body)
+        if let device = existing.first {
+            _ = try await request(path: "rest/v1/aseel_device_sessions?id=eq.\(device.id)",
+                                  method: "PATCH", token: accessToken, body: data,
+                                  extraHeaders: ["Prefer": "return=minimal"])
+        } else {
+            _ = try await request(path: "rest/v1/aseel_device_sessions",
+                                  method: "POST", token: accessToken, body: data,
+                                  extraHeaders: ["Prefer": "return=minimal"])
+        }
+    }
+
+    func accountOverview(userID: String, fallbackCreatedAt: String?, accessToken: String) async throws -> AccountOverview {
+        let accounts: [CustomerAccountRecord] = try await getRows(
+            table: "aseel_customer_accounts",
+            query: "select=user_id,username,is_active,expires_at,created_at,last_login_at&user_id=eq.\(userID)&limit=1",
+            accessToken: accessToken
+        )
+        let rows: [DeviceSessionRecord] = try await getRows(
+            table: "aseel_device_sessions",
+            query: "select=id,device_hash,platform,device_model,app_version,last_seen_at,created_at&user_id=eq.\(userID)&order=last_seen_at.desc&limit=1000",
+            accessToken: accessToken
+        )
+        let devices = Dictionary(grouping: rows, by: \.device_hash).compactMap { hash, values -> AccountDevice? in
+            guard let latest = values.max(by: {
+                (parseISODate($0.last_seen_at) ?? .distantPast) < (parseISODate($1.last_seen_at) ?? .distantPast)
+            }) else { return nil }
+            return AccountDevice(id: hash, platform: latest.platform.uppercased(),
+                                 model: latest.device_model ?? latest.platform.capitalized,
+                                 lastSeenAt: parseISODate(latest.last_seen_at),
+                                 isCurrent: hash == currentDeviceHash())
+        }.sorted { ($0.lastSeenAt ?? .distantPast) > ($1.lastSeenAt ?? .distantPast) }
+
+        let account = accounts.first
+        let expiry = account?.expires_at.flatMap(parseISODate)
+        let active = (account?.is_active ?? true) && (expiry.map { $0 > Date() } ?? true)
+        return AccountOverview(username: account?.username ?? "", isActive: active,
+                                expiresAt: expiry,
+                                startedAt: account.flatMap { parseISODate($0.created_at) } ?? fallbackCreatedAt.flatMap(parseISODate),
+                                lastLoginAt: account?.last_login_at.flatMap(parseISODate),
+                                devices: devices)
+    }
+
+    private func getRows<T: Decodable>(table: String, query: String, accessToken: String) async throws -> [T] {
+        let data = try await request(path: "rest/v1/\(table)?\(query)", token: accessToken)
+        return try decoder.decode([T].self, from: data)
+    }
+
+    private func currentDeviceHash() -> String {
+        let vault = TokenVault()
+        let identifier: String
+        if let saved = vault.read("device"), !saved.isEmpty {
+            identifier = saved
+        } else {
+            let created = UUID().uuidString
+            try? vault.save(created, account: "device")
+            identifier = created
+        }
+        return SHA256.hash(data: Data(identifier.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func parseISODate(_ raw: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: raw) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: raw)
     }
 
     func catalog(table: String, accessToken: String, limit: Int = 3000) async throws -> [CatalogItem] {
