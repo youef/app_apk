@@ -1147,7 +1147,7 @@ struct DetailView: View {
                 .accessibilityLabel("إغلاق التفاصيل")
             }
             .fullScreenCover(item: $playback) { selection in
-                NativePlayerView(url: selection.url, title: selection.title)
+                NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID)
             }
         }
         .navigationViewStyle(.stack)
@@ -1225,7 +1225,7 @@ struct DetailView: View {
             if let url = item.playableURL {
                 Button {
                     onPlaybackStarted(item.id)
-                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: item.title)
+                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: item.title, contentID: item.id)
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "play.fill")
@@ -1318,7 +1318,7 @@ struct DetailView: View {
             Button {
                 if let url = episode.playableURL {
                     onPlaybackStarted(item.id)
-                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title)
+                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title, contentID: item.id)
                 }
             } label: {
                 HStack(spacing: 12) {
@@ -1413,16 +1413,28 @@ private struct EpisodePlayback: Identifiable {
     let id = UUID()
     let url: URL
     let title: String
+    let contentID: String
+}
+
+private enum WatchProgress {
+    static func key(_ id: String) -> String { "alezz_watch_seconds_\(id)" }
+    static func seconds(for id: String) -> Double { UserDefaults.standard.double(forKey: key(id)) }
+    static func fraction(for item: CatalogItem) -> CGFloat? {
+        guard let minutes = item.duration_minutes, minutes > 0 else { return nil }
+        let fraction = seconds(for: item.id) / (Double(minutes) * 60)
+        return fraction > 0 ? CGFloat(min(0.98, fraction)) : nil
+    }
 }
 
 struct NativePlayerView: View {
     let url: URL
     let title: String
+    let contentID: String
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            VideoController(url: url).ignoresSafeArea()
+            VideoController(url: url, contentID: contentID).ignoresSafeArea()
             Button { dismiss() } label: {
                 Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(.white).padding(18)
             }
@@ -1432,6 +1444,17 @@ struct NativePlayerView: View {
 
 struct VideoController: UIViewControllerRepresentable {
     let url: URL
+    let contentID: String
+
+    final class Coordinator {
+        let contentID: String
+        weak var player: AVPlayer?
+        var observer: Any?
+        init(contentID: String) { self.contentID = contentID }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(contentID: contentID) }
+
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         let player = AVPlayer(url: url)
@@ -1439,6 +1462,7 @@ struct VideoController: UIViewControllerRepresentable {
         controller.player = player
         controller.allowsPictureInPicturePlayback = true
         controller.showsPlaybackControls = true
+        context.coordinator.player = player
 
         let watermark = AlezzVideoWatermark()
         watermark.translatesAutoresizingMaskIntoConstraints = false
@@ -1453,12 +1477,30 @@ struct VideoController: UIViewControllerRepresentable {
                 watermark.heightAnchor.constraint(equalToConstant: 46)
             ])
         }
+
+        let saved = UserDefaults.standard.double(forKey: WatchProgress.key(contentID))
+        if saved > 5 {
+            player.seek(to: CMTime(seconds: saved, preferredTimescale: 600))
+        }
+        context.coordinator.observer = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 5, preferredTimescale: 600), queue: .main
+        ) { time in
+            if time.seconds.isFinite && time.seconds >= 0 {
+                UserDefaults.standard.set(time.seconds, forKey: WatchProgress.key(contentID))
+            }
+        }
         player.play()
         return controller
     }
+
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
-    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: ()) {
+
+    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
         controller.player?.pause()
+        if let observer = coordinator.observer, let player = coordinator.player {
+            player.removeTimeObserver(observer)
+        }
+        coordinator.observer = nil
         controller.player = nil
     }
 }
