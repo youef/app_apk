@@ -167,8 +167,10 @@ struct ViewerProfilesView: View {
             .padding()
             .navigationTitle("الملفات الشخصية")
             .toolbar {
-                if !requiresSelection {
-                    ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("إغلاق") { dismiss() }
+                        .opacity(requiresSelection ? 0 : 1)
+                        .disabled(requiresSelection)
                 }
             }
             .task { await load() }
