@@ -205,3 +205,35 @@ final class Backend {
         return try decoder.decode([CatalogItem].self, from: data)
     }
 }
+    
+    func seasons(accessToken: String) async throws -> [CatalogSeason] {
+        let data = try await relatedTableData("aseel_seasons", accessToken: accessToken,
+            query: [URLQueryItem(name: "select", value: "id,series_id,number,title_ar"),
+                    URLQueryItem(name: "order", value: "number.asc"),
+                    URLQueryItem(name: "limit", value: "3000")])
+        return try decoder.decode([CatalogSeason].self, from: data)
+    }
+
+    func episodes(accessToken: String) async throws -> [CatalogEpisode] {
+        let data = try await relatedTableData("aseel_episodes", accessToken: accessToken,
+            query: [URLQueryItem(name: "select", value: "id,season_id,number,title_ar,description,poster_url,duration_minutes,stream_url,status,link_health_status"),
+                    URLQueryItem(name: "status", value: "eq.published"),
+                    URLQueryItem(name: "order", value: "number.asc"),
+                    URLQueryItem(name: "limit", value: "5000")])
+        return try decoder.decode([CatalogEpisode].self, from: data)
+    }
+
+    private func relatedTableData(_ table: String, accessToken: String, query: [URLQueryItem]) async throws -> Data {
+        var components = URLComponents(url: BackendConfig.projectURL.appendingPathComponent("rest/v1/\\(table)"), resolvingAgainstBaseURL: false)!
+        components.queryItems = query
+        var request = URLRequest(url: components.url!)
+        request.timeoutInterval = 30
+        request.setValue(BackendConfig.publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \\(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BackendError.server("تعذر تحميل بيانات المواسم والحلقات.")
+        }
+        return data
+    }
