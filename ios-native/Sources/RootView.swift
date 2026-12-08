@@ -182,7 +182,7 @@ struct RootView: View {
             ViewerProfilesView(session: session)
         }
         .sheet(isPresented: $showWatchParty) {
-            WatchPartyHubView(session: session, items: allItems)
+            WatchPartyHubView(session: session, items: allItems, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)))
         }
     }
 
