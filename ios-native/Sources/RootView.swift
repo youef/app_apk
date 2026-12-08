@@ -106,6 +106,7 @@ struct RootView: View {
         }
         .background(Cinema.bg.ignoresSafeArea())
         .preferredColorScheme(darkMode ? .dark : .light)
+        .animation(.easeInOut(duration: 0.28), value: darkMode)
         .tint(Cinema.red)
         .environment(\.layoutDirection, .rightToLeft)
         .task {
@@ -1010,6 +1011,8 @@ struct DetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedSeason = 0
     @State private var playback: EpisodePlayback?
+    @State private var isDownloading = false
+    @State private var downloadMessage: String?
 
     var body: some View {
         NavigationView {
@@ -1058,7 +1061,6 @@ struct DetailView: View {
             }
         }
         .navigationViewStyle(.stack)
-        .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
     }
 
@@ -1131,7 +1133,7 @@ struct DetailView: View {
     private var actionPanel: some View {
         VStack(spacing: 10) {
             if let url = item.playableURL {
-                Button { playback = EpisodePlayback(url: url, title: item.title) } label: {
+                Button { playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: item.title) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "play.fill")
                         Text(item.isChannel ? "شاهد البث الآن" : "ابدأ المشاهدة")
