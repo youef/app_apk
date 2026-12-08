@@ -77,3 +77,5 @@ jobs:
           generate_release_notes: true
           files: ios-native/AlEzzTV-unsigned.ipa
 # Build workflow maintained for the native SwiftUI IPA target.
+
+# Rebuild after the complete cinematic UI pass.
