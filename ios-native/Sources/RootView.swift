@@ -412,6 +412,57 @@ struct RootView: View {
         }.padding(.horizontal, 20)
     }
 
+    private var morePage: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            pageHeading("المزيد", subtitle: "كل أدوات العز TV في مكان واحد")
+            VStack(spacing: 11) {
+                moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
+                moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
+                moreRow(icon: "arrow.down.circle", title: "المحتوى المحفوظ", subtitle: "إدارة التنزيلات المتاحة دون إنترنت") { }
+                moreRow(icon: "sparkles", title: "إضافات مستقبلية", subtitle: "مساحة جاهزة للميزات الجديدة") { }
+            }
+            .padding(14).alezzGlass(radius: 24).padding(.horizontal, 16)
+            VStack(alignment: .trailing, spacing: 7) {
+                Text("العز TV").font(.headline.weight(.black)).foregroundStyle(Cinema.primaryText)
+                Text("تجربة مشاهدة تتطور باستمرار").font(.caption).foregroundStyle(Cinema.muted)
+            }.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 20).padding(.top, 12)
+        }
+    }
+
+    private func moreRow(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(Cinema.red)
+                    .frame(width: 42, height: 42).background(Cinema.red.opacity(0.10), in: Circle())
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                    Text(subtitle).font(.caption).foregroundStyle(Cinema.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
+            }.padding(10).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func handleScroll(_ offset: CGFloat) {
+        let delta = offset - lastScrollOffset
+        if abs(delta) > 1.5 {
+            isTabBarVisible = false
+            scrollRevealTask?.cancel()
+            scrollRevealTask = Task {
+                try? await Task.sleep(nanoseconds: 420_000_000)
+                if !Task.isCancelled { isTabBarVisible = true }
+            }
+        }
+        lastScrollOffset = offset
+    }
+
+    private func recordContinueWatching(_ id: String) {
+        var ids = continueIDs.split(separator: "|").map(String.init).filter { $0 != id }
+        ids.insert(id, at: 0)
+        continueIDs = ids.prefix(18).joined(separator: "|")
+    }
+
     private var favoritesPage: some View {
         VStack(alignment: .leading, spacing: 20) {
             pageHeading("قائمتي", subtitle: "كل ما حفظته لتعود إليه لاحقاً", count: favoriteItems.count)
@@ -484,19 +535,19 @@ struct RootView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             bottomItem("house.fill", "الرئيسية", 0)
             bottomItem("film", "أفلام", 1)
             bottomItem("play.rectangle.on.rectangle.fill", "مسلسلات", 2)
             bottomItem("dot.radiowaves.left.and.right", "مباشر", 3)
             bottomItem("bookmark.fill", "قائمتي", 4)
+            bottomItem("square.grid.2x2.fill", "المزيد", 6)
         }
-        .padding(.horizontal, 7).padding(.top, 10).padding(.bottom, 5)
-        .background {
-            Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                .overlay(Cinema.bg.opacity(0.68)).ignoresSafeArea(edges: .bottom)
-        }
-        .overlay(alignment: .top) { Rectangle().fill(Cinema.stroke).frame(height: 1) }
+        .padding(.horizontal, 7).padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Cinema.stroke, lineWidth: 1))
+        .shadow(color: .black.opacity(0.14), radius: 20, y: 8)
+        .padding(.horizontal, 13).padding(.top, 5).padding(.bottom, 7)
     }
 
     private func bottomItem(_ icon: String, _ label: String, _ index: Int) -> some View {
