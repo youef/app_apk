@@ -389,3 +389,10 @@
 - [x] تم منح SELECT لدور authenticated على جدول aseel_customer_accounts فقط، مع تقييده بسياسة RLS الخاصة بالمستخدم نفسه.
 - [x] تم التحقق من وجود صلاحيات SELECT/INSERT/UPDATE وسياسات الملكية على aseel_device_sessions.
 - [x] تم تسجيل الترحيلين في سجل Supabase: 20261208032528 و20261208032911.
+
+### التحقق من نسخة الحساب والأجهزة
+- [x] تم حل تعارض ContentMode بين SwiftUI وKingfisher في مكوّن الصور.
+- [x] GitHub Actions run #50 نجح بالكامل على commit c3dbed97a79b8650f0bedae97d3a03311b4b4b96.
+- [x] تم إنشاء IPA غير موقّع والتحقق من سلامة الأرشيف ووجود Payload/العز TV.app وInfo.plist وملفات Kingfisher.
+- Artifact ID: 16132320026 (alezz-ios-unsigned-ipa).
+- ملاحظة: البناء يؤكد نجاح التجميع والتغليف، لكنه لا يغني عن تجربة حساب حقيقي واختبار عدة أجهزة على iPhone فعلي.
