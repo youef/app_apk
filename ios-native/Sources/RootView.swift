@@ -1558,3 +1558,106 @@ struct VideoController: UIViewControllerRepresentable {
         controller.player = nil
     }
 }
+
+
+struct DownloadsLibraryView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var downloads: [AlezzDownloadRecord] = []
+
+    private var groupedDownloads: [(String, [AlezzDownloadRecord])] {
+        let grouped = Dictionary(grouping: downloads, by: { $0.collectionTitle ?? $0.title })
+        return grouped.keys.sorted().compactMap { key in
+            guard let values = grouped[key] else { return nil }
+            return (key, values.sorted { $0.downloadedAt > $1.downloadedAt })
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .trailing, spacing: 18) {
+                    VStack(alignment: .trailing, spacing: 5) {
+                        Text("تنزيلاتك").font(.system(size: 27, weight: .black)).foregroundStyle(Cinema.primaryText)
+                        Text("تبقى الملفات على جهازك لمدة 30 يوماً من تاريخ التنزيل، ثم تُحذف تلقائياً").font(.caption).foregroundStyle(Cinema.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 18)
+
+                    if downloads.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: "arrow.down.to.line.compact").font(.system(size: 38)).foregroundStyle(Cinema.gold)
+                            Text("لا توجد تنزيلات حالياً").font(.headline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                            Text("يمكنك تنزيل الأفلام والحلقات من صفحة تفاصيل العمل").font(.caption).foregroundStyle(Cinema.muted)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 55)
+                    } else {
+                        ForEach(groupedDownloads, id: \.0) { group, entries in
+                            VStack(alignment: .trailing, spacing: 11) {
+                                HStack {
+                                    Button(role: .destructive) {
+                                        entries.forEach { AlezzDownloads.delete($0) }
+                                        reload()
+                                    } label: {
+                                        Label("حذف المجموعة", systemImage: "trash")
+                                            .font(.caption.weight(.bold))
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 3) {
+                                        Text(group).font(.headline.weight(.black)).foregroundStyle(Cinema.primaryText)
+                                        Text(entries.count == 1 ? entries[0].kind : "\(entries.count) حلقات محفوظة")
+                                            .font(.caption).foregroundStyle(Cinema.muted)
+                                    }
+                                }
+                                ForEach(entries) { entry in
+                                    HStack(spacing: 12) {
+                                        Button(role: .destructive) {
+                                            AlezzDownloads.delete(entry)
+                                            reload()
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.system(size: 14, weight: .bold))
+                                                .foregroundStyle(Cinema.red)
+                                                .frame(width: 38, height: 38)
+                                                .background(Cinema.red.opacity(0.10), in: Circle())
+                                        }
+                                        VStack(alignment: .trailing, spacing: 4) {
+                                            Text(entry.title).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                                            Text("ينتهي في \(DateFormatter.localizedString(from: entry.expiresAt, dateStyle: .medium, timeStyle: .none))")
+                                                .font(.caption2).foregroundStyle(Cinema.muted)
+                                            Text("متبقي \(max(0, Calendar.current.dateComponents([.day], from: Date(), to: entry.expiresAt).day ?? 0)) يوم")
+                                                .font(.caption2.weight(.bold)).foregroundStyle(Cinema.gold)
+                                        }
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(.green)
+                                    }
+                                    .padding(11)
+                                    .background(Cinema.bg.opacity(0.72), in: RoundedRectangle(cornerRadius: 15))
+                                }
+                            }
+                            .padding(14)
+                            .alezzGlass(radius: 21)
+                            .padding(.horizontal, 14)
+                        }
+                    }
+                }
+                .padding(.top, 20)
+                .padding(.bottom, 30)
+            }
+            .background(Cinema.bg.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("إغلاق") { dismiss() }.foregroundStyle(Cinema.primaryText)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .environment(\.layoutDirection, .rightToLeft)
+        .onAppear(perform: reload)
+    }
+
+    private func reload() {
+        AlezzDownloads.cleanupExpired()
+        downloads = AlezzDownloads.records()
+    }
+}
