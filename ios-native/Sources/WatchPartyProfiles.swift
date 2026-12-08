@@ -122,7 +122,7 @@ struct ViewerProfilesView: View {
                         }
                     }
                 }
-                Text("يُحفظ الاختيار على هذا الجهاز. ربط كل عمليات التشغيل والمفضلة بالسجل السحابي يتطلب تحديث مسارات التسجيل في بقية التطبيق.").font(.footnote).foregroundColor(.secondary)
+                Text("سجل بدء المشاهدة يُربط بالملف على الخادم، بينما المفضلة واستكمال المشاهدة محفوظان محليًا لكل ملف على هذا الجهاز.").font(.footnote).foregroundColor(.secondary)
             }
             .padding()
             .navigationTitle("الملفات الشخصية")
