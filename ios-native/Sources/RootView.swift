@@ -115,6 +115,7 @@ struct RootView: View {
     @State private var showProfile = false
     @State private var showDownloads = false
     @State private var showViewerProfiles = false
+    @State private var showWatchHistory = false
     @State private var showWatchParty = false
     @State private var showNotifications = false
     @State private var showUpdateAlert = false
@@ -198,6 +199,9 @@ struct RootView: View {
         }
         .sheet(isPresented: $showViewerProfiles) {
             ViewerProfilesView(session: session)
+        }
+        .sheet(isPresented: $showWatchHistory) {
+            ViewerWatchHistoryView(session: session, profileID: activeProfileID, items: allItems, episodes: catalog.episodes)
         }
         .sheet(isPresented: $showWatchParty) {
             WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)))
@@ -526,6 +530,7 @@ struct RootView: View {
                 moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
                 moreRow(icon: "bell.badge.fill", title: "الإشعارات", subtitle: "تنبيهات الإدارة والتحديثات") { showNotifications = true }
                 moreRow(icon: "person.2.crop.square.stack", title: "الملفات الشخصية", subtitle: "ملف مستقل لكل فرد وسجل ومفضلة") { showViewerProfiles = true }
+                moreRow(icon: "clock.arrow.circlepath", title: "سجل المشاهدة", subtitle: "آخر ما شاهده الملف الشخصي الحالي") { showWatchHistory = true }
                 moreRow(icon: "person.3.sequence.fill", title: "المتابعة الجماعية", subtitle: "غرف خاصة بالدعوة ومزامنة المشاهدة والدردشة") { showWatchParty = true }
                 moreRow(icon: "arrow.down.circle.fill", title: "التنزيلات", subtitle: "أفلامك وحلقات مسلسلاتك المحفوظة • حذف تلقائي بعد 30 يوماً") { showDownloads = true }
                 moreRow(icon: "creditcard.fill", title: "الاشتراك وتجديد اشتراكك", subtitle: "إرسال رقم اشتراكك وتاريخ الانتهاء عبر واتساب") { openSubscriptionWhatsApp() }
