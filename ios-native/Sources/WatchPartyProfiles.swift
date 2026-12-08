@@ -223,6 +223,7 @@ struct WatchPartyHubView: View {
     @State private var showShareSheet = false
     @State private var shareText = ""
     @State private var roomID: String?
+    @State private var activeInviteCode = ""
     @State private var createdCode: String?
     @State private var error: String?
     @State private var busy = false
@@ -236,6 +237,8 @@ struct WatchPartyHubView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 18) {
+                Text("تابعوا المشاهدة على أكثر من جهاز باستخدام الحساب المشترك نفسه. سجّل الدخول بنفس الحساب على الجهاز الآخر ثم أدخل رمز الجلسة؛ لا حاجة لإنشاء حساب جديد.")
+                    .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.leading)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("أنشئ غرفة خاصة").font(.headline)
                     TextField("اسم الجلسة", text: $roomTitle).textFieldStyle(.roundedBorder)
@@ -280,8 +283,10 @@ struct WatchPartyHubView: View {
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("انضم إلى غرفة خاصة").font(.headline)
-                    TextField("أدخل رمز الدعوة", text: $inviteCode).textInputAutocapitalization(.characters).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                    Text("افتح الجلسة على جهاز آخر").font(.headline)
+                    Text("على الجهاز الآخر افتح العز TV وسجّل الدخول بنفس بيانات الحساب المشترك، ثم أدخل الرمز أدناه. لا يلزم حساب أو اشتراك منفصل.")
+                        .font(.footnote).foregroundColor(.secondary)
+                    TextField("أدخل رمز الجلسة", text: $inviteCode).textInputAutocapitalization(.characters).autocorrectionDisabled().textFieldStyle(.roundedBorder)
                     Button("انضمام") { Task { await joinRoom() } }.buttonStyle(.bordered).disabled(inviteCode.count < 6 || busy)
                 }
                 if let error { Text(error).font(.caption).foregroundColor(.red) }
@@ -292,7 +297,7 @@ struct WatchPartyHubView: View {
             .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
-            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, items: items, episodes: episodes) }
+            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, inviteCode: activeInviteCode, items: items, episodes: episodes) }
             .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
         }
     }
@@ -309,12 +314,12 @@ struct WatchPartyHubView: View {
             let contentType = selectedEpisode == nil ? selectedType : "episode"
             guard contentType != "series" else { self.error = "اختر حلقة من المسلسل أولاً."; return }
             let created = try await Backend.shared.createWatchRoom(title: roomTitle, itemType: contentType, itemID: contentID, itemTitle: contentTitle, accessToken: token)
-            createdCode = created.invite_code; roomID = created.room_id
+            createdCode = created.invite_code; activeInviteCode = created.invite_code; roomID = created.room_id
         } catch { self.error = error.localizedDescription }
     }
     private func joinRoom() async {
         busy = true; defer { busy = false }
-        do { let token = try await session.validAccessToken(); roomID = try await Backend.shared.joinWatchRoom(code: inviteCode, accessToken: token) }
+        do { let token = try await session.validAccessToken(); let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(); roomID = try await Backend.shared.joinWatchRoom(code: code, accessToken: token); activeInviteCode = code }
         catch { self.error = error.localizedDescription }
     }
 }
@@ -324,6 +329,7 @@ private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { 
 struct WatchPartyRoomView: View {
     @ObservedObject var session: SessionStore
     let roomID: String
+    let inviteCode: String
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
     @State private var playerSelection: RoomPlayerSelection?
@@ -339,6 +345,21 @@ struct WatchPartyRoomView: View {
             if let room {
                 Text(room.title).font(.title3.bold())
                 Text(room.item_title).font(.headline)
+                if !inviteCode.isEmpty {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("رمز الجلسة").font(.caption).foregroundColor(.secondary)
+                            Text(inviteCode).font(.title3.bold()).textSelection(.enabled)
+                        }
+                        Spacer()
+                        Button { UIPasteboard.general.string = inviteCode } label: {
+                            Label("نسخ الرمز", systemImage: "doc.on.doc")
+                        }.buttonStyle(.bordered)
+                    }
+                    .padding(10).background(Color.secondary.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
+                    Text("يمكنك إدخال الرمز على جهاز آخر بعد تسجيل الدخول بنفس الحساب المشترك.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
                 if let mediaURL = playableURL(for: room) {
                     Button { playerSelection = RoomPlayerSelection(url: mediaURL, title: room.item_title, contentID: room.item_id, isHost: room.host_user_id == session.currentUserID) } label: {
                         Label("ابدأ المشاهدة مع المجموعة", systemImage: "play.fill").frame(maxWidth: .infinity)
