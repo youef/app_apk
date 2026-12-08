@@ -121,6 +121,7 @@ struct RootView: View {
     @AppStorage("alezz_favorites_by_profile_v1") private var favoriteProfileMapData = "{}"
     @AppStorage("alezz_continue_by_profile_v1") private var continueProfileMapData = "{}"
     @AppStorage("alezz_active_profile_id") private var activeProfileID = ""
+    @AppStorage("alezz_active_profile_owner_id") private var activeProfileOwnerID = ""
     @State private var isTabBarVisible = true
     @State private var lastScrollOffset: CGFloat = 0
     @State private var scrollRevealTask: Task<Void, Never>?
@@ -242,6 +243,7 @@ struct RootView: View {
         .task {
             AlezzDownloads.cleanupExpired()
             if allItems.isEmpty { await catalog.refresh(using: session) }
+            await ensureDefaultViewerProfile()
         }
         .sheet(item: $selectedItem) { item in
             DetailView(session: session, historyItemType: catalog.movies.contains(item) ? "movie" : (catalog.series.contains(item) ? "series" : "channel"), activeProfileID: activeProfileID, item: item, seasons: catalog.seasons(for: item),
@@ -572,6 +574,30 @@ struct RootView: View {
             }
         }
         lastScrollOffset = offset
+    }
+
+    private func ensureDefaultViewerProfile() async {
+        guard session.isSignedIn else { return }
+        if activeProfileOwnerID != session.currentUserID {
+            activeProfileID = ""
+            activeProfileOwnerID = session.currentUserID
+        }
+        do {
+            let token = try await session.validAccessToken()
+            let profiles = try await Backend.shared.viewerProfiles(accessToken: token)
+            if let selected = profiles.first(where: { $0.id == activeProfileID }) {
+                activeProfileID = selected.id
+                return
+            }
+            if let first = profiles.first {
+                activeProfileID = first.id
+                return
+            }
+            try await Backend.shared.createViewerProfile(name: "الرئيسي", kids: false,
+                ownerUserID: session.currentUserID, accessToken: token)
+            let created = try await Backend.shared.viewerProfiles(accessToken: token)
+            activeProfileID = created.first?.id ?? ""
+        } catch { /* Keep the local default profile key if profile bootstrap is temporarily unavailable. */ }
     }
 
     private func recordContinueWatching(_ id: String) {
