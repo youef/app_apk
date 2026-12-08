@@ -200,7 +200,10 @@ struct RootView: View {
         .background(Cinema.bg.ignoresSafeArea())
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isTabBarVisible)
         .animation(.easeInOut(duration: 0.30), value: selectedTab)
-        .task { if allItems.isEmpty { await catalog.refresh(using: session) } }
+        .task {
+            AlezzDownloads.cleanupExpired()
+            if allItems.isEmpty { await catalog.refresh(using: session) }
+        }
         .sheet(item: $selectedItem) { item in
             DetailView(item: item, seasons: catalog.seasons(for: item),
                        episodesFor: { catalog.episodes(for: $0) },
@@ -1760,7 +1763,9 @@ struct DownloadsLibraryView: View {
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 55)
                     } else {
-                        ForEach(groupedDownloads, id: \.0) { group, entries in
+                        ForEach(Array(groupedDownloads.enumerated()), id: \.offset) { pair in
+                            let group = pair.element.0
+                            let entries = pair.element.1
                             VStack(alignment: .trailing, spacing: 11) {
                                 HStack {
                                     Button(role: .destructive) {
