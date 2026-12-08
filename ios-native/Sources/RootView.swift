@@ -199,7 +199,7 @@ struct RootView: View {
             ViewerProfilesView(session: session)
         }
         .sheet(isPresented: $showWatchParty) {
-            WatchPartyHubView(session: session, items: allItems, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)))
+            WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)))
         }
         .sheet(isPresented: $showNotifications) { ViewerNotificationsView(session: session) }
     }
@@ -1552,6 +1552,10 @@ struct NativePlayerView: View {
     let nextTitle: String?
     var queue: [EpisodeQueueItem] = []
     var introGroupID: String? = nil
+    var watchRoomID: String? = nil
+    var watchRoomHost: Bool = false
+    var watchRoomSession: SessionStore? = nil
+    @State private var lastRoomVersion: Int64 = -1
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var isBuffering = true
@@ -1691,6 +1695,27 @@ struct NativePlayerView: View {
                 }
                 saveProgress()
                 try? await Task.sleep(nanoseconds: 400_000_000)
+            }
+        }
+        .task(id: watchRoomID) {
+            guard let roomID = watchRoomID, let roomSession = watchRoomSession else { return }
+            while !Task.isCancelled {
+                do {
+                    let token = try await roomSession.validAccessToken()
+                    let room = try await Backend.shared.watchRoom(id: roomID, accessToken: token)
+                    if watchRoomHost {
+                        try await Backend.shared.updateWatchRoom(roomID: roomID, positionMS: Int64(max(0, currentSeconds) * 1000), playing: isPlaying, rate: 1.0, accessToken: token)
+                    } else if room.state_version != lastRoomVersion {
+                        lastRoomVersion = room.state_version
+                        let target = Double(room.playback_position_ms) / 1000.0
+                        if abs(currentSeconds - target) > 2.0 {
+                            player?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                            currentSeconds = target
+                        }
+                        if room.is_playing { player?.play() } else { player?.pause() }
+                    }
+                } catch { /* Keep local playback alive if room sync is temporarily unavailable. */ }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
         .sheet(isPresented: $showQueue) { queueSheet }
