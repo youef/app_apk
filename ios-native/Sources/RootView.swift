@@ -1355,13 +1355,15 @@ struct DetailView: View {
             }
             if seasons.indices.contains(selectedSeason) {
                 let episodes = episodesFor(seasons[selectedSeason])
+                let orderedEpisodes = seasons.flatMap { episodesFor($0) }
                 if episodes.isEmpty {
                     noticeCard(icon: "rectangle.stack", title: "لا توجد حلقات",
                                message: "لم تتم إضافة حلقات لهذا الموسم بعد.")
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(Array(episodes.enumerated()), id: \.element.id) { pair in
-                            episodeRow(pair.element, nextEpisode: episodes.dropFirst(pair.offset + 1).first(where: { $0.playableURL != nil }))
+                        ForEach(Array(episodes.enumerated()), id: \.offset) { pair in
+                            let following = orderedEpisodes.drop(while: { $0.id != pair.element.id }).dropFirst().first(where: { $0.playableURL != nil })
+                            episodeRow(pair.element, nextEpisode: following)
                         }
                     }
                 }
@@ -1828,6 +1830,12 @@ struct DownloadsLibraryView: View {
         .navigationViewStyle(.stack)
         .environment(\.layoutDirection, .rightToLeft)
         .onAppear(perform: reload)
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                if !Task.isCancelled { reload() }
+            }
+        }
     }
 
     private func reload() {
