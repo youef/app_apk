@@ -21,6 +21,15 @@ private enum Cinema {
 }
 
 
+private struct AlezzPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.965 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: configuration.isPressed)
+    }
+}
+
 private struct AlezzScrollOffsetKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
@@ -214,7 +223,7 @@ struct RootView: View {
                 .background(Cinema.surface, in: Circle())
                 .overlay(Circle().stroke(Cinema.stroke, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AlezzPressStyle())
         .accessibilityLabel(label)
     }
 
@@ -350,6 +359,7 @@ struct RootView: View {
             }
         }
         .contentShape(Rectangle())
+        .padding(7).alezzGlass(radius: 18)
     }
 
     private var posterPlaceholder: some View {
@@ -665,9 +675,7 @@ struct LoginView: View {
                         .disabled(session.isBusy || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
                         .opacity(session.isBusy || username.isEmpty || password.isEmpty ? 0.65 : 1)
                     }
-                    .padding(20)
-                    .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 24))
-                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(Cinema.stroke, lineWidth: 1))
+                    .padding(20).alezzGlass(radius: 24)
                     .padding(.top, 30)
                     if let message = session.message {
                         Text(message).font(.footnote.weight(.medium)).foregroundStyle(.orange)
@@ -828,8 +836,7 @@ struct SettingsView: View {
             Label(title, systemImage: icon).font(.subheadline.weight(.black)).foregroundStyle(.white)
             content()
         }
-        .padding(16).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Cinema.stroke, lineWidth: 1))
+        .padding(16).alezzGlass(radius: 20)
     }
 }
 
@@ -1269,6 +1276,7 @@ struct DetailView: View {
                     .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 16))
             }
         }
+        .padding(12).alezzGlass(radius: 20)
     }
 
     private var seasonsSection: some View {
@@ -1371,7 +1379,7 @@ struct DetailView: View {
 
     private func metadataChip(_ value: String, icon: String) -> some View {
         Label(value, systemImage: icon)
-            .font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.9))
+            .font(.caption.weight(.bold)).foregroundStyle(Cinema.primaryText)
             .padding(.horizontal, 11).padding(.vertical, 8)
             .background(Cinema.surface, in: Capsule())
             .overlay(Capsule().stroke(Cinema.stroke, lineWidth: 1))
@@ -1393,8 +1401,7 @@ struct DetailView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(15).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cinema.stroke, lineWidth: 1))
+        .padding(15).alezzGlass(radius: 16)
     }
 }
 
