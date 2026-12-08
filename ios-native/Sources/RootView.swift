@@ -514,9 +514,8 @@ struct DetailView: View {
     @Binding var isFavorite: Bool
     let toggleFavorite: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var showPlayer = false
     @State private var selectedSeason = 0
-    @State private var selectedEpisode: CatalogEpisode?
+    @State private var playback: EpisodePlayback?
 
     var body: some View {
         NavigationView {
@@ -567,13 +566,8 @@ struct DetailView: View {
                     .accessibilityLabel("إغلاق")
                 }
             }
-            .fullScreenCover(isPresented: $showPlayer) {
-                if let url = item.playableURL { NativePlayerView(url: url, title: item.title) }
-            }
-            .fullScreenCover(item: $selectedEpisode) { episode in
-                if let url = episode.playableURL {
-                    NativePlayerView(url: url, title: episode.title)
-                }
+            .fullScreenCover(item: $playback) { selection in
+                NativePlayerView(url: selection.url, title: selection.title)
             }
         }
         .preferredColorScheme(.dark)
@@ -650,7 +644,7 @@ struct DetailView: View {
     private var actionRow: some View {
         HStack(spacing: 12) {
             if item.playableURL != nil {
-                Button { showPlayer = true } label: {
+                Button { if let url = item.playableURL { playback = EpisodePlayback(url: url, title: item.title) } } label: {
                     Label(item.isChannel ? "شاهد البث الآن" : "شاهد الآن", systemImage: "play.fill")
                         .font(.headline.weight(.bold))
                         .foregroundStyle(.white)
@@ -730,7 +724,7 @@ struct DetailView: View {
     }
 
     private func episodeRow(_ episode: CatalogEpisode) -> some View {
-        Button { selectedEpisode = episode } label: {
+        Button { if let url = episode.playableURL { playback = EpisodePlayback(url: url, title: episode.title) } } label: {
             HStack(spacing: 12) {
                 AsyncImage(url: episode.artwork ?? item.artwork) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() }
@@ -785,6 +779,12 @@ struct DetailView: View {
 
 private extension Color {
     static var elevatedFallback: Color { Color(red: 0.15, green: 0.15, blue: 0.17) }
+}
+
+private struct EpisodePlayback: Identifiable {
+    let id = UUID()
+    let url: URL
+    let title: String
 }
 
 struct NativePlayerView: View {
