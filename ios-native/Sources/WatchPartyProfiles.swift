@@ -413,3 +413,72 @@ struct ViewerNotificationsView: View {
         catch { self.error = error.localizedDescription }
     }
 }
+
+
+struct WatchHistoryRecord: Decodable, Identifiable {
+    let id: String
+    let item_type: String
+    let item_id: String
+    let episode_id: String?
+    let position_ms: Int64
+    let duration_ms: Int64
+    let completed: Bool
+    let watched_at: String
+}
+extension Backend {
+    func viewerWatchHistory(profileID: String, accessToken: String) async throws -> [WatchHistoryRecord] {
+        let data = try await request(path: "rest/v1/aseel_watch_history?profile_id=eq.\(profileID)&select=id,item_type,item_id,episode_id,position_ms,duration_ms,completed,watched_at&order=watched_at.desc&limit=100", token: accessToken)
+        return try JSONDecoder().decode([WatchHistoryRecord].self, from: data)
+    }
+}
+struct ViewerWatchHistoryView: View {
+    @ObservedObject var session: SessionStore
+    let profileID: String
+    let items: [CatalogItem]
+    let episodes: [CatalogEpisode]
+    @State private var rows: [WatchHistoryRecord] = []
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List(rows) { row in
+                HStack(spacing: 12) {
+                    Image(systemName: row.completed ? "checkmark.circle.fill" : "play.circle.fill")
+                        .foregroundColor(row.completed ? .green : .orange).font(.title2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title(for: row)).font(.headline)
+                        Text(dateText(row.watched_at)).font(.caption).foregroundColor(.secondary)
+                        if row.duration_ms > 0 {
+                            Text(row.completed ? "مكتمل" : "توقف عند \(Int(Double(row.position_ms) / Double(row.duration_ms) * 100))٪")
+                                .font(.caption2).foregroundColor(.secondary)
+                        }
+                    }
+                    Spacer()
+                }.padding(.vertical, 4)
+            }
+            .overlay {
+                if rows.isEmpty && error == nil { Text("لا يوجد سجل مشاهدة لهذا الملف بعد").foregroundColor(.secondary) }
+            }
+            .navigationTitle("سجل المشاهدة")
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .task { await load() }
+        }
+    }
+    private func title(for row: WatchHistoryRecord) -> String {
+        if row.item_type == "episode" || row.episode_id != nil {
+            if let episode = episodes.first(where: { $0.id == (row.episode_id ?? row.item_id) }) { return episode.title }
+        }
+        return items.first(where: { $0.id == row.item_id })?.title ?? "محتوى سابق"
+    }
+    private func dateText(_ value: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: value) else { return value }
+        return DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
+    }
+    private func load() async {
+        guard !profileID.isEmpty else { error = "اختر ملفًا شخصيًا أولاً."; return }
+        do { let token = try await session.validAccessToken(); rows = try await Backend.shared.viewerWatchHistory(profileID: profileID, accessToken: token) }
+        catch { self.error = error.localizedDescription }
+    }
+}
