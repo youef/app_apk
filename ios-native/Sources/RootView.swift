@@ -173,15 +173,15 @@ struct RootView: View {
                         default: favoritesPage
                         }
                     }
-                    GeometryReader { proxy in
-                        Color.clear.preference(key: AlezzScrollOffsetKey.self, value: proxy.frame(in: .named("alezz-main-scroll")).minY)
-                    }.frame(height: 0)
                     if catalog.isLoading { loadingState }
                     if let error = catalog.errorMessage { errorState(error) }
                     Color.clear.frame(height: 16)
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 14)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: AlezzScrollOffsetKey.self, value: proxy.frame(in: .named("alezz-main-scroll")).minY)
+                })
             }
             .coordinateSpace(name: "alezz-main-scroll")
             .refreshable { await catalog.refresh(using: session) }
