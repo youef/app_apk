@@ -74,7 +74,13 @@ struct RootView: View {
         .sheet(item: $selectedItem) { item in
             DetailView(item: item, seasons: catalog.seasons(for: item),
                        episodesFor: { catalog.episodes(for: $0) },
-                       isFavorite: favorites.contains(item.id),
+                       isFavorite: Binding(
+                           get: { favorites.contains(item.id) },
+                           set: { value in
+                               if value { favorites.insert(item.id) }
+                               else { favorites.remove(item.id) }
+                           }
+                       ),
                        toggleFavorite: { toggleFavorite(item.id) },
                        playEpisode: { selectedEpisode = $0 })
         }
@@ -359,7 +365,7 @@ struct DetailView: View {
     let item: CatalogItem
     let seasons: [CatalogSeason]
     let episodesFor: (CatalogSeason) -> [CatalogEpisode]
-    let isFavorite: Bool
+    @Binding var isFavorite: Bool
     let toggleFavorite: () -> Void
     let playEpisode: (CatalogEpisode) -> Void
     @Environment(\.dismiss) private var dismiss
