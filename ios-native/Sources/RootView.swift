@@ -21,6 +21,21 @@ private enum Cinema {
 }
 
 
+private struct AlezzScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+private struct AlezzGlassModifier: ViewModifier {
+    var radius: CGFloat = 22
+    func body(content: Content) -> some View {
+        content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
+            .shadow(color: .black.opacity(0.08), radius: 18, y: 7)
+    }
+}
+private extension View {
+    func alezzGlass(radius: CGFloat = 22) -> some View { modifier(AlezzGlassModifier(radius: radius)) }
+}
 private struct AlezzBrandMark: View {
     var size: CGFloat = 48
     var watermark = false
@@ -73,7 +88,7 @@ private struct CinemaCachedImage: View {
 
     var body: some View {
         KFImage(url)
-            .placeholder { placeholder }
+            .placeholder { ZStack { placeholder; AlezzBrandMark(size: 58, watermark: true).opacity(0.88) } }
             .resizable()
             .aspectRatio(contentMode: contentMode)
     }
@@ -91,10 +106,17 @@ struct RootView: View {
     @State private var showProfile = false
     @State private var showUpdateAlert = false
     @AppStorage("alezz_favorites_v2") private var favoriteIDs = ""
+    @AppStorage("alezz_continue_ids_v1") private var continueIDs = ""
+    @State private var isTabBarVisible = true
+    @State private var lastScrollOffset: CGFloat = 0
+    @State private var scrollRevealTask: Task<Void, Never>?
     @AppStorage("alezz_dark_mode") private var darkMode = true
 
     private var favorites: Set<String> { Set(favoriteIDs.split(separator: "|").map(String.init)) }
     private var allItems: [CatalogItem] { catalog.movies + catalog.series + catalog.channels }
+    private var continueWatchingItems: [CatalogItem] {
+        continueIDs.split(separator: "|").compactMap { id in allItems.first(where: { $0.id == String(id) }) }
+    }
     private var featured: CatalogItem? {
         catalog.movies.first(where: { $0.featured == true }) ?? catalog.series.first ?? catalog.movies.first
     }
@@ -138,9 +160,13 @@ struct RootView: View {
                         case 1: catalogPage(title: "الأفلام", subtitle: "حكايات تستحق أن تعيشها", items: filtered(catalog.movies), kind: .poster)
                         case 2: catalogPage(title: "المسلسلات", subtitle: "مواسمك وحلقاتك في مكان واحد", items: filtered(catalog.series), kind: .poster)
                         case 3: catalogPage(title: "البث المباشر", subtitle: "قنواتك المفضلة، مباشرة", items: filtered(catalog.channels), kind: .channel)
+                        case 6: morePage
                         default: favoritesPage
                         }
                     }
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: AlezzScrollOffsetKey.self, value: proxy.frame(in: .named("alezz-main-scroll")).minY)
+                    }.frame(height: 0)
                     if catalog.isLoading { loadingState }
                     if let error = catalog.errorMessage { errorState(error) }
                     Color.clear.frame(height: 16)
@@ -148,10 +174,13 @@ struct RootView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 14)
             }
+            .coordinateSpace(name: "alezz-main-scroll")
             .refreshable { await catalog.refresh(using: session) }
-            bottomBar
+            .onPreferenceChange(AlezzScrollOffsetKey.self, perform: handleScroll)
+            if isTabBarVisible { bottomBar.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .background(Cinema.bg.ignoresSafeArea())
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isTabBarVisible)
         .task { if allItems.isEmpty { await catalog.refresh(using: session) } }
         .sheet(item: $selectedItem) { item in
             DetailView(item: item, seasons: catalog.seasons(for: item),
@@ -191,6 +220,7 @@ struct RootView: View {
     private var homePage: some View {
         VStack(alignment: .leading, spacing: 30) {
             if let item = featured { hero(item) }
+            if !continueWatchingItems.isEmpty { horizontalShelf("أكمل المشاهدة", subtitle: "تابع الأعمال التي بدأت بمشاهدتها", items: continueWatchingItems) }
             if !catalog.movies.isEmpty || !catalog.series.isEmpty {
                 horizontalShelf("وصل حديثاً", subtitle: "أحدث ما أضيف إلى مكتبتك", items: Array((catalog.movies + catalog.series).prefix(12)))
             }
@@ -261,7 +291,7 @@ struct RootView: View {
 
     private var heroPlaceholder: some View {
         LinearGradient(colors: [Cinema.elevated, Cinema.surface, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay(Image(systemName: "sparkles.tv").font(.system(size: 46)).foregroundStyle(.white.opacity(0.18)))
+            .overlay(AlezzBrandMark(size: 112, watermark: true).opacity(0.68))
     }
 
     private func horizontalShelf(_ title: String, subtitle: String, items: [CatalogItem]) -> some View {
@@ -323,7 +353,7 @@ struct RootView: View {
 
     private var posterPlaceholder: some View {
         Rectangle().fill(LinearGradient(colors: [Cinema.elevated, Cinema.surface], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(Image(systemName: "film").font(.title2).foregroundStyle(Cinema.muted.opacity(0.65)))
+            .overlay(AlezzBrandMark(size: 70, watermark: true).opacity(0.82))
     }
 
     private var channelStrip: some View {
