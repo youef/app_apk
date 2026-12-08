@@ -133,10 +133,11 @@ struct RootView: View {
         let map = (try? JSONDecoder().decode([String: String].self, from: Data(continueProfileMapData.utf8))) ?? [:]
         return map[activeProfileID.isEmpty ? "default" : activeProfileID] ?? ""
     }
-    private func saveProfileValue(_ value: String, in storage: inout String) {
-        var map = (try? JSONDecoder().decode([String: String].self, from: Data(storage.utf8))) ?? [:]
+    private func profileMapData(_ value: String, current: String) -> String {
+        var map = (try? JSONDecoder().decode([String: String].self, from: Data(current.utf8))) ?? [:]
         map[activeProfileID.isEmpty ? "default" : activeProfileID] = value
-        if let data = try? JSONEncoder().encode(map), let json = String(data: data, encoding: .utf8) { storage = json }
+        guard let data = try? JSONEncoder().encode(map), let json = String(data: data, encoding: .utf8) else { return current }
+        return json
     }
     private var allItems: [CatalogItem] { catalog.movies + catalog.series + catalog.channels }
     private var continueWatchingItems: [CatalogItem] {
@@ -557,7 +558,7 @@ struct RootView: View {
     private func recordContinueWatching(_ id: String) {
         var ids = continueIDs.split(separator: "|").map(String.init).filter { $0 != id }
         ids.insert(id, at: 0)
-        saveProfileValue(ids.prefix(18).joined(separator: "|"), in: &continueProfileMapData)
+        continueProfileMapData = profileMapData(ids.prefix(18).joined(separator: "|"), current: continueProfileMapData)
     }
 
     private func subscriptionWhatsAppMessage(purpose: String) -> String {
@@ -690,7 +691,7 @@ struct RootView: View {
     private func setFavorite(_ id: String, enabled: Bool) {
         var next = favorites
         if enabled { next.insert(id) } else { next.remove(id) }
-        saveProfileValue(next.sorted().joined(separator: "|"), in: &favoriteProfileMapData)
+        favoriteProfileMapData = profileMapData(next.sorted().joined(separator: "|"), current: favoriteProfileMapData)
     }
 
     private func toggleFavorite(_ id: String) { setFavorite(id, enabled: !favorites.contains(id)) }
