@@ -38,6 +38,14 @@ struct CreatedWatchRoom: Decodable {
 }
 
 extension Backend {
+    func recordWatchStart(userID: String, profileID: String?, itemType: String, itemID: String, durationMS: Int64, accessToken: String) async throws {
+        var payload: [String: Any] = ["user_id": userID, "item_type": itemType, "item_id": itemID,
+                                      "position_ms": 0, "duration_ms": max(0, durationMS),
+                                      "completed": false, "device_type": "ios"]
+        if let profileID, !profileID.isEmpty { payload["profile_id"] = profileID }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await request(path: "rest/v1/aseel_watch_history", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
+    }
     func viewerProfiles(accessToken: String) async throws -> [ViewerProfileRecord] {
         let data = try await request(path: "rest/v1/aseel_profiles?select=id,owner_user_id,display_name,avatar_key,is_kids&order=created_at.asc", token: accessToken)
         return try JSONDecoder().decode([ViewerProfileRecord].self, from: data)
