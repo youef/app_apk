@@ -50,8 +50,8 @@ extension Backend {
         let data = try await request(path: "rest/v1/aseel_profiles?select=id,owner_user_id,display_name,avatar_key,is_kids&order=created_at.asc", token: accessToken)
         return try JSONDecoder().decode([ViewerProfileRecord].self, from: data)
     }
-    func createViewerProfile(name: String, kids: Bool, accessToken: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["display_name": name, "is_kids": kids])
+    func createViewerProfile(name: String, kids: Bool, ownerUserID: String, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["owner_user_id": ownerUserID, "display_name": name, "is_kids": kids])
         _ = try await request(path: "rest/v1/aseel_profiles", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
     }
     func deleteViewerProfile(id: String, accessToken: String) async throws {
@@ -136,7 +136,7 @@ struct ViewerProfilesView: View {
             let token = try await session.validAccessToken()
             profiles = try await Backend.shared.viewerProfiles(accessToken: token)
             if profiles.isEmpty {
-                try await Backend.shared.createViewerProfile(name: "الرئيسي", kids: false, accessToken: token)
+                try await Backend.shared.createViewerProfile(name: "الرئيسي", kids: false, ownerUserID: session.currentUserID, accessToken: token)
                 profiles = try await Backend.shared.viewerProfiles(accessToken: token)
             }
             if activeProfileID.isEmpty, let first = profiles.first { activeProfileID = first.id }
@@ -144,7 +144,7 @@ struct ViewerProfilesView: View {
     }
     private func addProfile() async {
         loading = true; defer { loading = false }
-        do { let token = try await session.validAccessToken(); try await Backend.shared.createViewerProfile(name: name.trimmingCharacters(in: .whitespaces), kids: kids, accessToken: token); name = ""; await load() }
+        do { let token = try await session.validAccessToken(); try await Backend.shared.createViewerProfile(name: name.trimmingCharacters(in: .whitespaces), kids: kids, ownerUserID: session.currentUserID, accessToken: token); name = ""; await load() }
         catch { self.error = error.localizedDescription }
     }
     private func remove(_ profile: ViewerProfileRecord) async {
