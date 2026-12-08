@@ -86,6 +86,11 @@ enum AlezzDownloads {
         return destination
     }
 
+    static func localURL(for record: AlezzDownloadRecord) -> URL? {
+        let url = directory.appendingPathComponent(record.localFileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     static func records() -> [AlezzDownloadRecord] {
         cleanupExpired()
         return loadRecords().sorted { $0.downloadedAt > $1.downloadedAt }
