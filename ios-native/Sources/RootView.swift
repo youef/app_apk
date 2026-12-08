@@ -578,6 +578,17 @@ struct RootView: View {
         var ids = continueIDs.split(separator: "|").map(String.init).filter { $0 != id }
         ids.insert(id, at: 0)
         continueProfileMapData = profileMapData(ids.prefix(18).joined(separator: "|"), current: continueProfileMapData)
+        guard let item = allItems.first(where: { $0.id == id }) else { return }
+        let itemType = catalog.movies.contains(item) ? "movie" : (catalog.series.contains(item) ? "series" : "channel")
+        let duration = Int64(max(0, (item.duration_minutes ?? 0) * 60_000))
+        Task {
+            do {
+                let token = try await session.validAccessToken()
+                try await Backend.shared.recordWatchStart(userID: session.currentUserID,
+                    profileID: activeProfileID.isEmpty ? nil : activeProfileID,
+                    itemType: itemType, itemID: id, durationMS: duration, accessToken: token)
+            } catch { /* local continue-watching remains available if history sync fails */ }
+        }
     }
 
     private func subscriptionWhatsAppMessage(purpose: String) -> String {
