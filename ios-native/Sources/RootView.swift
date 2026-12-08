@@ -1205,7 +1205,8 @@ struct DetailView: View {
             }
             .fullScreenCover(item: $playback) { selection in
                 NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID,
-                                 nextURL: selection.nextURL, nextTitle: selection.nextTitle, queue: selection.queue)
+                                 nextURL: selection.nextURL, nextTitle: selection.nextTitle, queue: selection.queue,
+                                 introGroupID: item.id)
             }
         }
         .navigationViewStyle(.stack)
@@ -1475,7 +1476,7 @@ private extension Color {
     static var elevatedFallback: Color { Color(red: 0.15, green: 0.15, blue: 0.17) }
 }
 
-private struct EpisodeQueueItem: Identifiable {
+struct EpisodeQueueItem: Identifiable {
     let id: String
     let url: URL
     let title: String
@@ -1507,7 +1508,8 @@ struct NativePlayerView: View {
     let nextURL: URL?
     let nextTitle: String?
     var queue: [EpisodeQueueItem] = []
-    @Environment(\.dismiss) private var dismiss
+    var introGroupID: String? = nil
+    @Environment(.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var isBuffering = true
     @State private var isLocked = false
@@ -1518,6 +1520,7 @@ struct NativePlayerView: View {
     @State private var lastInteraction = Date()
     @State private var currentTitle = ""
     @State private var currentID = ""
+    @State private var activeURL: URL?
     @State private var autoNextCancelled = false
     @State private var showQueue = false
     @State private var showIntroSettings = false
@@ -1535,8 +1538,9 @@ struct NativePlayerView: View {
     }
     private var remainingSeconds: Double { max(0, durationSeconds - currentSeconds) }
     private var canAdvance: Bool { !isLive && nextURL != nil && !autoNextCancelled }
-    private var introStartKey: String { "alezz_intro_start_\(contentID)" }
-    private var introEndKey: String { "alezz_intro_end_\(contentID)" }
+    private var introKeyID: String { introGroupID ?? contentID }
+    private var introStartKey: String { "alezz_intro_start_\(introKeyID)" }
+    private var introEndKey: String { "alezz_intro_end_\(introKeyID)" }
 
     var body: some View {
         ZStack {
@@ -1602,10 +1606,12 @@ struct NativePlayerView: View {
             else { isPlaying = false; revealControls() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)) { _ in retryPlayback() }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)) { _ in retryPlayback() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in saveProgress() }
         .task {
             currentTitle = title
             currentID = contentID
+            activeURL = url
             introStart = UserDefaults.standard.object(forKey: introStartKey) as? Double ?? 0
             introEnd = UserDefaults.standard.object(forKey: introEndKey) as? Double ?? 90
             while !Task.isCancelled {
@@ -1787,23 +1793,27 @@ struct NativePlayerView: View {
         currentSeconds = 0; durationSeconds = 0; isBuffering = true; retryCount = 0; autoNextCancelled = false
         if let nextName { currentTitle = nextName }
         if let nextID { currentID = nextID }
+        activeURL = nextURL
         let item = AVPlayerItem(url: nextURL)
         item.preferredForwardBufferDuration = 8
         player.replaceCurrentItem(with: item)
+        let saved = UserDefaults.standard.double(forKey: WatchProgress.key(currentID))
+        if saved > 5 { player.seek(to: CMTime(seconds: saved, preferredTimescale: 600)) }
         player.playImmediately(atRate: 1)
         revealControls()
     }
     private func retryPlayback() {
-        guard let player, retryCount < 3, !isLive, let oldItem = player.currentItem else { return }
+        guard let player, retryCount < 3, let activeURL else { return }
         retryCount += 1
         let saved = player.currentTime().seconds
         let position = saved.isFinite ? max(0, saved) : currentSeconds
         isBuffering = true
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(retryCount) * 1.5) {
-            let replacement = AVPlayerItem(asset: oldItem.asset)
+            let replacement = AVPlayerItem(url: activeURL)
             replacement.preferredForwardBufferDuration = 8
             player.replaceCurrentItem(with: replacement)
-            player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) { _ in player.playImmediately(atRate: 1) }
+            if !isLive { player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
+            player.playImmediately(atRate: 1)
         }
     }
     private func saveProgress() {
@@ -1880,9 +1890,7 @@ struct VideoController: UIViewControllerRepresentable {
             forInterval: CMTime(seconds: 1, preferredTimescale: 600), queue: .main
         ) { time in
             isBuffering = avPlayer.timeControlStatus == .waitingToPlayAtSpecifiedRate
-            if time.seconds.isFinite && time.seconds >= 0 && !["m3u8", "mpd"].contains(url.pathExtension.lowercased()) {
-                UserDefaults.standard.set(time.seconds, forKey: WatchProgress.key(contentID))
-            }
+            // Progress is persisted by NativePlayerView so it follows episode changes.
         }
         avPlayer.playImmediately(atRate: 1)
         return controller
