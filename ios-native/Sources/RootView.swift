@@ -1509,7 +1509,7 @@ struct NativePlayerView: View {
     let nextTitle: String?
     var queue: [EpisodeQueueItem] = []
     var introGroupID: String? = nil
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var isBuffering = true
     @State private var isLocked = false
