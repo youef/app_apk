@@ -204,7 +204,7 @@ final class Backend {
         let data = try await request(path: "auth/v1/token?grant_type=refresh_token", method: "POST", body: body)
         let tokens = try decoder.decode(AuthTokens.self, from: data)
         let user = try await currentUser(accessToken: tokens.access_token)
-        try validate(user)
+        try await validate(user, accessToken: tokens.access_token)
         return (tokens, user)
     }
 
