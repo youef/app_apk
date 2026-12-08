@@ -105,3 +105,5 @@ jobs:
 # Build workflow maintained for the native SwiftUI IPA target.
 
 # Rebuild after the complete cinematic UI pass.
+
+# Rebuild after offline playback and episode notification updates.
