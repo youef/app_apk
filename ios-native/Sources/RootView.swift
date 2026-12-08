@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import Kingfisher
 
 private enum Cinema {
     static let bg = Color(red: 0.025, green: 0.028, blue: 0.038)
@@ -10,6 +11,20 @@ private enum Cinema {
     static let gold = Color(red: 0.91, green: 0.72, blue: 0.42)
     static let muted = Color(red: 0.62, green: 0.65, blue: 0.71)
     static let stroke = Color.white.opacity(0.085)
+}
+
+
+private struct CinemaCachedImage<Placeholder: View>: View {
+    let url: URL?
+    let contentMode: ContentMode
+    @ViewBuilder let placeholder: () -> Placeholder
+
+    var body: some View {
+        KFImage(url)
+            .placeholder { placeholder() }
+            .resizable()
+            .aspectRatio(contentMode: contentMode)
+    }
 }
 
 struct RootView: View {
@@ -146,10 +161,7 @@ struct RootView: View {
     private func hero(_ item: CatalogItem) -> some View {
         ZStack(alignment: .bottomTrailing) {
             GeometryReader { proxy in
-                AsyncImage(url: item.artwork) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { heroPlaceholder }
-                }
+                CinemaCachedImage(url: item.artwork, contentMode: .fill) { heroPlaceholder }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
             }
@@ -238,10 +250,7 @@ struct RootView: View {
     private func posterCard(_ item: CatalogItem, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                AsyncImage(url: item.poster) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { posterPlaceholder }
-                }
+                CinemaCachedImage(url: item.poster, contentMode: .fill) { posterPlaceholder }
                 .frame(width: width, height: width * 1.43)
                 .clipped()
                 if let quality = item.quality, !item.isChannel {
@@ -278,9 +287,8 @@ struct RootView: View {
                     ForEach(catalog.channels.prefix(12)) { item in
                         Button { selectedItem = item } label: {
                             VStack(spacing: 10) {
-                                AsyncImage(url: item.poster) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFit() }
-                                    else { Image(systemName: "dot.radiowaves.left.and.right").font(.largeTitle).foregroundStyle(Cinema.red) }
+                                CinemaCachedImage(url: item.poster, contentMode: .fit) {
+                                    Image(systemName: "dot.radiowaves.left.and.right").font(.largeTitle).foregroundStyle(Cinema.red)
                                 }
                                 .frame(width: 62, height: 62)
                                 Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
@@ -328,9 +336,8 @@ struct RootView: View {
 
     private func channelCard(_ item: CatalogItem) -> some View {
         HStack(spacing: 12) {
-            AsyncImage(url: item.poster) { phase in
-                if let image = phase.image { image.resizable().scaledToFit() }
-                else { Image(systemName: "tv").font(.title).foregroundStyle(Cinema.red) }
+            CinemaCachedImage(url: item.poster, contentMode: .fit) {
+                Image(systemName: "tv").font(.title).foregroundStyle(Cinema.red)
             }
             .frame(width: 62, height: 62)
             .background(Cinema.elevated, in: RoundedRectangle(cornerRadius: 14))
@@ -993,12 +1000,9 @@ struct DetailView: View {
     private var detailHero: some View {
         ZStack(alignment: .bottomTrailing) {
             GeometryReader { proxy in
-                AsyncImage(url: item.artwork) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else {
-                        LinearGradient(colors: [Cinema.elevated, Cinema.surface, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .overlay(Image(systemName: item.isChannel ? "tv" : "film").font(.system(size: 52)).foregroundStyle(.white.opacity(0.15)))
-                    }
+                CinemaCachedImage(url: item.artwork, contentMode: .fill) {
+                    LinearGradient(colors: [Cinema.elevated, Cinema.surface, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .overlay(Image(systemName: item.isChannel ? "tv" : "film").font(.system(size: 52)).foregroundStyle(.white.opacity(0.15)))
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height).clipped()
             }
@@ -1124,10 +1128,7 @@ struct DetailView: View {
             if let url = episode.playableURL { playback = EpisodePlayback(url: url, title: episode.title) }
         } label: {
             HStack(spacing: 12) {
-                AsyncImage(url: episode.artwork ?? item.artwork) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { posterPlaceholder }
-                }
+                CinemaCachedImage(url: episode.artwork ?? item.artwork, contentMode: .fill) { posterPlaceholder }
                 .frame(width: 112, height: 74).clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .trailing, spacing: 6) {
