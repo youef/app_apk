@@ -18,6 +18,7 @@ struct RootView: View {
     @State private var favorites = Set<String>()
     @State private var showSettings = false
     @State private var showProfile = false
+    @AppStorage("alezz_dark_mode") private var darkMode = true
 
     private var allItems: [CatalogItem] { catalog.movies + catalog.series + catalog.channels }
     private var featured: CatalogItem? {
@@ -29,7 +30,7 @@ struct RootView: View {
             if session.isSignedIn { mainScreen } else { LoginView() }
         }
         .background(Cinema.bg.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(darkMode ? .dark : .light)
         .tint(Cinema.red)
         .sheet(isPresented: $showSettings) { SettingsView(onRefresh: { Task { await catalog.refresh(using: session) } }) }
         .sheet(isPresented: $showProfile) { ProfileView(username: session.username, onSignOut: { session.signOut() }) }
@@ -451,7 +452,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(darkMode ? .dark : .light)
         .environment(\.layoutDirection, .rightToLeft)
     }
 
