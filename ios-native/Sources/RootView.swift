@@ -1201,7 +1201,7 @@ struct DetailView: View {
                 .accessibilityLabel("إغلاق التفاصيل")
             }
             .fullScreenCover(item: $playback) { selection in
-                NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID)
+                NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID, nextURL: selection.nextURL, nextTitle: selection.nextTitle)
             }
         }
         .navigationViewStyle(.stack)
@@ -1357,7 +1357,9 @@ struct DetailView: View {
                                message: "لم تتم إضافة حلقات لهذا الموسم بعد.")
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(episodes) { episode in episodeRow(episode) }
+                        ForEach(Array(episodes.enumerated()), id: \.element.id) { pair in
+                            episodeRow(pair.element, nextEpisode: episodes.dropFirst(pair.offset + 1).first(where: { $0.playableURL != nil }))
+                        }
                     }
                 }
             }
@@ -1367,12 +1369,12 @@ struct DetailView: View {
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Cinema.stroke, lineWidth: 1))
     }
 
-    private func episodeRow(_ episode: CatalogEpisode) -> some View {
+    private func episodeRow(_ episode: CatalogEpisode, nextEpisode: CatalogEpisode?) -> some View {
         HStack(spacing: 9) {
             Button {
                 if let url = episode.playableURL {
                     onPlaybackStarted(item.id)
-                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title, contentID: item.id)
+                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title, contentID: item.id, nextURL: nextEpisode?.playableURL, nextTitle: nextEpisode?.title)
                 }
             } label: {
                 HStack(spacing: 12) {
@@ -1468,6 +1470,8 @@ private struct EpisodePlayback: Identifiable {
     let url: URL
     let title: String
     let contentID: String
+    var nextURL: URL? = nil
+    var nextTitle: String? = nil
 }
 
 private enum WatchProgress {
@@ -1484,21 +1488,188 @@ struct NativePlayerView: View {
     let url: URL
     let title: String
     let contentID: String
+    let nextURL: URL?
+    let nextTitle: String?
     @Environment(\.dismiss) private var dismiss
+    @State private var player: AVPlayer?
+    @State private var isLocked = false
+    @State private var controlsVisible = true
+
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             Color.black.ignoresSafeArea()
-            VideoController(url: url, contentID: contentID).ignoresSafeArea()
-            Button { dismiss() } label: {
-                Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(.white).padding(18)
+            VideoController(url: url, contentID: contentID, player: $player).ignoresSafeArea()
+            if isLocked {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button {
+                            isLocked = false
+                            controlsVisible = true
+                        } label: {
+                            Label("فتح القفل", systemImage: "lock.open.fill")
+                                .font(.caption.weight(.bold)).foregroundStyle(.white)
+                                .padding(12).background(.ultraThinMaterial, in: Capsule())
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.top, 18).padding(.horizontal, 18)
+            } else if controlsVisible {
+                playerControls.transition(.opacity)
             }
-        }.accessibilityLabel(title)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if !isLocked {
+                withAnimation(.easeInOut(duration: 0.2)) { controlsVisible.toggle() }
+            }
+        }
+        .statusBarHidden(true)
+        .preferredColorScheme(.dark)
+    }
+
+    private var playerControls: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.white)
+                }
+                Spacer()
+                Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                Button { isLocked = true; controlsVisible = false } label: {
+                    Image(systemName: "lock.fill").font(.title3).foregroundStyle(.white)
+                        .padding(10).background(.ultraThinMaterial, in: Circle())
+                }
+            }
+            .padding(.horizontal, 18).padding(.top, 18)
+            Spacer()
+            HStack(spacing: 18) {
+                Button { seek(by: -10) } label: {
+                    Image(systemName: "gobackward.10").font(.system(size: 27, weight: .medium))
+                }
+                Button { togglePlayback() } label: {
+                    Image(systemName: player?.timeControlStatus == .playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 32, weight: .bold)).frame(width: 62, height: 62)
+                        .background(Cinema.red, in: Circle())
+                }
+                Button { seek(by: 10) } label: {
+                    Image(systemName: "goforward.10").font(.system(size: 27, weight: .medium))
+                }
+            }
+            .foregroundStyle(.white)
+            Spacer()
+            VStack(spacing: 10) {
+                HStack(spacing: 14) {
+                    Button { seek(by: 90) } label: {
+                        Label("تخطي المقدمة", systemImage: "forward.end.fill")
+                    }
+                    Button { seek(by: 60) } label: {
+                        Label("تخطي التلخيص", systemImage: "forward.fill")
+                    }
+                    if let nextURL {
+                        Button { playNext(nextURL) } label: {
+                            Label(nextTitle ?? "الحلقة التالية", systemImage: "play.fill")
+                        }
+                    }
+                }
+                .font(.caption.weight(.bold)).foregroundStyle(.white)
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .background(.ultraThinMaterial, in: Capsule())
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let rawDuration = player?.currentItem?.duration.seconds ?? 0
+                    let duration = rawDuration.isFinite && rawDuration > 0 ? rawDuration : 1
+                    VStack(spacing: 5) {
+                        Slider(value: Binding(get: {
+                            let value = player?.currentTime().seconds ?? 0
+                            return value.isFinite ? min(max(0, value), duration) : 0
+                        }, set: { value in
+                            player?.seek(to: CMTime(seconds: value, preferredTimescale: 600))
+                        }), in: 0...duration)
+                        .tint(Cinema.red)
+                        HStack {
+                            Text(timeText(player?.currentTime().seconds ?? 0))
+                            Spacer()
+                            Text(timeText(rawDuration))
+                        }
+                        .font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                    }
+                }
+                HStack(spacing: 10) {
+                    Menu {
+                        Button("تلقائي") { player?.currentItem?.preferredPeakBitRate = 0 }
+                        Button("جودة منخفضة") { player?.currentItem?.preferredPeakBitRate = 1_000_000 }
+                        Button("جودة متوسطة") { player?.currentItem?.preferredPeakBitRate = 2_500_000 }
+                        Button("جودة عالية") { player?.currentItem?.preferredPeakBitRate = 5_000_000 }
+                        Button("جودة فائقة") { player?.currentItem?.preferredPeakBitRate = 8_000_000 }
+                    } label: { Label("الجودة", systemImage: "4k.tv") }
+                    Menu {
+                        Button("إيقاف الترجمة") { selectMedia(nil, characteristic: .legible) }
+                        ForEach(Array(mediaOptions(.legible).enumerated()), id: \.offset) { pair in
+                            Button(pair.element.displayName) { selectMedia(pair.element, characteristic: .legible) }
+                        }
+                    } label: { Label("الترجمة", systemImage: "captions.bubble") }
+                    Menu {
+                        ForEach(Array(mediaOptions(.audible).enumerated()), id: \.offset) { pair in
+                            Button(pair.element.displayName) { selectMedia(pair.element, characteristic: .audible) }
+                        }
+                    } label: { Label("الصوت", systemImage: "waveform") }
+                }
+                .font(.caption.weight(.bold)).foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+            }
+            .padding(.horizontal, 16).padding(.bottom, 22)
+        }
+        .foregroundStyle(.white)
+        .background {
+            LinearGradient(colors: [.black.opacity(0.62), .clear, .clear, .black.opacity(0.78)],
+                           startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+        }
+    }
+
+    private func togglePlayback() {
+        guard let player else { return }
+        if player.timeControlStatus == .playing { player.pause() } else { player.play() }
+    }
+
+    private func seek(by seconds: Double) {
+        guard let player else { return }
+        let current = player.currentTime().seconds
+        let rawDuration = player.currentItem?.duration.seconds ?? 0
+        let duration = rawDuration.isFinite && rawDuration > 0 ? rawDuration : current + seconds
+        player.seek(to: CMTime(seconds: max(0, min(current + seconds, duration)), preferredTimescale: 600))
+    }
+
+    private func playNext(_ nextURL: URL) {
+        player?.replaceCurrentItem(with: AVPlayerItem(url: nextURL))
+        player?.play()
+    }
+
+    private func mediaOptions(_ characteristic: AVMediaCharacteristic) -> [AVMediaSelectionOption] {
+        guard let item = player?.currentItem,
+              let group = try? item.asset.mediaSelectionGroup(forMediaCharacteristic: characteristic) else { return [] }
+        return group.options
+    }
+
+    private func selectMedia(_ option: AVMediaSelectionOption?, characteristic: AVMediaCharacteristic) {
+        guard let item = player?.currentItem,
+              let group = try? item.asset.mediaSelectionGroup(forMediaCharacteristic: characteristic) else { return }
+        item.select(option, in: group)
+    }
+
+    private func timeText(_ seconds: Double) -> String {
+        guard seconds.isFinite && seconds >= 0 else { return "00:00" }
+        let total = Int(seconds)
+        if total >= 3600 { return String(format: "%d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60) }
+        return String(format: "%02d:%02d", total / 60, total % 60)
     }
 }
 
 struct VideoController: UIViewControllerRepresentable {
     let url: URL
     let contentID: String
+    @Binding var player: AVPlayer?
 
     final class Coordinator {
         let contentID: String
@@ -1511,12 +1682,13 @@ struct VideoController: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
-        let player = AVPlayer(url: url)
+        let avPlayer = AVPlayer(url: url)
         controller.loadViewIfNeeded()
-        controller.player = player
+        controller.player = avPlayer
         controller.allowsPictureInPicturePlayback = true
-        controller.showsPlaybackControls = true
-        context.coordinator.player = player
+        controller.showsPlaybackControls = false
+        context.coordinator.player = avPlayer
+        DispatchQueue.main.async { player = avPlayer }
 
         let watermark = AlezzVideoWatermark()
         watermark.translatesAutoresizingMaskIntoConstraints = false
@@ -1533,17 +1705,15 @@ struct VideoController: UIViewControllerRepresentable {
         }
 
         let saved = UserDefaults.standard.double(forKey: WatchProgress.key(contentID))
-        if saved > 5 {
-            player.seek(to: CMTime(seconds: saved, preferredTimescale: 600))
-        }
-        context.coordinator.observer = player.addPeriodicTimeObserver(
+        if saved > 5 { avPlayer.seek(to: CMTime(seconds: saved, preferredTimescale: 600)) }
+        context.coordinator.observer = avPlayer.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 5, preferredTimescale: 600), queue: .main
         ) { time in
             if time.seconds.isFinite && time.seconds >= 0 {
                 UserDefaults.standard.set(time.seconds, forKey: WatchProgress.key(contentID))
             }
         }
-        player.play()
+        avPlayer.play()
         return controller
     }
 
@@ -1558,7 +1728,6 @@ struct VideoController: UIViewControllerRepresentable {
         controller.player = nil
     }
 }
-
 
 struct DownloadsLibraryView: View {
     @Environment(\.dismiss) private var dismiss
