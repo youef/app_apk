@@ -565,96 +565,84 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(alignment: .trailing, spacing: 20) {
-                    settingsHeader
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .trailing, spacing: 22) {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Text("تجربتك، بطريقتك").font(.system(size: 29, weight: .black, design: .rounded)).foregroundStyle(.white)
+                        Text("إعدادات العز TV وتحديثات التطبيق").font(.subheadline).foregroundStyle(Cinema.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, 12)
 
-                    VStack(spacing: 0) {
+                    settingsGroup(title: "المظهر والتفضيلات", icon: "slider.horizontal.3") {
                         HStack(spacing: 12) {
-                            Image(systemName: "moon.stars.fill")
-                                .font(.title3).foregroundStyle(Cinema.red)
-                                .frame(width: 42, height: 42)
-                                .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            settingsIcon("moon.stars.fill")
                             VStack(alignment: .trailing, spacing: 4) {
-                                Text("الوضع الداكن").font(.headline).foregroundStyle(.white)
-                                Text("واجهة سينمائية مريحة للعين").font(.caption).foregroundStyle(Cinema.muted)
+                                Text("الوضع الداكن").font(.subheadline.bold()).foregroundStyle(.white)
+                                Text("مظهر سينمائي مريح للعين").font(.caption).foregroundStyle(Cinema.muted)
                             }
                             Spacer()
                             Toggle("الوضع الداكن", isOn: $darkMode).labelsHidden().tint(Cinema.red)
                         }
-                        .padding(16)
-                        Divider().overlay(.white.opacity(0.06)).padding(.horizontal, 16)
-                        Divider().overlay(.white.opacity(0.06)).padding(.horizontal, 16)
+                        settingsDivider
                         Button(action: onRefresh) {
                             HStack(spacing: 12) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.title3).foregroundStyle(Cinema.red)
-                                    .frame(width: 42, height: 42)
-                                    .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                                settingsIcon("arrow.clockwise")
                                 VStack(alignment: .trailing, spacing: 4) {
-                                    Text("تحديث المحتوى").font(.headline).foregroundStyle(.white)
+                                    Text("تحديث المكتبة").font(.subheadline.bold()).foregroundStyle(.white)
                                     Text("جلب أحدث الأفلام والمسلسلات والقنوات").font(.caption).foregroundStyle(Cinema.muted)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
                             }
-                            .padding(16)
                             .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        }.buttonStyle(.plain)
                     }
-                    .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.06), lineWidth: 1))
 
-                    VStack(alignment: .trailing, spacing: 12) {
+                    settingsGroup(title: "إصدار التطبيق", icon: "arrow.down.app.fill") {
                         HStack(spacing: 12) {
-                            Image(systemName: "arrow.down.circle.fill")
-                                .font(.title3).foregroundStyle(Cinema.red)
-                                .frame(width: 42, height: 42)
-                                .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            settingsIcon("sparkles")
                             VStack(alignment: .trailing, spacing: 4) {
-                                Text("تحديث التطبيق").font(.headline).foregroundStyle(.white)
-                                Text("النسخة الحالية: \(updater.currentVersion)").font(.caption).foregroundStyle(Cinema.muted)
-                                if let message = updater.message {
-                                    Text(message).font(.caption).foregroundStyle(updater.hasUpdate ? Cinema.red : Cinema.muted)
-                                        .multilineTextAlignment(.trailing)
-                                } else {
-                                    Text("تحقق من وجود إصدار أحدث").font(.caption).foregroundStyle(Cinema.muted)
-                                }
+                                Text("العز TV").font(.headline).foregroundStyle(.white)
+                                Text("الإصدار الحالي \(updater.currentVersion)").font(.caption).foregroundStyle(Cinema.muted)
                             }
                             Spacer()
-                            if updater.isChecking { ProgressView().tint(Cinema.red) }
+                            if updater.isChecking { ProgressView().tint(Cinema.gold) }
+                            else { Image(systemName: updater.hasUpdate ? "arrow.down.circle.fill" : "checkmark.seal.fill").font(.title2).foregroundStyle(updater.hasUpdate ? Cinema.gold : .green) }
                         }
-                        Button {
-                            Task { await updater.check() }
-                        } label: {
-                            Label("تحقق من التحديثات", systemImage: "arrow.clockwise")
-                                .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(13)
-                                .background(Cinema.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                        if let message = updater.message {
+                            Text(message).font(.caption).foregroundStyle(updater.hasUpdate ? Cinema.gold : Cinema.muted)
+                                .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
                         }
-                        .disabled(updater.isChecking)
+                        Button { Task { await updater.check() } } label: {
+                            Label("التحقق من وجود تحديث", systemImage: "arrow.clockwise")
+                                .font(.subheadline.bold()).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).frame(height: 48)
+                                .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 13))
+                        }.disabled(updater.isChecking)
                         if updater.hasUpdate, let release = updater.release {
-                            Button {
-                                openURL(release.html_url)
-                            } label: {
-                                Label("فتح صفحة النسخة الجديدة", systemImage: "arrow.up.right.square")
+                            Button { openURL(release.html_url) } label: {
+                                Label("فتح الإصدار الجديد", systemImage: "arrow.up.right.square")
                                     .font(.subheadline.bold()).foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity).padding(13)
-                                    .background(Cinema.red, in: RoundedRectangle(cornerRadius: 12))
+                                    .frame(maxWidth: .infinity).frame(height: 50)
+                                    .background(Cinema.red, in: RoundedRectangle(cornerRadius: 13))
                             }
-                            Text("على iPhone، تثبيت النسخة الخارجية يحتاج تأكيداً عبر أداة التثبيت؛ لا يمكن للتطبيق تثبيت نفسه بصمت.")
-                                .font(.caption2).foregroundStyle(Cinema.muted)
-                                .multilineTextAlignment(.trailing)
+                            Text("التثبيت الخارجي يتطلب موافقة عبر أداة التثبيت. لا يسمح iOS للتطبيق بتثبيت نفسه بصمت.")
+                                .font(.caption2).foregroundStyle(Cinema.muted).multilineTextAlignment(.trailing)
                         }
                     }
-                    .padding(16)
-                    .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.06), lineWidth: 1))
                     .task { await updater.check() }
 
-                    Text("العز TV • إصدار iOS")
-                        .font(.caption).foregroundStyle(Cinema.muted)
-                        .frame(maxWidth: .infinity).padding(.top, 8)
+                    HStack {
+                        Spacer()
+                        VStack(spacing: 5) {
+                            Text("العز").font(.system(size: 28, weight: .black, design: .rounded)).foregroundStyle(.white)
+                            Text("AL EZZ • ENTERTAINMENT").font(.system(size: 8, weight: .heavy)).tracking(2.5).foregroundStyle(Cinema.gold)
+                            Text("صُمم لعشاق الترفيه").font(.caption2).foregroundStyle(Cinema.muted).padding(.top, 5)
+                        }
+                        Spacer()
+                    }
+                    .padding(.vertical, 18)
                 }
                 .padding(20)
             }
@@ -663,21 +651,34 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("إغلاق") { dismiss() }.foregroundStyle(.white)
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(.white)
+                            .frame(width: 32, height: 32).background(Cinema.surface, in: Circle())
+                    }
                 }
             }
         }
-        .preferredColorScheme(darkMode ? .dark : .light)
+        .navigationViewStyle(.stack)
+        .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
     }
 
-    private var settingsHeader: some View {
-        VStack(alignment: .trailing, spacing: 7) {
-            Text("تخصيص تجربتك").font(.system(size: 26, weight: .black)).foregroundStyle(.white)
-            Text("تحكم بمظهر التطبيق وتفضيلاتك").font(.subheadline).foregroundStyle(Cinema.muted)
+    private var settingsDivider: some View {
+        Rectangle().fill(Cinema.stroke).frame(height: 1).padding(.vertical, 3)
+    }
+
+    private func settingsIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Cinema.gold)
+            .frame(width: 42, height: 42).background(Cinema.gold.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+    }
+
+    private func settingsGroup<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .trailing, spacing: 15) {
+            Label(title, systemImage: icon).font(.subheadline.weight(.black)).foregroundStyle(.white)
+            content()
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.vertical, 8)
+        .padding(16).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Cinema.stroke, lineWidth: 1))
     }
 }
 
@@ -690,70 +691,73 @@ struct ProfileView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 22) {
-                VStack(spacing: 12) {
+                VStack(spacing: 14) {
                     ZStack {
-                        Circle().fill(Cinema.red.opacity(0.16)).frame(width: 94, height: 94)
-                        Image(systemName: "person.fill").font(.system(size: 38, weight: .medium)).foregroundStyle(Cinema.red)
+                        Circle().fill(Cinema.red.opacity(0.12)).frame(width: 118, height: 118)
+                        Circle().stroke(Cinema.gold.opacity(0.28), lineWidth: 1).frame(width: 104, height: 104)
+                        Image(systemName: "person.crop.circle.fill").font(.system(size: 54)).foregroundStyle(Cinema.gold)
                     }
-                    Text(username.isEmpty ? "حساب العز" : username)
-                        .font(.title2.weight(.black)).foregroundStyle(.white)
-                    Text("عضو في العز TV").font(.subheadline).foregroundStyle(Cinema.muted)
+                    Text(username.isEmpty ? "حساب العز" : username).font(.title2.weight(.black)).foregroundStyle(.white)
+                    Text("مرحباً بك في عالم العز").font(.subheadline).foregroundStyle(Cinema.muted)
+                    Label("الحساب نشط", systemImage: "checkmark.seal.fill")
+                        .font(.caption.weight(.bold)).foregroundStyle(.green)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color.green.opacity(0.10), in: Capsule())
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 28)
-                .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 22))
+                .frame(maxWidth: .infinity).padding(.vertical, 26)
+                .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 24))
+                .overlay(RoundedRectangle(cornerRadius: 24).stroke(Cinema.stroke, lineWidth: 1))
 
-                VStack(spacing: 0) {
-                    profileRow("حالة الحساب", value: "مسجل الدخول", icon: "checkmark.shield.fill")
-                    Divider().overlay(.white.opacity(0.06))
-                    profileRow("اسم المستخدم", value: username.isEmpty ? "—" : username, icon: "person.text.rectangle")
+                VStack(alignment: .trailing, spacing: 13) {
+                    Text("بيانات الحساب").font(.subheadline.weight(.black)).foregroundStyle(.white)
+                    HStack {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("اسم المستخدم").font(.caption).foregroundStyle(Cinema.muted)
+                            Text(username.isEmpty ? "—" : username).font(.subheadline.bold()).foregroundStyle(.white)
+                        }
+                        Spacer()
+                        Image(systemName: "person.text.rectangle").foregroundStyle(Cinema.gold)
+                    }
+                    Rectangle().fill(Cinema.stroke).frame(height: 1)
+                    HStack {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("نوع الحساب").font(.caption).foregroundStyle(Cinema.muted)
+                            Text("حساب العز المعتمد").font(.subheadline.bold()).foregroundStyle(.white)
+                        }
+                        Spacer()
+                        Image(systemName: "shield.lefthalf.filled").foregroundStyle(Cinema.gold)
+                    }
                 }
-                .padding(.horizontal, 16)
-                .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 18))
+                .padding(17).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Cinema.stroke, lineWidth: 1))
 
                 Button { confirmSignOut = true } label: {
                     Label("تسجيل الخروج", systemImage: "rectangle.portrait.and.arrow.right")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Cinema.red, in: RoundedRectangle(cornerRadius: 15))
+                        .font(.headline.bold()).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .background(Cinema.red, in: RoundedRectangle(cornerRadius: 16))
                 }
                 .buttonStyle(.plain)
                 .alert("تسجيل الخروج؟", isPresented: $confirmSignOut) {
                     Button("إلغاء", role: .cancel) {}
-                    Button("تسجيل الخروج", role: .destructive) {
-                        onSignOut()
-                        dismiss()
-                    }
-                } message: {
-                    Text("ستحتاج إلى تسجيل الدخول مرة أخرى لاستخدام التطبيق.")
-                }
+                    Button("تسجيل الخروج", role: .destructive) { onSignOut(); dismiss() }
+                } message: { Text("ستحتاج إلى تسجيل الدخول مرة أخرى لاستخدام التطبيق.") }
                 Spacer(minLength: 0)
             }
-            .padding(20)
-            .background(Cinema.bg.ignoresSafeArea())
-            .navigationTitle("الملف الشخصي")
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(20).background(Cinema.bg.ignoresSafeArea())
+            .navigationTitle("الملف الشخصي").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("إغلاق") { dismiss() }.foregroundStyle(.white)
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(.white)
+                            .frame(width: 32, height: 32).background(Cinema.surface, in: Circle())
+                    }
                 }
             }
         }
+        .navigationViewStyle(.stack)
         .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
-    }
-
-    private func profileRow(_ title: String, value: String, icon: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(Cinema.red).frame(width: 28)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(title).font(.caption).foregroundStyle(Cinema.muted)
-                Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-            }
-            Spacer()
-        }
-        .padding(.vertical, 15)
     }
 }
 
