@@ -14,15 +14,16 @@ private enum Cinema {
 }
 
 
-private struct CinemaCachedImage<Placeholder: View>: View {
+private struct CinemaCachedImage: View {
     let url: URL?
-    let contentMode: ContentMode
-    private let placeholder: Placeholder
+    let contentMode: SwiftUI.ContentMode
+    private let placeholder: AnyView
 
-    init(url: URL?, contentMode: ContentMode, @ViewBuilder placeholder: () -> Placeholder) {
+    init<Placeholder: View>(url: URL?, contentMode: SwiftUI.ContentMode,
+                            @ViewBuilder placeholder: () -> Placeholder) {
         self.url = url
         self.contentMode = contentMode
-        self.placeholder = placeholder()
+        self.placeholder = AnyView(placeholder())
     }
 
     var body: some View {
