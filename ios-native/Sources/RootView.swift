@@ -480,34 +480,81 @@ struct LoginView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var username = ""
     @State private var password = ""
+
     var body: some View {
-        VStack(spacing: 18) {
-            Spacer()
-            Text("العز").font(.system(size: 58, weight: .black, design: .rounded)).foregroundStyle(.white)
-            Text("AL EZZ TV").font(.caption.weight(.heavy)).tracking(5).foregroundStyle(Cinema.red)
-            Text("كل الترفيه في مكان واحد").font(.title3.bold()).padding(.top, 20)
-            VStack(spacing: 12) {
-                TextField("اسم المستخدم", text: $username)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username)
-                    .padding(16).background(Cinema.panel, in: RoundedRectangle(cornerRadius: 14))
-                SecureField("كلمة المرور", text: $password).textContentType(.password)
-                    .padding(16).background(Cinema.panel, in: RoundedRectangle(cornerRadius: 14))
-                Button {
-                    Task { await session.signIn(username: username, password: password); password = "" }
-                } label: {
-                    HStack { if session.isBusy { ProgressView().tint(.white) }; Text("تسجيل الدخول").fontWeight(.bold) }
-                        .frame(maxWidth: .infinity).padding(16).background(Cinema.red, in: RoundedRectangle(cornerRadius: 14))
-                }.disabled(session.isBusy || username.isEmpty || password.isEmpty)
-            }.padding(.top, 8)
-            if let message = session.message { Text(message).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center) }
-            Spacer()
-            Text("دخول آمن • حسابات العز المعتمدة").font(.caption2).foregroundStyle(Cinema.muted)
+        ZStack {
+            Cinema.bg.ignoresSafeArea()
+            RadialGradient(colors: [Cinema.red.opacity(0.20), .clear], center: .top, startRadius: 20, endRadius: 420)
+                .ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 65)
+                    ZStack {
+                        Circle().fill(Cinema.red.opacity(0.10)).frame(width: 132, height: 132)
+                        Circle().stroke(Cinema.gold.opacity(0.22), lineWidth: 1).frame(width: 116, height: 116)
+                        VStack(spacing: 0) {
+                            Text("العز").font(.system(size: 48, weight: .black, design: .rounded)).foregroundStyle(.white)
+                            Text("TV").font(.system(size: 10, weight: .black)).tracking(4).foregroundStyle(Cinema.gold)
+                        }
+                    }
+                    .padding(.bottom, 22)
+                    Text("عالمك الترفيهي يبدأ هنا")
+                        .font(.system(size: 25, weight: .black, design: .rounded)).foregroundStyle(.white)
+                    Text("سجّل دخولك واستمتع بمكتبة العز")
+                        .font(.subheadline).foregroundStyle(Cinema.muted).padding(.top, 8)
+                    VStack(spacing: 14) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.fill").foregroundStyle(Cinema.gold).frame(width: 22)
+                            TextField("اسم المستخدم", text: $username)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username)
+                                .foregroundStyle(.white)
+                        }
+                        .padding(17).background(Cinema.bg.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+                        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Cinema.stroke, lineWidth: 1))
+                        HStack(spacing: 12) {
+                            Image(systemName: "lock.fill").foregroundStyle(Cinema.gold).frame(width: 22)
+                            SecureField("كلمة المرور", text: $password).textContentType(.password).foregroundStyle(.white)
+                        }
+                        .padding(17).background(Cinema.bg.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+                        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Cinema.stroke, lineWidth: 1))
+                        Button {
+                            Task { await session.signIn(username: username, password: password); password = "" }
+                        } label: {
+                            HStack {
+                                if session.isBusy { ProgressView().tint(.white) }
+                                Text("دخول إلى العز").font(.headline.weight(.black))
+                                Spacer()
+                                Image(systemName: "arrow.left").font(.headline.bold())
+                            }
+                            .foregroundStyle(.white).padding(.horizontal, 20).frame(height: 56)
+                            .background(LinearGradient(colors: [Cinema.red, Color(red: 0.62, green: 0.02, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 16))
+                        }
+                        .disabled(session.isBusy || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
+                        .opacity(session.isBusy || username.isEmpty || password.isEmpty ? 0.65 : 1)
+                    }
+                    .padding(20)
+                    .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 24))
+                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(Cinema.stroke, lineWidth: 1))
+                    .padding(.top, 30)
+                    if let message = session.message {
+                        Text(message).font(.footnote.weight(.medium)).foregroundStyle(.orange)
+                            .multilineTextAlignment(.center).padding(.top, 14)
+                    }
+                    HStack(spacing: 7) {
+                        Image(systemName: "lock.shield.fill").foregroundStyle(Cinema.gold)
+                        Text("دخول آمن • حسابات العز المعتمدة").foregroundStyle(Cinema.muted)
+                    }
+                    .font(.caption2).padding(.top, 28)
+                    Spacer(minLength: 60)
+                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity)
+            }
         }
-        .padding(24).frame(maxWidth: 480).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Cinema.bg.ignoresSafeArea())
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }
-
 
 struct SettingsView: View {
     let onRefresh: () -> Void
