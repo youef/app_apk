@@ -1306,6 +1306,7 @@ struct VideoController: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         let player = AVPlayer(url: url)
+        controller.loadViewIfNeeded()
         controller.player = player
         controller.allowsPictureInPicturePlayback = true
         controller.showsPlaybackControls = true
