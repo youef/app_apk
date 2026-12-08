@@ -2,10 +2,14 @@ import SwiftUI
 import AVKit
 
 private enum Cinema {
-    static let bg = Color(red: 0.035, green: 0.035, blue: 0.045)
-    static let panel = Color(red: 0.105, green: 0.105, blue: 0.125)
-    static let red = Color(red: 0.88, green: 0.055, blue: 0.15)
-    static let muted = Color(red: 0.68, green: 0.68, blue: 0.72)
+    static let bg = Color(red: 0.025, green: 0.028, blue: 0.038)
+    static let surface = Color(red: 0.075, green: 0.082, blue: 0.105)
+    static let panel = Color(red: 0.105, green: 0.115, blue: 0.14)
+    static let elevated = Color(red: 0.15, green: 0.16, blue: 0.19)
+    static let red = Color(red: 0.91, green: 0.055, blue: 0.16)
+    static let gold = Color(red: 0.91, green: 0.72, blue: 0.42)
+    static let muted = Color(red: 0.62, green: 0.65, blue: 0.71)
+    static let stroke = Color.white.opacity(0.085)
 }
 
 struct RootView: View {
@@ -13,322 +17,458 @@ struct RootView: View {
     @EnvironmentObject private var catalog: CatalogStore
     @Environment(\.openURL) private var openURL
     @StateObject private var updater = AutoUpdateService()
-    @State private var showUpdateAlert = false
     @State private var selectedTab = 0
     @State private var selectedItem: CatalogItem?
     @State private var searchText = ""
-    @State private var favorites = Set<String>()
     @State private var showSettings = false
     @State private var showProfile = false
+    @State private var showUpdateAlert = false
+    @AppStorage("alezz_favorites_v2") private var favoriteIDs = ""
     @AppStorage("alezz_dark_mode") private var darkMode = true
 
+    private var favorites: Set<String> { Set(favoriteIDs.split(separator: "|").map(String.init)) }
     private var allItems: [CatalogItem] { catalog.movies + catalog.series + catalog.channels }
     private var featured: CatalogItem? {
         catalog.movies.first(where: { $0.featured == true }) ?? catalog.series.first ?? catalog.movies.first
     }
+    private var isSearching: Bool { selectedTab == 5 }
 
     var body: some View {
         Group {
             if session.isSignedIn { mainScreen } else { LoginView() }
         }
         .background(Cinema.bg.ignoresSafeArea())
-        .preferredColorScheme(darkMode ? .dark : .light)
+        .preferredColorScheme(.dark)
         .tint(Cinema.red)
+        .environment(\.layoutDirection, .rightToLeft)
         .task {
             await updater.check()
             if updater.hasUpdate { showUpdateAlert = true }
         }
-        .alert("يتوفر تحديث جديد للعز TV", isPresented: $showUpdateAlert) {
-            Button("عرض التحديث") {
-                if let release = updater.release { openURL(release.html_url) }
-            }
+        .alert("نسخة جديدة من العز TV", isPresented: $showUpdateAlert) {
+            Button("عرض التحديث") { if let release = updater.release { openURL(release.html_url) } }
             Button("لاحقاً", role: .cancel) {}
-        } message: {
-            Text(updater.message ?? "تتوفر نسخة أحدث من التطبيق.")
+        } message: { Text(updater.message ?? "يتوفر إصدار أحدث.") }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(onRefresh: { Task { await catalog.refresh(using: session) } })
         }
-        .sheet(isPresented: $showSettings) { SettingsView(onRefresh: { Task { await catalog.refresh(using: session) } }) }
-        .sheet(isPresented: $showProfile) { ProfileView(username: session.username, onSignOut: { session.signOut() }) }
+        .sheet(isPresented: $showProfile) {
+            ProfileView(username: session.username, onSignOut: { session.signOut() })
+        }
     }
 
     private var mainScreen: some View {
         VStack(spacing: 0) {
             topBar
-            categoryBar
             ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 28) {
-                    if selectedTab == 0 {
-                        if let item = featured { hero(item) }
-                        shelf("أكمل المشاهدة", items: allItems.filter { favorites.contains($0.id) })
-                        shelf("أحدث الإضافات", items: catalog.movies + catalog.series)
-                        shelf("أفلام مختارة", items: filtered(catalog.movies))
-                        shelf("مسلسلات تستحق المشاهدة", items: filtered(catalog.series))
-                        channelShelf
-                    } else if selectedTab == 1 {
-                        sectionHeading("الأفلام", subtitle: "اختيارات سينمائية تناسب ذوقك")
-                        shelf("كل الأفلام", items: filtered(catalog.movies), large: true)
-                    } else if selectedTab == 2 {
-                        sectionHeading("المسلسلات", subtitle: "مواسم وحلقات في مكان واحد")
-                        shelf("كل المسلسلات", items: filtered(catalog.series), large: true)
-                    } else if selectedTab == 3 {
-                        sectionHeading("البث المباشر", subtitle: "قنواتك المفضلة أينما كنت")
-                        shelf("القنوات المتاحة", items: filtered(catalog.channels), large: true)
-                    } else if selectedTab == 4 {
-                        sectionHeading("قائمتي", subtitle: "المحتوى الذي أضفته إلى المفضلة")
-                        shelf("المفضلة", items: allItems.filter { favorites.contains($0.id) }, large: true)
+                LazyVStack(alignment: .leading, spacing: 30) {
+                    if isSearching {
+                        searchPage
                     } else {
-                        searchResults
+                        switch selectedTab {
+                        case 0: homePage
+                        case 1: catalogPage(title: "الأفلام", subtitle: "حكايات تستحق أن تعيشها", items: filtered(catalog.movies), kind: .poster)
+                        case 2: catalogPage(title: "المسلسلات", subtitle: "مواسمك وحلقاتك في مكان واحد", items: filtered(catalog.series), kind: .poster)
+                        case 3: catalogPage(title: "البث المباشر", subtitle: "قنواتك المفضلة، مباشرة", items: filtered(catalog.channels), kind: .channel)
+                        default: favoritesPage
+                        }
                     }
-                    if catalog.isLoading { ProgressView("نجهّز مكتبتك…").frame(maxWidth: .infinity).padding() }
-                    if let error = catalog.errorMessage {
-                        Text(error).font(.footnote).foregroundStyle(.orange).padding(.horizontal, 20)
-                    }
-                    Color.clear.frame(height: 22)
+                    if catalog.isLoading { loadingState }
+                    if let error = catalog.errorMessage { errorState(error) }
+                    Color.clear.frame(height: 16)
                 }
-                .padding(.top, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
             }
+            .refreshable { await catalog.refresh(using: session) }
             bottomBar
         }
+        .background(Cinema.bg.ignoresSafeArea())
         .task { if allItems.isEmpty { await catalog.refresh(using: session) } }
-        .refreshable { await catalog.refresh(using: session) }
         .sheet(item: $selectedItem) { item in
             DetailView(item: item, seasons: catalog.seasons(for: item),
                        episodesFor: { catalog.episodes(for: $0) },
-                       isFavorite: Binding(
-                           get: { favorites.contains(item.id) },
-                           set: { value in
-                               if value { favorites.insert(item.id) }
-                               else { favorites.remove(item.id) }
-                           }
-                       ),
+                       isFavorite: Binding(get: { favorites.contains(item.id) },
+                                           set: { setFavorite(item.id, enabled: $0) }),
                        toggleFavorite: { toggleFavorite(item.id) })
         }
     }
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("العز").font(.system(size: 32, weight: .black, design: .rounded)).foregroundStyle(.white)
-                Text("AL EZZ  •  ENTERTAINMENT").font(.system(size: 8, weight: .heavy)).tracking(2.2).foregroundStyle(Cinema.red)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text("العز").font(.system(size: 30, weight: .black, design: .rounded))
+                    Text("TV").font(.system(size: 12, weight: .black)).foregroundStyle(Cinema.red).offset(y: 7)
+                }.foregroundStyle(.white)
+                Text("ENTERTAINMENT").font(.system(size: 7, weight: .heavy)).tracking(3.2).foregroundStyle(Cinema.muted)
             }
             Spacer()
-            Button { showProfile = true } label: {
-                Image(systemName: "person.crop.circle").font(.system(size: 18, weight: .semibold))
-                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
-            }.accessibilityLabel("الملف الشخصي")
-            Button { showSettings = true } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 16, weight: .semibold))
-                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
-            }.accessibilityLabel("الإعدادات")
-            Button { selectedTab = 5 } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold))
-                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
-            }
-            Button { Task { await catalog.refresh(using: session) } } label: {
-                Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
-            }
+            headerButton("magnifyingglass", label: "بحث") { selectedTab = 5 }
+            headerButton("person.crop.circle", label: "الملف الشخصي") { showProfile = true }
+            headerButton("slider.horizontal.3", label: "الإعدادات") { showSettings = true }
         }
-        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 14)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 15)
     }
 
-    private var categoryBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 9) {
-                category("لك", 0); category("أفلام", 1); category("مسلسلات", 2)
-                category("مباشر", 3); category("قائمتي", 4)
-            }.padding(.horizontal, 18).padding(.bottom, 12)
+    private func headerButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .frame(width: 42, height: 42)
+                .background(Cinema.surface, in: Circle())
+                .overlay(Circle().stroke(Cinema.stroke, lineWidth: 1))
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
-    private func category(_ title: String, _ index: Int) -> some View {
-        Button { selectedTab = index } label: {
-            Text(title).font(.subheadline.weight(.bold))
-                .foregroundStyle(selectedTab == index ? .white : Cinema.muted)
-                .padding(.horizontal, 17).padding(.vertical, 9)
-                .background(selectedTab == index ? Cinema.red : Cinema.panel, in: Capsule())
+    private var homePage: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            if let item = featured { hero(item) }
+            if !catalog.movies.isEmpty || !catalog.series.isEmpty {
+                horizontalShelf("وصل حديثاً", subtitle: "أحدث ما أضيف إلى مكتبتك", items: Array((catalog.movies + catalog.series).prefix(12)))
+            }
+            if !catalog.movies.isEmpty {
+                horizontalShelf("اختيارات سينمائية", subtitle: "أفلام اخترناها لك", items: Array(catalog.movies.prefix(12)))
+            }
+            if !catalog.series.isEmpty {
+                horizontalShelf("مسلسلات تستحق وقتك", subtitle: "ابدأ حكاية جديدة", items: Array(catalog.series.prefix(12)))
+            }
+            if !catalog.channels.isEmpty { channelStrip }
+            if allItems.isEmpty && !catalog.isLoading { emptyState(icon: "sparkles.tv", title: "مكتبتك بانتظارك", message: "اسحب للأسفل لتحديث المحتوى.") }
         }
     }
 
     private func hero(_ item: CatalogItem) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: item.artwork) { phase in
-                if let image = phase.image { image.resizable().scaledToFill() }
-                else { LinearGradient(colors: [Cinema.panel, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing) }
+        ZStack(alignment: .bottomTrailing) {
+            GeometryReader { proxy in
+                AsyncImage(url: item.artwork) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                    else { heroPlaceholder }
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
             }
-            .frame(height: 430).frame(maxWidth: .infinity).clipped()
-            LinearGradient(stops: [.init(color: .clear, location: 0.05), .init(color: Cinema.bg.opacity(0.55), location: 0.48), .init(color: Cinema.bg, location: 1)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.02), location: 0),
+                .init(color: Cinema.bg.opacity(0.20), location: 0.35),
+                .init(color: Cinema.bg.opacity(0.94), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.clear, .black.opacity(0.18)], startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .trailing, spacing: 12) {
                 HStack(spacing: 7) {
-                    Text(item.quality ?? "HD").font(.caption2.weight(.heavy))
-                    Circle().fill(Cinema.red).frame(width: 5, height: 5)
-                    Text("اختيار العز").font(.caption2.weight(.heavy))
+                    Text("اختيار العز").font(.system(size: 10, weight: .heavy))
+                    Circle().fill(Cinema.gold).frame(width: 5, height: 5)
+                    Text(item.quality ?? "HD").font(.system(size: 10, weight: .bold)).foregroundStyle(Cinema.gold)
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-
+                .foregroundStyle(.white.opacity(0.9))
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .background(.black.opacity(0.38), in: Capsule())
                 Text(item.title)
-                    .font(.system(size: 30, weight: .black))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-
-                if let description = item.description, !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(description)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.82))
-                        .multilineTextAlignment(.trailing)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    .font(.system(size: 29, weight: .black, design: .rounded))
+                    .foregroundStyle(.white).multilineTextAlignment(.trailing).lineLimit(2)
+                if let description = item.description, !description.isEmpty {
+                    Text(description).font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                        .multilineTextAlignment(.trailing).lineLimit(2)
                 }
-
                 HStack(spacing: 10) {
                     Button { selectedItem = item } label: {
-                        Label("شاهد الآن", systemImage: "play.fill")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .frame(minHeight: 46)
-                            .padding(.horizontal, 20)
+                        Label("اكتشف الآن", systemImage: "play.fill")
+                            .font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 20).frame(height: 46)
                             .background(Cinema.red, in: Capsule())
                     }
-                    .buttonStyle(.plain)
-
                     Button { toggleFavorite(item.id) } label: {
-                        Label(favorites.contains(item.id) ? "أُضيفت لقائمتي" : "أضف لقائمتي",
-                              systemImage: favorites.contains(item.id) ? "checkmark" : "plus")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .frame(minHeight: 46)
-                            .padding(.horizontal, 16)
-                            .background(.white.opacity(0.18), in: Capsule())
+                        Image(systemName: favorites.contains(item.id) ? "bookmark.fill" : "bookmark")
+                            .font(.headline).foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.white.opacity(0.16), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .accessibilityLabel(favorites.contains(item.id) ? "إزالة من قائمتي" : "إضافة إلى قائمتي")
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(22)
         }
-        .frame(height: 430).clipShape(RoundedRectangle(cornerRadius: 22))
-        .padding(.horizontal, 14)
-        .contentShape(Rectangle())
+        .frame(height: 410)
+        .background(Cinema.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(.white.opacity(0.10), lineWidth: 1))
+        .padding(.horizontal, 16)
     }
 
-    private func sectionHeading(_ title: String, subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 28, weight: .black))
-            Text(subtitle).font(.subheadline).foregroundStyle(Cinema.muted)
-        }.padding(.horizontal, 20)
+    private var heroPlaceholder: some View {
+        LinearGradient(colors: [Cinema.elevated, Cinema.surface, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay(Image(systemName: "sparkles.tv").font(.system(size: 46)).foregroundStyle(.white.opacity(0.18)))
     }
 
-    private func shelf(_ title: String, items: [CatalogItem], large: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack {
-                Text(title).font(.system(size: 19, weight: .bold))
-                Spacer()
-                Text("\(items.count)").font(.caption.weight(.semibold)).foregroundStyle(Cinema.muted)
-            }.padding(.horizontal, 20)
-            if items.isEmpty {
-                Text("ستظهر الأعمال هنا عند توفرها في المكتبة.")
-                    .font(.footnote).foregroundStyle(Cinema.muted).padding(.horizontal, 20)
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .center, spacing: 18) {
+    private func horizontalShelf(_ title: String, subtitle: String, items: [CatalogItem]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            shelfHeading(title, subtitle: subtitle, count: items.count)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 13) {
                     ForEach(items) { item in
-                        Button { selectedItem = item } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ZStack(alignment: .bottomLeading) {
-                                    AsyncImage(url: item.poster) { phase in
-                                        if let image = phase.image { image.resizable().scaledToFill() }
-                                        else { Rectangle().fill(Cinema.panel).overlay(Image(systemName: item.isChannel ? "dot.radiowaves.left.and.right" : "film").font(.largeTitle).foregroundStyle(Cinema.muted)) }
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .aspectRatio(0.72, contentMode: .fit)
-                                    .clipped()
-                                    if item.isChannel {
-                                        Text("مباشر").font(.system(size: 9, weight: .heavy)).padding(.horizontal, 8).padding(.vertical, 5)
-                                            .background(Cinema.red, in: Capsule()).padding(8)
-                                    } else if let quality = item.quality {
-                                        Text(quality).font(.system(size: 9, weight: .heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                                            .background(.black.opacity(0.72), in: Capsule()).padding(7)
-                                    }
-                                }
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                                Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                if let year = item.release_year {
-                                    Text(String(year)).font(.caption2).foregroundStyle(Cinema.muted)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        Button { selectedItem = item } label: { posterCard(item, width: 142) }
+                            .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 18)
             }
         }
     }
 
-    private var channelShelf: some View {
-        shelf("القنوات المباشرة", items: catalog.channels)
+    private func shelfHeading(_ title: String, subtitle: String, count: Int? = nil) -> some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 19, weight: .black)).foregroundStyle(.white)
+                Text(subtitle).font(.caption).foregroundStyle(Cinema.muted)
+            }
+            Spacer()
+            if let count {
+                Text(String(format: "%02d", count))
+                    .font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Cinema.gold)
+            }
+        }
+        .padding(.horizontal, 20)
     }
 
-    private var searchResults: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeading("ابحث في العز", subtitle: "أفلام ومسلسلات وقنوات")
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(Cinema.muted)
-                TextField("اكتب اسم العمل…", text: $searchText).textInputAutocapitalization(.never)
-            }.padding(14).background(Cinema.panel, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal, 20)
-            shelf("نتائج البحث", items: filtered(allItems), large: true)
+    private func posterCard(_ item: CatalogItem, width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .topTrailing) {
+                AsyncImage(url: item.poster) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                    else { posterPlaceholder }
+                }
+                .frame(width: width, height: width * 1.43)
+                .clipped()
+                if let quality = item.quality, !item.isChannel {
+                    Text(quality.uppercased()).font(.system(size: 8, weight: .heavy))
+                        .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 5)
+                        .background(.black.opacity(0.72), in: Capsule()).padding(8)
+                }
+                if favorites.contains(item.id) {
+                    Image(systemName: "bookmark.fill").font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Cinema.gold).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
+            }
+            .frame(width: width, height: width * 1.43)
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            Text(item.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                .lineLimit(2).multilineTextAlignment(.leading).frame(width: width, alignment: .leading)
+            if let year = item.release_year {
+                Text(String(year)).font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
+            }
         }
+        .contentShape(Rectangle())
+    }
+
+    private var posterPlaceholder: some View {
+        Rectangle().fill(LinearGradient(colors: [Cinema.elevated, Cinema.surface], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(Image(systemName: "film").font(.title2).foregroundStyle(Cinema.muted.opacity(0.65)))
+    }
+
+    private var channelStrip: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            shelfHeading("على الهواء", subtitle: "قنوات البث المباشر", count: catalog.channels.count)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(catalog.channels.prefix(12)) { item in
+                        Button { selectedItem = item } label: {
+                            VStack(spacing: 10) {
+                                AsyncImage(url: item.poster) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFit() }
+                                    else { Image(systemName: "dot.radiowaves.left.and.right").font(.largeTitle).foregroundStyle(Cinema.red) }
+                                }
+                                .frame(width: 62, height: 62)
+                                Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                                HStack(spacing: 5) {
+                                    Circle().fill(Cinema.red).frame(width: 6, height: 6)
+                                    Text("مباشر").font(.system(size: 9, weight: .bold)).foregroundStyle(Cinema.red)
+                                }
+                            }
+                            .frame(width: 116, height: 132)
+                            .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Cinema.stroke, lineWidth: 1))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private enum GridKind { case poster, channel }
+
+    private func catalogPage(title: String, subtitle: String, items: [CatalogItem], kind: GridKind) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            pageHeading(title, subtitle: subtitle, count: items.count)
+            if items.isEmpty {
+                emptyState(icon: kind == .channel ? "dot.radiowaves.left.and.right" : "film", title: "لا يوجد محتوى حالياً", message: "سيظهر المحتوى هنا عند توفره في المكتبة.")
+            } else if kind == .channel {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 13) {
+                    ForEach(items) { item in
+                        Button { selectedItem = item } label: { channelCard(item) }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 18)
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13)], alignment: .center, spacing: 22) {
+                    ForEach(items) { item in
+                        Button { selectedItem = item } label: {
+                            posterCard(item, width: cardWidth)
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private var cardWidth: CGFloat { (UIScreen.main.bounds.width - 18 * 2 - 13) / 2.0 }
+
+    private func channelCard(_ item: CatalogItem) -> some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: item.poster) { phase in
+                if let image = phase.image { image.resizable().scaledToFit() }
+                else { Image(systemName: "tv").font(.title).foregroundStyle(Cinema.red) }
+            }
+            .frame(width: 62, height: 62)
+            .background(Cinema.elevated, in: RoundedRectangle(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 7) {
+                Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(2)
+                Label("مباشر", systemImage: "circle.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(Cinema.red)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Cinema.stroke, lineWidth: 1))
+    }
+
+    private func pageHeading(_ title: String, subtitle: String, count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.system(size: 31, weight: .black, design: .rounded)).foregroundStyle(.white)
+                Spacer()
+                Text("\(count) عمل").font(.caption.weight(.bold)).foregroundStyle(Cinema.gold)
+            }
+            Text(subtitle).font(.subheadline).foregroundStyle(Cinema.muted)
+            Rectangle().fill(LinearGradient(colors: [Cinema.red, Cinema.red.opacity(0)], startPoint: .leading, endPoint: .trailing))
+                .frame(height: 2).frame(maxWidth: 72, alignment: .leading)
+        }.padding(.horizontal, 20)
+    }
+
+    private var favoritesPage: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            pageHeading("قائمتي", subtitle: "كل ما حفظته لتعود إليه لاحقاً", count: favoriteItems.count)
+            if favoriteItems.isEmpty {
+                emptyState(icon: "bookmark", title: "قائمتك فارغة", message: "أضف الأفلام والمسلسلات والقنوات إلى قائمتك لتجدها هنا.")
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 22) {
+                    ForEach(favoriteItems) { item in
+                        Button { selectedItem = item } label: { posterCard(item, width: cardWidth) }
+                            .buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private var favoriteItems: [CatalogItem] { allItems.filter { favorites.contains($0.id) } }
+
+    private var searchPage: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            pageHeading("اكتشف", subtitle: "ابحث عن فيلم أو مسلسل أو قناة", count: filtered(allItems).count)
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Cinema.gold)
+                TextField("اكتب اسم العمل هنا…", text: $searchText)
+                    .font(.body).foregroundStyle(.white).textInputAutocapitalization(.never).autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Cinema.muted) }
+                }
+            }
+            .padding(16).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cinema.stroke, lineWidth: 1))
+            .padding(.horizontal, 18)
+            if filtered(allItems).isEmpty {
+                emptyState(icon: "magnifyingglass", title: searchText.isEmpty ? "ابدأ البحث" : "لم نجد نتائج", message: searchText.isEmpty ? "اكتب اسم عمل لتظهر النتائج هنا." : "جرّب كلمة أخرى أو اسماً أقصر.")
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 22) {
+                    ForEach(filtered(allItems)) { item in
+                        Button { selectedItem = item } label: {
+                            if item.isChannel { channelCard(item) } else { posterCard(item, width: cardWidth) }
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private var loadingState: some View {
+        HStack(spacing: 12) {
+            ProgressView().tint(Cinema.gold)
+            Text("نجهّز لك مكتبة العز…").font(.footnote.weight(.medium)).foregroundStyle(Cinema.muted)
+        }.frame(maxWidth: .infinity).padding(22)
+    }
+
+    private func errorState(_ message: String) -> some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            Label("تعذر تحديث المكتبة", systemImage: "wifi.exclamationmark").font(.subheadline.bold()).foregroundStyle(.orange)
+            Text(message).font(.caption).foregroundStyle(Cinema.muted).multilineTextAlignment(.trailing)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .trailing)
+            .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 18)
+    }
+
+    private func emptyState(icon: String, title: String, message: String) -> some View {
+        VStack(spacing: 13) {
+            Image(systemName: icon).font(.system(size: 35, weight: .light)).foregroundStyle(Cinema.gold)
+                .frame(width: 78, height: 78).background(Cinema.gold.opacity(0.09), in: Circle())
+            Text(title).font(.title3.weight(.black)).foregroundStyle(.white)
+            Text(message).font(.subheadline).foregroundStyle(Cinema.muted).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 44).padding(.horizontal, 32)
     }
 
     private var bottomBar: some View {
-        HStack {
+        HStack(spacing: 0) {
             bottomItem("house.fill", "الرئيسية", 0)
             bottomItem("film", "أفلام", 1)
-            bottomItem("play.rectangle.on.rectangle", "مسلسلات", 2)
+            bottomItem("play.rectangle.on.rectangle.fill", "مسلسلات", 2)
             bottomItem("dot.radiowaves.left.and.right", "مباشر", 3)
-            bottomItem("bookmark", "قائمتي", 4)
+            bottomItem("bookmark.fill", "قائمتي", 4)
         }
-        .padding(.top, 10).padding(.bottom, 5)
+        .padding(.horizontal, 7).padding(.top, 10).padding(.bottom, 5)
         .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
-                .overlay(Color.black.opacity(0.24))
-                .ignoresSafeArea(edges: .bottom)
+            Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                .overlay(Cinema.bg.opacity(0.68)).ignoresSafeArea(edges: .bottom)
         }
-        .overlay(alignment: .top) {
-            Rectangle().fill(.white.opacity(0.16)).frame(height: 1)
-        }
+        .overlay(alignment: .top) { Rectangle().fill(Cinema.stroke).frame(height: 1) }
     }
 
     private func bottomItem(_ icon: String, _ label: String, _ index: Int) -> some View {
         Button { selectedTab = index } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 21, weight: .semibold))
-                Text(label).font(.system(size: 10, weight: .semibold))
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                Text(label).font(.system(size: 9, weight: .bold))
             }
-            .foregroundStyle(selectedTab == index ? Cinema.red : Cinema.muted)
-            .frame(maxWidth: .infinity)
-        }
+            .foregroundStyle(selectedTab == index ? Cinema.gold : Cinema.muted)
+            .frame(maxWidth: .infinity).frame(height: 43)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
-    private var filteredAll: [CatalogItem] {
-        guard !searchText.isEmpty else { return allItems }
-        return allItems.filter { $0.title.localizedCaseInsensitiveContains(searchText) }
-    }
     private func filtered(_ items: [CatalogItem]) -> [CatalogItem] {
-        guard !searchText.isEmpty else { return items }
+        guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return items }
         return items.filter { $0.title.localizedCaseInsensitiveContains(searchText) }
     }
-    private func toggleFavorite(_ id: String) {
-        if favorites.contains(id) { favorites.remove(id) } else { favorites.insert(id) }
+
+    private func setFavorite(_ id: String, enabled: Bool) {
+        var next = favorites
+        if enabled { next.insert(id) } else { next.remove(id) }
+        favoriteIDs = next.sorted().joined(separator: "|")
     }
+
+    private func toggleFavorite(_ id: String) { setFavorite(id, enabled: !favorites.contains(id)) }
 }
 
 private extension CatalogItem {
