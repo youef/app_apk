@@ -505,10 +505,7 @@ struct DetailView: View {
                     .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 16))
             }
 
-            Button {
-                isFavorite.toggle()
-                toggleFavorite()
-            } label: {
+            Button(action: toggleFavorite) label: {
                 Image(systemName: isFavorite ? "bookmark.fill" : "bookmark")
                     .font(.headline)
                     .foregroundStyle(isFavorite ? Cinema.red : .white)
