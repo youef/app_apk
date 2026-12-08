@@ -493,6 +493,7 @@
     }
 
     if (section.id === 'dashboard') renderDashboard();
+    else if (section.id === 'analytics') renderAnalytics();
     else renderSection(section);
   }
 
@@ -2722,6 +2723,110 @@
         return restList(table, 'select=' + plain + '&limit=500');
       }
       throw err;
+    });
+  }
+
+
+  function analyticsTable(title, rows, columns) {
+    var card = el('section', { class: 'card' });
+    card.append(el('header', { class: 'card-head' }, el('h3', null, title)));
+    var wrap = el('div', { style: 'overflow:auto' });
+    var table = el('table', { class: 'data-table' });
+    var thead = el('thead'), trh = el('tr');
+    columns.forEach(function (col) { trh.append(el('th', null, col.label)); });
+    thead.append(trh); table.append(thead);
+    var tbody = el('tbody');
+    (rows || []).slice(0, 12).forEach(function (row) {
+      var tr = el('tr');
+      columns.forEach(function (col) { tr.append(el('td', null, row[col.key] == null ? '—' : String(row[col.key]))); });
+      tbody.append(tr);
+    });
+    if (!rows || !rows.length) tbody.append(el('tr', null, el('td', { colspan: String(columns.length) }, 'لا توجد بيانات كافية بعد.')));
+    table.append(tbody); wrap.append(table); card.append(wrap);
+    return card;
+  }
+
+  function renderAnalytics() {
+    var view = $('#view');
+    var token = ++state.loadToken;
+    view.replaceChildren();
+    var head = el('div', { class: 'view-head' });
+    var title = el('div', { class: 'view-head-text' });
+    title.append(el('p', { class: 'eyebrow' }, 'VIEWER INSIGHTS'));
+    title.append(el('h2', { class: 'view-title' }, 'تحليلات المشاهدة والاشتراكات'));
+    title.append(el('p', { class: 'view-sub' }, 'بيانات فعلية من سجل المشاهدة وتقارير الأعطال وحسابات المشتركين.'));
+    var refresh = el('button', { class: 'btn btn-ghost btn-sm', type: 'button' }, 'تحديث المؤشرات');
+    refresh.addEventListener('click', renderAnalytics);
+    head.append(title, el('div', { class: 'view-actions' }, refresh)); view.append(head);
+
+    var notify = el('section', { class: 'card', style: 'margin-bottom:18px' });
+    notify.append(el('header', { class: 'card-head' }, el('h3', null, 'إرسال إشعار داخل التطبيق')));
+    var form = el('div', { class: 'form-grid' });
+    var subject = el('input', { type: 'text', placeholder: 'عنوان الإشعار', maxlength: 120 });
+    var body = el('textarea', { placeholder: 'نص الإشعار', rows: 3, maxlength: 800 });
+    var segment = el('select');
+    [['all','كل المشتركين النشطين'],['expiring','اشتراكات تنتهي خلال 30 يومًا']].forEach(function (v) { segment.append(el('option', { value: v[0] }, v[1])); });
+    var send = el('button', { class: 'btn btn-gold', type: 'button' }, 'إرسال الإشعار');
+    var status = el('p', { class: 'form-hint' }, 'سيُحفظ الإشعار في صندوق إشعارات الحسابات المستهدفة.');
+    form.append(el('label', { class: 'field' }, el('span', null, 'العنوان'), subject));
+    form.append(el('label', { class: 'field' }, el('span', null, 'الرسالة'), body));
+    form.append(el('label', { class: 'field' }, el('span', null, 'الفئة المستهدفة'), segment));
+    form.append(send); notify.append(form, status); view.append(notify);
+    send.addEventListener('click', async function () {
+      var t = subject.value.trim(), b = body.value.trim();
+      if (!t || !b) { status.textContent = 'أدخل العنوان والرسالة أولاً.'; return; }
+      send.disabled = true; status.textContent = 'جارٍ تجهيز قائمة المستلمين…';
+      try {
+        var query = 'select=user_id&is_active=eq.true&limit=1000';
+        if (segment.value === 'expiring') {
+          var now = new Date(), end = new Date(now.getTime() + 30 * 86400000);
+          query += '&expires_at=gte.' + encodeURIComponent(now.toISOString()) + '&expires_at=lte.' + encodeURIComponent(end.toISOString());
+        }
+        var accounts = await restList('aseel_customer_accounts', query);
+        var recipients = Array.from(new Set((accounts || []).map(function (x) { return x.user_id; }).filter(Boolean)));
+        for (var i = 0; i < recipients.length; i += 40) {
+          var batch = recipients.slice(i, i + 40).map(function (id) {
+            return { user_id: id, title: t, body: b, notification_type: 'admin_broadcast' };
+          });
+          await api('aseel_notifications', { method: 'POST', body: batch, headers: { Prefer: 'return=minimal' } });
+        }
+        status.textContent = 'تم حفظ الإشعار لـ ' + recipients.length + ' حسابًا. هذا إشعار داخل التطبيق وليس رسالة دفع APNs.';
+      } catch (err) { status.textContent = describeError(err); }
+      finally { send.disabled = false; }
+    });
+
+    var grid = el('div', { class: 'dash-grid' });
+    var loading = el('section', { class: 'card' }, 'جارٍ تحميل التحليلات…'); grid.append(loading); view.append(grid);
+    Promise.all([
+      restList('aseel_admin_top_content','select=item_type,item_id,title,plays,viewers,last_watched_at&order=plays.desc&limit=12'),
+      restList('aseel_admin_dropoffs','select=item_type,item_id,title,stop_count,average_stop_percent&order=stop_count.desc&limit=12'),
+      restList('aseel_admin_playback_issues','select=error_code,platform,occurrences,resolved,last_seen&order=occurrences.desc&limit=12'),
+      restList('aseel_customer_accounts','select=user_id,username,is_active,expires_at&order=expires_at.asc&limit=500')
+    ]).then(function (results) {
+      if (token !== state.loadToken) return;
+      grid.replaceChildren();
+      grid.append(analyticsTable('الأكثر مشاهدة', results[0], [
+        {key:'title',label:'المحتوى'},{key:'item_type',label:'النوع'},{key:'plays',label:'مرات التشغيل'},{key:'viewers',label:'مشاهدون'}
+      ]));
+      grid.append(analyticsTable('نقاط التوقف المتكررة', results[1], [
+        {key:'title',label:'المحتوى'},{key:'stop_count',label:'مرات التوقف'},{key:'average_stop_percent',label:'متوسط نسبة التوقف %'}
+      ]));
+      grid.append(analyticsTable('أعطال البث', results[2], [
+        {key:'error_code',label:'رمز الخطأ'},{key:'platform',label:'المنصة'},{key:'occurrences',label:'عدد البلاغات'},{key:'resolved',label:'المعالج'}
+      ]));
+      var accounts = results[3] || [];
+      var active = accounts.filter(function (x) { return x.is_active; }).length;
+      var expired = accounts.filter(function (x) { return x.expires_at && new Date(x.expires_at) <= new Date(); }).length;
+      var summary = el('section', { class: 'card' });
+      summary.append(el('header', { class: 'card-head' }, el('h3', null, 'ملخص الاشتراكات')));
+      var stats = el('div', { class: 'kpis' });
+      [['إجمالي السجلات',accounts.length],['حسابات نشطة',active],['منتهية الصلاحية',expired]].forEach(function (pair) {
+        stats.append(el('article', { class: 'kpi' }, el('span', { class: 'kpi-label' }, pair[0]), el('strong', { class: 'kpi-value' }, formatNumber(pair[1]))));
+      });
+      summary.append(stats); grid.append(summary);
+    }).catch(function (err) {
+      if (token !== state.loadToken) return;
+      grid.replaceChildren(errorCard(describeError(err), renderAnalytics));
     });
   }
 
