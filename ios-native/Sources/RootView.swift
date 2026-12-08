@@ -1607,6 +1607,7 @@ struct NativePlayerView: View {
     var watchRoomSession: SessionStore? = nil
     @State private var lastRoomVersion: Int64 = -1
     @State private var lastHistoryWrite = Date.distantPast
+    @State private var lastPlaybackReportAt = Date.distantPast
     var watchHistorySession: SessionStore? = nil
     var watchHistoryItemType: String = "movie"
     var watchHistoryItemID: String? = nil
@@ -1719,8 +1720,8 @@ struct NativePlayerView: View {
             if canAdvance, let target = activeNextURL { playNext(target, title: activeNextTitle, id: activeNextID) }
             else { isPlaying = false; revealControls() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)) { _ in retryPlayback() }
-        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)) { _ in retryPlayback() }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)) { _ in retryPlayback(reason: "playback_stalled") }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)) { _ in retryPlayback(reason: "failed_to_play_to_end") }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in saveProgress() }
         .task {
             currentTitle = title
@@ -1966,8 +1967,9 @@ struct NativePlayerView: View {
         player.playImmediately(atRate: 1)
         revealControls()
     }
-    private func retryPlayback() {
+    private func retryPlayback(reason: String) {
         guard let player, retryCount < 3, let activeURL else { return }
+        reportPlaybackIssue(reason)
         retryCount += 1
         let saved = player.currentTime().seconds
         let position = saved.isFinite ? max(0, saved) : currentSeconds
@@ -1980,6 +1982,22 @@ struct NativePlayerView: View {
             player.playImmediately(atRate: 1)
         }
     }
+    private func reportPlaybackIssue(_ reason: String) {
+        guard Date().timeIntervalSince(lastPlaybackReportAt) > 30,
+              let historySession = watchHistorySession,
+              let itemID = watchHistoryItemID else { return }
+        lastPlaybackReportAt = Date()
+        Task {
+            do {
+                let token = try await historySession.validAccessToken()
+                try await Backend.shared.recordPlaybackIssue(userID: historySession.currentUserID,
+                    itemType: watchHistoryItemType, itemID: itemID, errorCode: reason,
+                    errorMessage: "AVPlayer reported a stall or playback failure.",
+                    positionMS: Int64(max(0, currentSeconds) * 1000), accessToken: token)
+            } catch { /* Failure telemetry must never interrupt playback. */ }
+        }
+    }
+
     private func saveProgress() {
         guard !isLive, currentSeconds.isFinite, currentSeconds > 0, !currentID.isEmpty else { return }
         UserDefaults.standard.set(currentSeconds, forKey: WatchProgress.key(currentID))
