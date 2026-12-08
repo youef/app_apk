@@ -132,8 +132,15 @@ struct ViewerProfilesView: View {
     }
     @Environment(\.dismiss) private var dismiss
     private func load() async {
-        do { let token = try await session.validAccessToken(); profiles = try await Backend.shared.viewerProfiles(accessToken: token) }
-        catch { self.error = error.localizedDescription }
+        do {
+            let token = try await session.validAccessToken()
+            profiles = try await Backend.shared.viewerProfiles(accessToken: token)
+            if profiles.isEmpty {
+                try await Backend.shared.createViewerProfile(name: "الرئيسي", kids: false, accessToken: token)
+                profiles = try await Backend.shared.viewerProfiles(accessToken: token)
+            }
+            if activeProfileID.isEmpty, let first = profiles.first { activeProfileID = first.id }
+        } catch { self.error = error.localizedDescription }
     }
     private func addProfile() async {
         loading = true; defer { loading = false }
