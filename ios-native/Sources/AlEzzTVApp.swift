@@ -14,7 +14,7 @@ struct AlEzzTVApp: App {
                 .environment(\.layoutDirection, .rightToLeft)
                 .task {
                     await session.restoreSession()
-                    if session.isSignedIn { await catalog.refresh() }
+                    if session.isSignedIn { await catalog.refresh(using: session) }
                 }
         }
     }
