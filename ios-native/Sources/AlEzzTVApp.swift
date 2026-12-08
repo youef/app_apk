@@ -10,7 +10,6 @@ struct AlEzzTVApp: App {
             RootView()
                 .environmentObject(session)
                 .environmentObject(catalog)
-                .preferredColorScheme(.dark)
                 .environment(\.layoutDirection, .rightToLeft)
                 .task {
                     await session.restoreSession()
