@@ -115,6 +115,7 @@ struct RootView: View {
     @State private var showProfile = false
     @State private var showDownloads = false
     @State private var showViewerProfiles = false
+    @State private var needsProfileSelection = false
     @State private var showWatchHistory = false
     @State private var showWatchParty = false
     @State private var showNotifications = false
@@ -198,7 +199,7 @@ struct RootView: View {
             DownloadsLibraryView()
         }
         .sheet(isPresented: $showViewerProfiles) {
-            ViewerProfilesView(session: session)
+            ViewerProfilesView(session: session, requiresSelection: needsProfileSelection, onSelected: { needsProfileSelection = false; showViewerProfiles = false })
         }
         .sheet(isPresented: $showWatchHistory) {
             ViewerWatchHistoryView(session: session, profileID: activeProfileID, items: allItems, episodes: catalog.episodes)
@@ -592,17 +593,16 @@ struct RootView: View {
             let profiles = try await Backend.shared.viewerProfiles(accessToken: token)
             if let selected = profiles.first(where: { $0.id == activeProfileID }) {
                 activeProfileID = selected.id
-                return
+                needsProfileSelection = false
+            } else {
+                activeProfileID = ""
+                needsProfileSelection = true
+                showViewerProfiles = true
             }
-            if let first = profiles.first {
-                activeProfileID = first.id
-                return
-            }
-            try await Backend.shared.createViewerProfile(name: "الرئيسي", kids: false,
-                ownerUserID: session.currentUserID, accessToken: token)
-            let created = try await Backend.shared.viewerProfiles(accessToken: token)
-            activeProfileID = created.first?.id ?? ""
-        } catch { /* Keep the local default profile key if profile bootstrap is temporarily unavailable. */ }
+        } catch {
+            needsProfileSelection = true
+            showViewerProfiles = true
+        }
     }
 
     private func recordContinueWatching(_ id: String) {
@@ -1296,7 +1296,8 @@ struct DetailView: View {
                                  nextURL: selection.nextURL, nextTitle: selection.nextTitle, queue: selection.queue,
                                  introGroupID: item.id, watchHistorySession: session,
                                  watchHistoryItemType: historyItemType, watchHistoryItemID: item.id,
-                                 watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID)
+                                 watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID,
+                                  isLiveContent: historyItemType == "channel")
             }
         }
         .navigationViewStyle(.stack)
@@ -1640,9 +1641,9 @@ struct NativePlayerView: View {
     @State private var gestureOriginVolume: Float = 1
     @State private var gestureOriginBrightness: CGFloat = UIScreen.main.brightness
 
+    var isLiveContent: Bool = false
     private var isLive: Bool {
-        url.pathExtension.lowercased() == "m3u8" || url.pathExtension.lowercased() == "mpd" ||
-        (player?.currentItem?.duration.isIndefinite ?? false)
+        isLiveContent || (player?.currentItem?.duration.isIndefinite ?? false)
     }
     private var remainingSeconds: Double { max(0, durationSeconds - currentSeconds) }
     private var canAdvance: Bool { !isLive && activeNextURL != nil && !autoNextCancelled }
