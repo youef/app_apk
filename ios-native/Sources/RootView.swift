@@ -17,11 +17,17 @@ private enum Cinema {
 private struct CinemaCachedImage<Placeholder: View>: View {
     let url: URL?
     let contentMode: ContentMode
-    @ViewBuilder let placeholder: () -> Placeholder
+    private let placeholder: Placeholder
+
+    init(url: URL?, contentMode: ContentMode, @ViewBuilder placeholder: () -> Placeholder) {
+        self.url = url
+        self.contentMode = contentMode
+        self.placeholder = placeholder()
+    }
 
     var body: some View {
         KFImage(url)
-            .placeholder { placeholder() }
+            .placeholder { placeholder }
             .resizable()
             .aspectRatio(contentMode: contentMode)
     }
