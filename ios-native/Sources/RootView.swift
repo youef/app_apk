@@ -593,12 +593,11 @@ struct RootView: View {
             let profiles = try await Backend.shared.viewerProfiles(accessToken: token)
             if let selected = profiles.first(where: { $0.id == activeProfileID }) {
                 activeProfileID = selected.id
-                needsProfileSelection = false
             } else {
                 activeProfileID = ""
-                needsProfileSelection = true
-                showViewerProfiles = true
             }
+            needsProfileSelection = true
+            showViewerProfiles = true
         } catch {
             needsProfileSelection = true
             showViewerProfiles = true
