@@ -374,116 +374,253 @@ struct DetailView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ZStack(alignment: .bottomLeading) {
-                        AsyncImage(url: item.artwork) { phase in
-                            if let image = phase.image { image.resizable().scaledToFill() }
-                            else { LinearGradient(colors: [Cinema.panel, Cinema.bg], startPoint: .top, endPoint: .bottom) }
-                        }.frame(height: 300).frame(maxWidth: .infinity).clipped()
-                        LinearGradient(colors: [.clear, Cinema.bg], startPoint: .center, endPoint: .bottom)
-                    }
-                    VStack(alignment: .leading, spacing: 13) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    artworkHeader
+                    VStack(alignment: .trailing, spacing: 18) {
                         Text(item.title)
                             .font(.system(size: 28, weight: .black))
+                            .foregroundStyle(.white)
                             .multilineTextAlignment(.trailing)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .trailing)
 
-                        HStack(spacing: 8) {
-                            if let year = item.release_year { metadata(String(year)) }
-                            if let quality = item.quality { metadata(quality) }
-                            if let duration = item.duration_minutes { metadata("\(duration) دقيقة") }
-                            if item.is_kids == true { metadata("للأطفال") }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        metadataRow
 
-                        Group {
-                            if let description = item.description,
-                               !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text(description)
-                            } else {
-                                Text("لا يتوفر وصف لهذا العمل حاليًا.")
-                            }
-                        }
-                        .font(.body)
-                        .foregroundStyle(Cinema.muted)
-                        .multilineTextAlignment(.trailing)
-                        .lineSpacing(5)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        descriptionBlock
 
-                        HStack(spacing: 12) {
-                            if item.playableURL != nil {
-                                Button { showPlayer = true } label: {
-                                    Label(item.isChannel ? "مشاهدة مباشرة" : "تشغيل العمل", systemImage: "play.fill")
-                                        .font(.headline)
-                                        .frame(maxWidth: .infinity, minHeight: 50)
-                                        .background(Cinema.red, in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            } else if !seasons.isEmpty {
-                                Label("اختر حلقة من المواسم أدناه", systemImage: "list.bullet")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Cinema.muted)
-                                    .frame(maxWidth: .infinity, minHeight: 50)
-                                    .background(Cinema.panel, in: Capsule())
-                            }
+                        actionRow
 
-                            Button(action: toggleFavorite) {
-                                Image(systemName: isFavorite ? "bookmark.fill" : "bookmark")
-                                    .font(.headline)
-                                    .frame(width: 50, height: 50)
-                                    .background(Cinema.panel, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                        }
                         if !seasons.isEmpty {
-                            Text("المواسم والحلقات").font(.title2.bold()).padding(.top, 8)
-                            Picker("الموسم", selection: $selectedSeason) {
-                                ForEach(Array(seasons.enumerated()), id: \.offset) { index, season in
-                                    Text(season.title).tag(index)
-                                }
-                            }.pickerStyle(.menu).tint(.white)
-                            if seasons.indices.contains(selectedSeason) {
-                                ForEach(episodesFor(seasons[selectedSeason])) { episode in
-                                    Button { playEpisode(episode) } label: {
-                                        HStack(spacing: 12) {
-                                            AsyncImage(url: episode.artwork ?? item.artwork) { phase in
-                                                if let image = phase.image { image.resizable().scaledToFill() }
-                                                else { Rectangle().fill(Cinema.panel).overlay(Image(systemName: "play.fill").foregroundStyle(Cinema.muted)) }
-                                            }.frame(width: 116, height: 72).clipShape(RoundedRectangle(cornerRadius: 9))
-                                            VStack(alignment: .leading, spacing: 5) {
-                                                Text("\(episode.number). \(episode.title)").font(.subheadline.bold()).foregroundStyle(.white).lineLimit(2)
-                                                if let duration = episode.duration_minutes {
-                                                    Text("\(duration) دقيقة").font(.caption).foregroundStyle(Cinema.muted)
-                                                }
-                                            }
-                                            Spacer()
-                                            Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Cinema.red)
-                                        }.padding(.vertical, 5)
-                                    }.buttonStyle(.plain).disabled(episode.playableURL == nil)
-                                }
-                            }
+                            seasonsSection
+                        } else if !item.isChannel && item.playableURL == nil {
+                            Label("لا تتوفر حلقات أو روابط تشغيل لهذا العمل حاليًا", systemImage: "info.circle")
+                                .font(.footnote)
+                                .foregroundStyle(Cinema.muted)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(14)
+                                .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 14))
                         }
-                        if item.isChannel == false && seasons.isEmpty && item.playableURL == nil {
-                            Text("تفاصيل الحلقات غير متاحة حاليًا لهذا المسلسل.").font(.footnote).foregroundStyle(Cinema.muted)
-                        }
-                    }.padding(.horizontal, 20)
-                }.padding(.bottom, 28)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
+                }
             }
-            .background(Cinema.bg)
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .background(Cinema.bg.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(.white.opacity(0.12), in: Circle())
+                    }
+                    .accessibilityLabel("إغلاق")
+                }
+            }
             .fullScreenCover(isPresented: $showPlayer) {
                 if let url = item.playableURL { NativePlayerView(url: url, title: item.title) }
             }
         }
+        .preferredColorScheme(.dark)
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private var artworkHeader: some View {
+        ZStack(alignment: .bottom) {
+            AsyncImage(url: item.artwork) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    LinearGradient(colors: [Cinema.panel, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 320)
+            .clipped()
+
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.25),
+                .init(color: Cinema.bg.opacity(0.55), location: 0.68),
+                .init(color: Cinema.bg, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .frame(height: 320)
+        .accessibilityLabel("صورة العمل: \(item.title)")
+    }
+
+    private var metadataRow: some View {
+        HStack(spacing: 8) {
+            if let year = item.release_year { metadata(String(year)) }
+            if let quality = item.quality { metadata(quality) }
+            if let duration = item.duration_minutes { metadata("\(duration) دقيقة") }
+            if item.is_kids == true { metadata("للأطفال") }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var descriptionBlock: some View {
+        Group {
+            if let description = item.description,
+               !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(description)
+            } else {
+                Text("لا يتوفر وصف لهذا العمل حاليًا.")
+            }
+        }
+        .font(.body)
+        .foregroundStyle(Cinema.muted)
+        .multilineTextAlignment(.trailing)
+        .lineSpacing(6)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(15)
+        .background(Cinema.panel.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 12) {
+            if item.playableURL != nil {
+                Button { showPlayer = true } label: {
+                    Label(item.isChannel ? "شاهد البث الآن" : "شاهد الآن", systemImage: "play.fill")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(
+                            LinearGradient(colors: [Cinema.red, Color(red: 0.68, green: 0.025, blue: 0.10)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 16)
+                        )
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.12), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            } else if !seasons.isEmpty {
+                Label("اختر حلقة من القائمة", systemImage: "list.bullet")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 16))
+            }
+
+            Button {
+                isFavorite.toggle()
+                toggleFavorite()
+            } label: {
+                Image(systemName: isFavorite ? "bookmark.fill" : "bookmark")
+                    .font(.headline)
+                    .foregroundStyle(isFavorite ? Cinema.red : .white)
+                    .frame(width: 54, height: 54)
+                    .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.08), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isFavorite ? "إزالة من قائمتي" : "أضف إلى قائمتي")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var seasonsSection: some View {
+        VStack(alignment: .trailing, spacing: 14) {
+            HStack {
+                Text("المواسم والحلقات")
+                    .font(.title3.weight(.black))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(seasons.count) مواسم")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Cinema.muted)
+            }
+
+            Picker("الموسم", selection: $selectedSeason) {
+                ForEach(Array(seasons.enumerated()), id: \.offset) { index, season in
+                    Text(season.title).tag(index)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(.white)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 12))
+
+            if seasons.indices.contains(selectedSeason) {
+                let episodes = episodesFor(seasons[selectedSeason])
+                if episodes.isEmpty {
+                    Text("لا توجد حلقات متاحة لهذا الموسم حاليًا.")
+                        .font(.footnote)
+                        .foregroundStyle(Cinema.muted)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(14)
+                } else {
+                    ForEach(episodes) { episode in
+                        episodeRow(episode)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Cinema.panel.opacity(0.48), in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.06), lineWidth: 1))
+    }
+
+    private func episodeRow(_ episode: CatalogEpisode) -> some View {
+        Button { playEpisode(episode) } label: {
+            HStack(spacing: 12) {
+                AsyncImage(url: episode.artwork ?? item.artwork) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                    else { Rectangle().fill(Cinema.elevatedFallback).overlay(Image(systemName: "play.fill").foregroundStyle(Cinema.muted)) }
+                }
+                .frame(width: 104, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text("\(episode.number). \(episode.title)")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    if let duration = episode.duration_minutes {
+                        Text("\(duration) دقيقة")
+                            .font(.caption)
+                            .foregroundStyle(Cinema.muted)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    if episode.playableURL == nil {
+                        Text("غير متاحة للمشاهدة")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+
+                Image(systemName: episode.playableURL == nil ? "lock.fill" : "play.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(episode.playableURL == nil ? Cinema.muted : Cinema.red)
+            }
+            .padding(10)
+            .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .disabled(episode.playableURL == nil)
     }
 
     private func metadata(_ value: String) -> some View {
-        Text(value).font(.caption.weight(.bold)).foregroundStyle(.white)
-            .padding(.horizontal, 10).padding(.vertical, 6).background(Cinema.panel, in: Capsule())
+        Text(value)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(Cinema.panel, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.07), lineWidth: 1))
     }
+}
+
+private extension Color {
+    static var elevatedFallback: Color { Color(red: 0.15, green: 0.15, blue: 0.17) }
 }
 
 struct NativePlayerView: View {
