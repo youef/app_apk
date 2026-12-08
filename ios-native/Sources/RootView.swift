@@ -284,7 +284,7 @@ struct RootView: View {
                     }
                     Button { toggleFavorite(item.id) } label: {
                         Image(systemName: favorites.contains(item.id) ? "bookmark.fill" : "bookmark")
-                            .font(.headline).foregroundStyle(.white)
+                            .font(.headline).foregroundStyle(Cinema.primaryText)
                             .frame(width: 46, height: 46)
                             .background(.white.opacity(0.16), in: Circle())
                     }
@@ -311,7 +311,7 @@ struct RootView: View {
                 HStack(alignment: .top, spacing: 13) {
                     ForEach(items) { item in
                         Button { selectedItem = item } label: { posterCard(item, width: 142) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(AlezzPressStyle())
                     }
                 }
                 .padding(.horizontal, 18)
@@ -322,7 +322,7 @@ struct RootView: View {
     private func shelfHeading(_ title: String, subtitle: String, count: Int? = nil) -> some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 19, weight: .black)).foregroundStyle(.white)
+                Text(title).font(.system(size: 19, weight: .black)).foregroundStyle(Cinema.primaryText)
                 Text(subtitle).font(.caption).foregroundStyle(Cinema.muted)
             }
             Spacer()
@@ -363,7 +363,7 @@ struct RootView: View {
             }
             .frame(width: width, height: width * 1.43)
             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            Text(item.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+            Text(item.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Cinema.primaryText)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(width: width, alignment: .leading)
             if let year = item.release_year {
                 Text(String(year)).font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
@@ -389,7 +389,7 @@ struct RootView: View {
                                     Image(systemName: "dot.radiowaves.left.and.right").font(.largeTitle).foregroundStyle(Cinema.red)
                                 }
                                 .frame(width: 62, height: 62)
-                                Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                                Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(Cinema.primaryText).lineLimit(1)
                                 HStack(spacing: 5) {
                                     Circle().fill(Cinema.red).frame(width: 6, height: 6)
                                     Text("مباشر").font(.system(size: 9, weight: .bold)).foregroundStyle(Cinema.red)
@@ -398,7 +398,7 @@ struct RootView: View {
                             .frame(width: 116, height: 132)
                             .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 18))
                             .overlay(RoundedRectangle(cornerRadius: 18).stroke(Cinema.stroke, lineWidth: 1))
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(AlezzPressStyle())
                     }
                 }.padding(.horizontal, 18)
             }
@@ -415,7 +415,7 @@ struct RootView: View {
             } else if kind == .channel {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 13) {
                     ForEach(items) { item in
-                        Button { selectedItem = item } label: { channelCard(item) }.buttonStyle(.plain)
+                        Button { selectedItem = item } label: { channelCard(item) }.buttonStyle(AlezzPressStyle())
                     }
                 }.padding(.horizontal, 18)
             } else {
@@ -423,7 +423,7 @@ struct RootView: View {
                     ForEach(items) { item in
                         Button { selectedItem = item } label: {
                             posterCard(item, width: cardWidth)
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(AlezzPressStyle())
                     }
                 }.padding(.horizontal, 18)
             }
@@ -440,7 +440,7 @@ struct RootView: View {
             .frame(width: 62, height: 62)
             .background(Cinema.elevated, in: RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 7) {
-                Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(2)
+                Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText).lineLimit(2)
                 Label("مباشر", systemImage: "circle.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(Cinema.red)
             }
             Spacer(minLength: 0)
@@ -453,7 +453,7 @@ struct RootView: View {
     private func pageHeading(_ title: String, subtitle: String, count: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 31, weight: .black, design: .rounded)).foregroundStyle(.white)
+                Text(title).font(.system(size: 31, weight: .black, design: .rounded)).foregroundStyle(Cinema.primaryText)
                 Spacer()
                 Text("\(count) عمل").font(.caption.weight(.bold)).foregroundStyle(Cinema.gold)
             }
@@ -499,7 +499,7 @@ struct RootView: View {
                 Spacer()
                 Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
             }.padding(10).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(AlezzPressStyle())
     }
 
     private func handleScroll(_ offset: CGFloat) {
@@ -530,7 +530,7 @@ struct RootView: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 22) {
                     ForEach(favoriteItems) { item in
                         Button { selectedItem = item } label: { posterCard(item, width: cardWidth) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(AlezzPressStyle())
                     }
                 }.padding(.horizontal, 18)
             }
@@ -545,7 +545,7 @@ struct RootView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Cinema.gold)
                 TextField("اكتب اسم العمل هنا…", text: $searchText)
-                    .font(.body).foregroundStyle(.white).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(.body).foregroundStyle(Cinema.primaryText).textInputAutocapitalization(.never).autocorrectionDisabled()
                 if !searchText.isEmpty {
                     Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Cinema.muted) }
                 }
@@ -560,7 +560,7 @@ struct RootView: View {
                     ForEach(filtered(allItems)) { item in
                         Button { selectedItem = item } label: {
                             if item.isChannel { channelCard(item) } else { posterCard(item, width: cardWidth) }
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(AlezzPressStyle())
                     }
                 }.padding(.horizontal, 18)
             }
@@ -586,7 +586,7 @@ struct RootView: View {
         VStack(spacing: 13) {
             Image(systemName: icon).font(.system(size: 35, weight: .light)).foregroundStyle(Cinema.gold)
                 .frame(width: 78, height: 78).background(Cinema.gold.opacity(0.09), in: Circle())
-            Text(title).font(.title3.weight(.black)).foregroundStyle(.white)
+            Text(title).font(.title3.weight(.black)).foregroundStyle(Cinema.primaryText)
             Text(message).font(.subheadline).foregroundStyle(Cinema.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 44).padding(.horizontal, 32)
@@ -617,7 +617,7 @@ struct RootView: View {
             .foregroundStyle(selectedTab == index ? Cinema.gold : Cinema.muted)
             .frame(maxWidth: .infinity).frame(height: 43)
             .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(AlezzPressStyle())
     }
 
     private func filtered(_ items: [CatalogItem]) -> [CatalogItem] {
@@ -659,7 +659,7 @@ struct LoginView: View {
                     }
                     .padding(.bottom, 22)
                     Text("عالمك الترفيهي يبدأ هنا")
-                        .font(.system(size: 25, weight: .black, design: .rounded)).foregroundStyle(.white)
+                        .font(.system(size: 25, weight: .black, design: .rounded)).foregroundStyle(Cinema.primaryText)
                     Text("سجّل دخولك واستمتع بمكتبة العز")
                         .font(.subheadline).foregroundStyle(Cinema.muted).padding(.top, 8)
                     VStack(spacing: 14) {
@@ -667,13 +667,13 @@ struct LoginView: View {
                             Image(systemName: "person.fill").foregroundStyle(Cinema.gold).frame(width: 22)
                             TextField("اسم المستخدم", text: $username)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Cinema.primaryText)
                         }
                         .padding(17).background(Cinema.bg.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
                         .overlay(RoundedRectangle(cornerRadius: 15).stroke(Cinema.stroke, lineWidth: 1))
                         HStack(spacing: 12) {
                             Image(systemName: "lock.fill").foregroundStyle(Cinema.gold).frame(width: 22)
-                            SecureField("كلمة المرور", text: $password).textContentType(.password).foregroundStyle(.white)
+                            SecureField("كلمة المرور", text: $password).textContentType(.password).foregroundStyle(Cinema.primaryText)
                         }
                         .padding(17).background(Cinema.bg.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
                         .overlay(RoundedRectangle(cornerRadius: 15).stroke(Cinema.stroke, lineWidth: 1))
@@ -726,7 +726,7 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .trailing, spacing: 22) {
                     VStack(alignment: .trailing, spacing: 8) {
-                        Text("تجربتك، بطريقتك").font(.system(size: 29, weight: .black, design: .rounded)).foregroundStyle(.white)
+                        Text("تجربتك، بطريقتك").font(.system(size: 29, weight: .black, design: .rounded)).foregroundStyle(Cinema.primaryText)
                         Text("إعدادات العز TV وتحديثات التطبيق").font(.subheadline).foregroundStyle(Cinema.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -747,14 +747,14 @@ struct SettingsView: View {
                             HStack(spacing: 12) {
                                 settingsIcon("arrow.clockwise")
                                 VStack(alignment: .trailing, spacing: 4) {
-                                    Text("تحديث المكتبة").font(.subheadline.bold()).foregroundStyle(.white)
+                                    Text("تحديث المكتبة").font(.subheadline.bold()).foregroundStyle(Cinema.primaryText)
                                     Text("جلب أحدث الأفلام والمسلسلات والقنوات").font(.caption).foregroundStyle(Cinema.muted)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
                             }
                             .contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(AlezzPressStyle())
                     }
 
                     settingsGroup(title: "الإشعارات", icon: "bell.badge.fill") {
@@ -779,7 +779,7 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             settingsIcon("sparkles")
                             VStack(alignment: .trailing, spacing: 4) {
-                                Text("العز TV").font(.headline).foregroundStyle(.white)
+                                Text("العز TV").font(.headline).foregroundStyle(Cinema.primaryText)
                                 Text("الإصدار الحالي \(updater.currentVersion)").font(.caption).foregroundStyle(Cinema.muted)
                             }
                             Spacer()
@@ -792,7 +792,7 @@ struct SettingsView: View {
                         }
                         Button { Task { await updater.check() } } label: {
                             Label("التحقق من وجود تحديث", systemImage: "arrow.clockwise")
-                                .font(.subheadline.bold()).foregroundStyle(.white)
+                                .font(.subheadline.bold()).foregroundStyle(Cinema.primaryText)
                                 .frame(maxWidth: .infinity).frame(height: 48)
                                 .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 13))
                         }.disabled(updater.isChecking)
@@ -828,7 +828,7 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(.white)
+                        Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(Cinema.primaryText)
                             .frame(width: 32, height: 32).background(Cinema.surface, in: Circle())
                     }
                 }
@@ -850,7 +850,7 @@ struct SettingsView: View {
 
     private func settingsGroup<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .trailing, spacing: 15) {
-            Label(title, systemImage: icon).font(.subheadline.weight(.black)).foregroundStyle(.white)
+            Label(title, systemImage: icon).font(.subheadline.weight(.black)).foregroundStyle(Cinema.primaryText)
             content()
         }
         .padding(16).alezzGlass(radius: 20)
@@ -895,7 +895,7 @@ struct ProfileView: View {
                     VStack(alignment: .trailing, spacing: 13) {
                         HStack {
                             VStack(alignment: .trailing, spacing: 4) {
-                                Text("الأجهزة المرتبطة").font(.headline.weight(.black)).foregroundStyle(.white)
+                                Text("الأجهزة المرتبطة").font(.headline.weight(.black)).foregroundStyle(Cinema.primaryText)
                                 Text("الأجهزة التي استخدمت هذا الحساب").font(.caption).foregroundStyle(Cinema.muted)
                             }
                             Spacer()
@@ -940,7 +940,7 @@ struct ProfileView: View {
                             .frame(maxWidth: .infinity).frame(height: 54)
                             .background(Cinema.red, in: RoundedRectangle(cornerRadius: 16))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(AlezzPressStyle())
                     .alert("تسجيل الخروج؟", isPresented: $confirmSignOut) {
                         Button("إلغاء", role: .cancel) {}
                         Button("تسجيل الخروج", role: .destructive) { onSignOut(); dismiss() }
@@ -955,7 +955,7 @@ struct ProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(.white)
+                        Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(Cinema.primaryText)
                             .frame(width: 32, height: 32).background(Cinema.surface, in: Circle())
                     }
                 }
@@ -984,7 +984,7 @@ struct ProfileView: View {
                 }
                 HStack(spacing: 13) {
                     VStack(alignment: .trailing, spacing: 5) {
-                        Text(displayName).font(.system(size: 25, weight: .black, design: .rounded)).foregroundStyle(.white)
+                        Text(displayName).font(.system(size: 25, weight: .black, design: .rounded)).foregroundStyle(Cinema.primaryText)
                         Text("عضوية العز TV").font(.subheadline.weight(.medium)).foregroundStyle(Cinema.gold)
                     }
                     Spacer()
@@ -1032,7 +1032,7 @@ struct ProfileView: View {
 
     private func sectionHeading(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Text(title).font(.headline.weight(.black)).foregroundStyle(.white)
+            Text(title).font(.headline.weight(.black)).foregroundStyle(Cinema.primaryText)
             Text(subtitle).font(.caption).foregroundStyle(Cinema.muted)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -1046,7 +1046,7 @@ struct ProfileView: View {
                     .frame(width: 34, height: 34).background(tint.opacity(0.11), in: RoundedRectangle(cornerRadius: 11))
             }
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(Cinema.muted)
-            Text(value).font(.system(size: 15, weight: .black, design: .rounded)).foregroundStyle(.white)
+            Text(value).font(.system(size: 15, weight: .black, design: .rounded)).foregroundStyle(Cinema.primaryText)
                 .lineLimit(1).minimumScaleFactor(0.75)
             Text(detail).font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -1068,7 +1068,7 @@ struct ProfileView: View {
                         Text("هذا الجهاز").font(.system(size: 9, weight: .black)).foregroundStyle(.green)
                             .padding(.horizontal, 7).padding(.vertical, 4).background(Color.green.opacity(0.10), in: Capsule())
                     }
-                    Text(device.model).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                    Text(device.model).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
                 }
                 Text("آخر نشاط: \(dateText(device.lastSeenAt, withTime: true))")
                     .font(.caption2).foregroundStyle(Cinema.muted)
@@ -1086,7 +1086,7 @@ struct ProfileView: View {
             Image(systemName: "laptopcomputer.and.iphone").font(.title2).foregroundStyle(Cinema.gold)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(session.isLoadingAccount ? "جار تحميل الأجهزة" : "لم تسجل أجهزة بعد")
-                    .font(.subheadline.bold()).foregroundStyle(.white)
+                    .font(.subheadline.bold()).foregroundStyle(Cinema.primaryText)
                 Text("سيظهر هذا الجهاز بعد تسجيل الدخول وتحديث البيانات")
                     .font(.caption).foregroundStyle(Cinema.muted).multilineTextAlignment(.trailing)
             }
@@ -1155,8 +1155,9 @@ struct DetailView: View {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .black))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Cinema.primaryText)
                         .frame(width: 40, height: 40)
+                        .foregroundStyle(.white)
                         .background(.black.opacity(0.58), in: Circle())
                         .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
                 }
@@ -1194,7 +1195,7 @@ struct DetailView: View {
                         .font(.system(size: 8, weight: .black)).tracking(2.4).foregroundStyle(Cinema.gold)
                 }
                 Text(item.title).font(.system(size: 31, weight: .black, design: .rounded))
-                    .foregroundStyle(.white).multilineTextAlignment(.trailing).lineLimit(3)
+                    .foregroundStyle(Cinema.primaryText).multilineTextAlignment(.trailing).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 22).padding(.bottom, 25)
@@ -1208,7 +1209,7 @@ struct DetailView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .trailing, spacing: 6) {
                 Text(item.title).font(.system(size: 24, weight: .black, design: .rounded))
-                    .foregroundStyle(.white).multilineTextAlignment(.trailing)
+                    .foregroundStyle(Cinema.primaryText).multilineTextAlignment(.trailing)
                 Text(item.isChannel ? "قناة تلفزيونية" : (seasons.isEmpty ? "فيلم" : "مسلسل"))
                     .font(.caption.weight(.semibold)).foregroundStyle(Cinema.gold)
             }
@@ -1251,7 +1252,7 @@ struct DetailView: View {
                     .font(.headline.weight(.black)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 56)
                     .background(LinearGradient(colors: [Cinema.red, Color(red: 0.62, green: 0.02, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
-                }.buttonStyle(.plain)
+                }.buttonStyle(AlezzPressStyle())
                 if !item.isChannel {
                     Button {
                         guard !isDownloading else { return }
@@ -1283,7 +1284,7 @@ struct DetailView: View {
                 }
             } else if !seasons.isEmpty {
                 Label("اختر حلقة من قائمة الحلقات", systemImage: "list.bullet")
-                    .font(.subheadline.bold()).foregroundStyle(.white)
+                    .font(.subheadline.bold()).foregroundStyle(Cinema.primaryText)
                     .frame(maxWidth: .infinity).frame(height: 54)
                     .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 16))
             } else {
@@ -1309,7 +1310,7 @@ struct DetailView: View {
                                 .padding(.horizontal, 16).padding(.vertical, 11)
                                 .background(selectedSeason == index ? Cinema.red : Cinema.surface, in: Capsule())
                                 .overlay(Capsule().stroke(selectedSeason == index ? Cinema.red : Cinema.stroke, lineWidth: 1))
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(AlezzPressStyle())
                     }
                 }
             }
@@ -1358,7 +1359,7 @@ struct DetailView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(AlezzPressStyle())
             .disabled(episode.playableURL == nil)
             if let url = episode.playableURL {
                 Button {
@@ -1379,7 +1380,7 @@ struct DetailView: View {
                     .frame(width: 38, height: 42)
                     .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AlezzPressStyle())
                 .disabled(downloadingEpisodeIDs.contains(episode.id) || AlezzDownloads.localURL(for: url) != nil)
                 .accessibilityLabel("تنزيل الحلقة للمشاهدة دون إنترنت")
             }
@@ -1404,7 +1405,7 @@ struct DetailView: View {
 
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Text(title).font(.title3.weight(.black)).foregroundStyle(.white)
+            Text(title).font(.title3.weight(.black)).foregroundStyle(Cinema.primaryText)
             Text(subtitle).font(.caption).foregroundStyle(Cinema.muted)
         }.frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -1413,7 +1414,7 @@ struct DetailView: View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.title3).foregroundStyle(Cinema.gold)
             VStack(alignment: .trailing, spacing: 4) {
-                Text(title).font(.subheadline.bold()).foregroundStyle(.white)
+                Text(title).font(.subheadline.bold()).foregroundStyle(Cinema.primaryText)
                 Text(message).font(.caption).foregroundStyle(Cinema.muted).multilineTextAlignment(.trailing)
             }
             Spacer(minLength: 0)
