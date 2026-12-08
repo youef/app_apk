@@ -244,7 +244,7 @@ struct RootView: View {
             if allItems.isEmpty { await catalog.refresh(using: session) }
         }
         .sheet(item: $selectedItem) { item in
-            DetailView(item: item, seasons: catalog.seasons(for: item),
+            DetailView(session: session, historyItemType: catalog.movies.contains(item) ? "movie" : (catalog.series.contains(item) ? "series" : "channel"), activeProfileID: activeProfileID, item: item, seasons: catalog.seasons(for: item),
                        episodesFor: { catalog.episodes(for: $0) },
                        isFavorite: Binding(get: { favorites.contains(item.id) },
                                            set: { setFavorite(item.id, enabled: $0) }),
@@ -1201,6 +1201,9 @@ struct ProfileView: View {
 }
 
 struct DetailView: View {
+    @ObservedObject var session: SessionStore
+    let historyItemType: String
+    let activeProfileID: String
     let item: CatalogItem
     let seasons: [CatalogSeason]
     let episodesFor: (CatalogSeason) -> [CatalogEpisode]
@@ -1260,7 +1263,9 @@ struct DetailView: View {
             .fullScreenCover(item: $playback) { selection in
                 NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID,
                                  nextURL: selection.nextURL, nextTitle: selection.nextTitle, queue: selection.queue,
-                                 introGroupID: item.id)
+                                 introGroupID: item.id, watchHistorySession: session,
+                                 watchHistoryItemType: historyItemType, watchHistoryItemID: item.id,
+                                 watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID)
             }
         }
         .navigationViewStyle(.stack)
@@ -1570,6 +1575,11 @@ struct NativePlayerView: View {
     var watchRoomHost: Bool = false
     var watchRoomSession: SessionStore? = nil
     @State private var lastRoomVersion: Int64 = -1
+    @State private var lastHistoryWrite = Date.distantPast
+    var watchHistorySession: SessionStore? = nil
+    var watchHistoryItemType: String = "movie"
+    var watchHistoryItemID: String? = nil
+    var watchHistoryProfileID: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var isBuffering = true
@@ -1708,6 +1718,22 @@ struct NativePlayerView: View {
                     withAnimation(.easeOut(duration: 0.25)) { controlsVisible = false }
                 }
                 saveProgress()
+                if let historySession = watchHistorySession, !isLive,
+                   Date().timeIntervalSince(lastHistoryWrite) >= 15,
+                   let historyItemID = watchHistoryItemID, !currentID.isEmpty {
+                    lastHistoryWrite = Date()
+                    do {
+                        let token = try await historySession.validAccessToken()
+                        try await Backend.shared.recordWatchProgress(itemType: watchHistoryItemType,
+                            itemID: historyItemID,
+                            episodeID: watchHistoryItemType == "series" ? currentID : nil,
+                            profileID: watchHistoryProfileID,
+                            positionMS: Int64(max(0, currentSeconds) * 1000),
+                            durationMS: Int64(max(0, durationSeconds) * 1000),
+                            completed: durationSeconds > 0 && currentSeconds >= durationSeconds * 0.95,
+                            accessToken: token)
+                    } catch { /* Analytics writes must never interrupt playback. */ }
+                }
                 try? await Task.sleep(nanoseconds: 400_000_000)
             }
         }
