@@ -209,7 +209,7 @@ struct WatchPartyHubView: View {
                         }.pickerStyle(.menu)
                     }
                     Button { Task { await createRoom() } } label: { Label("إنشاء غرفة ودعوة الأصدقاء", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy)
+                        .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
                     if let code = createdCode {
                         Text("رمز الدعوة: \(code)").font(.title2.bold()).textSelection(.enabled)
                         Button("نسخ الرمز") { UIPasteboard.general.string = code }
@@ -226,6 +226,8 @@ struct WatchPartyHubView: View {
             }
             .padding()
             .navigationTitle("المتابعة الجماعية")
+            .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
+            .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
             .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, items: items, episodes: episodes) }
         }
@@ -302,7 +304,7 @@ struct WatchPartyRoomView: View {
                 Button { Task { await send() } } label: { Image(systemName: "paperplane.fill") }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
             }
             if let error { Text(error).font(.caption).foregroundColor(.red) }
-            Text("المزامنة الصوتية والمرئية المباشرة ستحتاج تكامل WebRTC داخل إصدار لاحق؛ هذه الشاشة توفر الغرفة الخاصة والدردشة النصية وتحديث حالة الغرفة.").font(.footnote).foregroundColor(.secondary)
+            Text("صوت الفيلم أو الحلقة متزامن بين المشاركين. المحادثة الصوتية بالميكروفون بين الأصدقاء ليست مفعّلة بعد؛ الدردشة النصية ومزامنة التشغيل متاحتان.").font(.footnote).foregroundColor(.secondary)
         }
         .padding()
         .task {
