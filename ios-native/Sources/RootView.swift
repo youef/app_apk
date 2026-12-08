@@ -114,6 +114,8 @@ struct RootView: View {
     @State private var showSettings = false
     @State private var showProfile = false
     @State private var showDownloads = false
+    @State private var showViewerProfiles = false
+    @State private var showWatchParty = false
     @State private var showUpdateAlert = false
     @AppStorage("alezz_favorites_v2") private var favoriteIDs = ""
     @AppStorage("alezz_continue_ids_v1") private var continueIDs = ""
@@ -162,6 +164,12 @@ struct RootView: View {
         }
         .sheet(isPresented: $showDownloads) {
             DownloadsLibraryView()
+        }
+        .sheet(isPresented: $showViewerProfiles) {
+            ViewerProfilesView(session: session)
+        }
+        .sheet(isPresented: $showWatchParty) {
+            WatchPartyHubView(session: session, items: allItems)
         }
     }
 
@@ -482,6 +490,8 @@ struct RootView: View {
             VStack(spacing: 11) {
                 moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
                 moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
+                moreRow(icon: "person.2.crop.square.stack", title: "الملفات الشخصية", subtitle: "ملف مستقل لكل فرد وسجل ومفضلة") { showViewerProfiles = true }
+                moreRow(icon: "person.3.sequence.fill", title: "المتابعة الجماعية", subtitle: "غرف خاصة بالدعوة ومزامنة المشاهدة والدردشة") { showWatchParty = true }
                 moreRow(icon: "arrow.down.circle.fill", title: "التنزيلات", subtitle: "أفلامك وحلقات مسلسلاتك المحفوظة • حذف تلقائي بعد 30 يوماً") { showDownloads = true }
                 moreRow(icon: "creditcard.fill", title: "الاشتراك وتجديد اشتراكك", subtitle: "إرسال رقم اشتراكك وتاريخ الانتهاء عبر واتساب") { openSubscriptionWhatsApp() }
                 moreRow(icon: "message.fill", title: "التواصل مع المطور", subtitle: "واتساب • 0538243481") { openDeveloperWhatsApp() }
