@@ -157,10 +157,12 @@ struct WatchPartyHubView: View {
     @ObservedObject var session: SessionStore
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
+    let seasons: [CatalogSeason]
     let seriesIDs: Set<String>
     let channelIDs: Set<String>
     @State private var selectedType = "movie"
     @State private var selectedItemID = ""
+    @State private var selectedEpisodeID = ""
     @State private var roomTitle = "جلسة مشاهدة"
     @State private var inviteCode = ""
     @State private var roomID: String?
@@ -168,6 +170,11 @@ struct WatchPartyHubView: View {
     @State private var error: String?
     @State private var busy = false
     @Environment(\.dismiss) private var dismiss
+
+    private var seriesEpisodes: [CatalogEpisode] {
+        let seasonIDs = Set(seasons.filter { $0.series_id == selectedItemID }.map(\.id))
+        return episodes.filter { seasonIDs.contains($0.season_id) && $0.playableURL != nil }
+    }
 
     var body: some View {
         NavigationView {
@@ -195,6 +202,12 @@ struct WatchPartyHubView: View {
                             }) { item in Text(item.title).tag(item.id) }
                         }
                     }.pickerStyle(.menu)
+                    if selectedType == "series" && !selectedItemID.isEmpty {
+                        Picker("اختر الحلقة", selection: $selectedEpisodeID) {
+                            Text("اختر حلقة قابلة للتشغيل").tag("")
+                            ForEach(seriesEpisodes) { episode in Text(episode.title).tag(episode.id) }
+                        }.pickerStyle(.menu)
+                    }
                     Button { Task { await createRoom() } } label: { Label("إنشاء غرفة ودعوة الأصدقاء", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy)
                     if let code = createdCode {
@@ -222,10 +235,14 @@ struct WatchPartyHubView: View {
         guard !selectedItemID.isEmpty else { return }
         do {
             let token = try await session.validAccessToken()
-            let selectedEpisode = episodes.first(where: { $0.id == selectedItemID })
+            let episodeID = selectedType == "series" ? selectedEpisodeID : selectedItemID
+            let selectedEpisode = (selectedType == "series" || selectedType == "episode") ? episodes.first(where: { $0.id == episodeID }) : nil
             let selectedItem = items.first(where: { $0.id == selectedItemID })
             guard let contentTitle = selectedEpisode?.title ?? selectedItem?.title else { return }
-            let created = try await Backend.shared.createWatchRoom(title: roomTitle, itemType: selectedType, itemID: selectedItemID, itemTitle: contentTitle, accessToken: token)
+            let contentID = selectedEpisode?.id ?? selectedItemID
+            let contentType = selectedEpisode == nil ? selectedType : "episode"
+            guard contentType != "series" else { self.error = "اختر حلقة من المسلسل أولاً."; return }
+            let created = try await Backend.shared.createWatchRoom(title: roomTitle, itemType: contentType, itemID: contentID, itemTitle: contentTitle, accessToken: token)
             createdCode = created.invite_code; roomID = created.room_id
         } catch { self.error = error.localizedDescription }
     }
