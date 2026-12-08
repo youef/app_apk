@@ -349,6 +349,17 @@ struct RootView: View {
                     Image(systemName: "bookmark.fill").font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Cinema.gold).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
+                if let progress = WatchProgress.fraction(for: item) {
+                    VStack {
+                        Spacer()
+                        GeometryReader { proxy in
+                            Capsule().fill(.white.opacity(0.28))
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(Cinema.red).frame(width: max(4, proxy.size.width * progress))
+                                }
+                        }.frame(height: 3)
+                    }.padding(.horizontal, 9).padding(.bottom, 7)
+                }
             }
             .frame(width: width, height: width * 1.43)
             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
