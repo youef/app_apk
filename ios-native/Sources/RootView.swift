@@ -1520,6 +1520,10 @@ struct NativePlayerView: View {
     @State private var lastInteraction = Date()
     @State private var currentTitle = ""
     @State private var currentID = ""
+    @State private var activeNextURL: URL?
+    @State private var activeNextTitle: String?
+    @State private var activeNextID: String?
+    @State private var activeQueue: [EpisodeQueueItem] = []
     @State private var activeURL: URL?
     @State private var autoNextCancelled = false
     @State private var showQueue = false
@@ -1537,7 +1541,7 @@ struct NativePlayerView: View {
         (player?.currentItem?.duration.isIndefinite ?? false)
     }
     private var remainingSeconds: Double { max(0, durationSeconds - currentSeconds) }
-    private var canAdvance: Bool { !isLive && nextURL != nil && !autoNextCancelled }
+    private var canAdvance: Bool { !isLive && activeNextURL != nil && !autoNextCancelled }
     private var introKeyID: String { introGroupID ?? contentID }
     private var introStartKey: String { "alezz_intro_start_\(introKeyID)" }
     private var introEndKey: String { "alezz_intro_end_\(introKeyID)" }
@@ -1602,7 +1606,7 @@ struct NativePlayerView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in
             guard let ended = note.object as? AVPlayerItem, ended === player?.currentItem else { return }
-            if canAdvance, let nextURL { playNext(nextURL, title: nextTitle, id: queue.first?.id) }
+            if canAdvance, let target = activeNextURL { playNext(target, title: activeNextTitle, id: activeNextID) }
             else { isPlaying = false; revealControls() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)) { _ in retryPlayback() }
@@ -1612,6 +1616,10 @@ struct NativePlayerView: View {
             currentTitle = title
             currentID = contentID
             activeURL = url
+            activeNextURL = nextURL
+            activeNextTitle = nextTitle
+            activeNextID = queue.first?.id
+            activeQueue = queue
             introStart = UserDefaults.standard.object(forKey: introStartKey) as? Double ?? 0
             introEnd = UserDefaults.standard.object(forKey: introEndKey) as? Double ?? 90
             while !Task.isCancelled {
@@ -1621,6 +1629,7 @@ struct NativePlayerView: View {
                     let d = player.currentItem?.duration.seconds ?? 0
                     durationSeconds = d.isFinite && d > 0 ? d : 0
                     isPlaying = player.timeControlStatus == .playing
+                    if isPlaying { retryCount = 0 }
                     isBuffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
                     if canAdvance && !autoNextCancelled && remainingSeconds <= 10 && remainingSeconds > 0 {
                         // The displayed countdown follows the actual remaining playback time.
@@ -1674,8 +1683,8 @@ struct NativePlayerView: View {
                             Button { seek(to: introEnd) } label: { Label("تخطي المقدمة", systemImage: "forward.end.fill") }
                             Button { showIntroSettings = true } label: { Image(systemName: "slider.horizontal.3") }
                         }
-                        if let nextURL, remainingSeconds <= 30 {
-                            Button { playNext(nextURL, title: nextTitle, id: queue.first?.id) } label: { Label("الحلقة التالية", systemImage: "play.fill") }
+                        if let target = activeNextURL, remainingSeconds <= 30 {
+                            Button { playNext(target, title: activeNextTitle, id: activeNextID) } label: { Label("الحلقة التالية", systemImage: "play.fill") }
                         }
                     }.font(.caption.bold()).padding(.horizontal, 13).padding(.vertical, 9)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -1732,7 +1741,7 @@ struct NativePlayerView: View {
 
     private var queueSheet: some View {
         NavigationView {
-            List(queue) { episode in
+            List(activeQueue) { episode in
                 Button {
                     playNext(episode.url, title: episode.title, id: episode.id)
                     showQueue = false
@@ -1794,6 +1803,14 @@ struct NativePlayerView: View {
         if let nextName { currentTitle = nextName }
         if let nextID { currentID = nextID }
         activeURL = nextURL
+        if let nextID, let index = activeQueue.firstIndex(where: { $0.id == nextID }) {
+            activeQueue = Array(activeQueue.dropFirst(index + 1))
+        } else if let first = activeQueue.first, first.url == nextURL {
+            activeQueue.removeFirst()
+        }
+        activeNextURL = activeQueue.first?.url
+        activeNextTitle = activeQueue.first?.title
+        activeNextID = activeQueue.first?.id
         let item = AVPlayerItem(url: nextURL)
         item.preferredForwardBufferDuration = 8
         player.replaceCurrentItem(with: item)
