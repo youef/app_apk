@@ -66,3 +66,4 @@ jobs:
           path: ios-native/AlEzzTV-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+# Build workflow maintained for the native SwiftUI IPA target.
