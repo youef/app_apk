@@ -33,33 +33,100 @@ enum AlezzNotifications {
     }
 }
 
+struct AlezzDownloadRecord: Codable, Identifiable {
+    let id: String
+    let title: String
+    let collectionTitle: String?
+    let kind: String
+    let localFileName: String
+    let remoteURL: String
+    let downloadedAt: Date
+    let expiresAt: Date
+}
+
 enum AlezzDownloads {
+    private static let recordsKey = "alezz_download_records_v2"
+    private static let lifetime: TimeInterval = 30 * 24 * 60 * 60
+
     static func localURL(for remoteURL: URL) -> URL? {
-        let name = SHA256.hash(data: Data(remoteURL.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        let name = fileStem(for: remoteURL)
         let ext = remoteURL.pathExtension.isEmpty ? "mp4" : remoteURL.pathExtension
         let url = directory.appendingPathComponent(name).appendingPathExtension(ext)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    static func download(_ remoteURL: URL) async throws -> URL {
+    static func download(_ remoteURL: URL, title: String = "محتوى محفوظ", collectionTitle: String? = nil,
+                         kind: String = "فيلم", id: String? = nil) async throws -> URL {
+        cleanupExpired()
         let path = remoteURL.path.lowercased()
         guard !path.hasSuffix(".m3u8") && !path.hasSuffix(".mpd") else {
             throw DownloadError.unsupportedStream
         }
-        guard ["https"].contains(remoteURL.scheme?.lowercased() ?? ""),
+        guard remoteURL.scheme?.lowercased() == "https",
               ["mp4", "mov", "m4v", "mp3", "m4a"].contains(remoteURL.pathExtension.lowercased()) else {
             throw DownloadError.unsupportedFile
         }
-        if let existing = localURL(for: remoteURL) { return existing }
-        let (temporary, response) = try await URLSession.shared.download(from: remoteURL)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw DownloadError.serverRejected
+        let name = fileStem(for: remoteURL)
+        let ext = remoteURL.pathExtension.isEmpty ? "mp4" : remoteURL.pathExtension
+        let destination = directory.appendingPathComponent(name).appendingPathExtension(ext)
+        if !FileManager.default.fileExists(atPath: destination.path) {
+            let (temporary, response) = try await URLSession.shared.download(from: remoteURL)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                throw DownloadError.serverRejected
+            }
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: temporary, to: destination)
         }
-        let name = SHA256.hash(data: Data(remoteURL.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
-        let destination = directory.appendingPathComponent(name).appendingPathExtension(remoteURL.pathExtension)
-        try? FileManager.default.removeItem(at: destination)
-        try FileManager.default.moveItem(at: temporary, to: destination)
+        var records = loadRecords().filter { $0.localFileName != destination.lastPathComponent }
+        let now = Date()
+        records.append(AlezzDownloadRecord(id: id ?? UUID().uuidString, title: title,
+            collectionTitle: collectionTitle, kind: kind, localFileName: destination.lastPathComponent,
+            remoteURL: remoteURL.absoluteString, downloadedAt: now, expiresAt: now.addingTimeInterval(lifetime)))
+        save(records)
         return destination
+    }
+
+    static func records() -> [AlezzDownloadRecord] {
+        cleanupExpired()
+        return loadRecords().sorted { $0.downloadedAt > $1.downloadedAt }
+    }
+
+    static func delete(_ record: AlezzDownloadRecord) {
+        let file = directory.appendingPathComponent(record.localFileName)
+        try? FileManager.default.removeItem(at: file)
+        save(loadRecords().filter { $0.id != record.id })
+    }
+
+    static func deleteAll() {
+        for record in loadRecords() {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(record.localFileName))
+        }
+        save([])
+    }
+
+    static func cleanupExpired() {
+        let now = Date()
+        let records = loadRecords()
+        let expired = records.filter { $0.expiresAt <= now }
+        for record in expired {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(record.localFileName))
+        }
+        if !expired.isEmpty { save(records.filter { $0.expiresAt > now }) }
+    }
+
+    private static func loadRecords() -> [AlezzDownloadRecord] {
+        guard let data = UserDefaults.standard.data(forKey: recordsKey),
+              let records = try? JSONDecoder().decode([AlezzDownloadRecord].self, from: data) else { return [] }
+        return records
+    }
+
+    private static func save(_ records: [AlezzDownloadRecord]) {
+        guard let data = try? JSONEncoder().encode(records) else { return }
+        UserDefaults.standard.set(data, forKey: recordsKey)
+    }
+
+    private static func fileStem(for remoteURL: URL) -> String {
+        SHA256.hash(data: Data(remoteURL.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     private static var directory: URL {
