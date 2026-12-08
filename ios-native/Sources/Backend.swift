@@ -181,11 +181,23 @@ final class Backend {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw BackendError.badResponse }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 400 || http.statusCode == 401 || http.statusCode == 403 {
+            // Only the password-token endpoint represents a failed username/password login.
+            // RPC and database authorization errors must not be mislabeled as login failures.
+            if path.hasPrefix("auth/v1/token?grant_type=password") && (http.statusCode == 400 || http.statusCode == 401) {
                 throw BackendError.invalidCredentials
             }
             if http.statusCode == 429 { throw BackendError.server("محاولات كثيرة. أعد المحاولة لاحقًا.") }
-            throw BackendError.server("تعذر الاتصال بالخادم (\(http.statusCode)).")
+            if http.statusCode == 400 || http.statusCode == 401 || http.statusCode == 403 {
+                let serverMessage: String
+                if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let message = (object["message"] as? String) ?? (object["msg"] as? String) {
+                    serverMessage = message
+                } else {
+                    serverMessage = String(data: data, encoding: .utf8) ?? "رفض الخادم الطلب."
+                }
+                throw BackendError.server("رفض الخادم طلب المتابعة الجماعية (HTTP \\(http.statusCode)): \\(serverMessage)")
+            }
+            throw BackendError.server("تعذر الاتصال بالخادم (\\(http.statusCode)).")
         }
         return data
     }
