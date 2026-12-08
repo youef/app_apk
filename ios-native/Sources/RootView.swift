@@ -11,6 +11,9 @@ private enum Cinema {
 struct RootView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var catalog: CatalogStore
+    @Environment(\.openURL) private var openURL
+    @StateObject private var updater = AutoUpdateService()
+    @State private var showUpdateAlert = false
     @State private var selectedTab = 0
     @State private var selectedItem: CatalogItem?
     @State private var searchText = ""
@@ -31,6 +34,18 @@ struct RootView: View {
         .background(Cinema.bg.ignoresSafeArea())
         .preferredColorScheme(darkMode ? .dark : .light)
         .tint(Cinema.red)
+        .task {
+            await updater.check()
+            if updater.hasUpdate { showUpdateAlert = true }
+        }
+        .alert("يتوفر تحديث جديد للعز TV", isPresented: $showUpdateAlert) {
+            Button("عرض التحديث") {
+                if let release = updater.release { openURL(release.html_url) }
+            }
+            Button("لاحقاً", role: .cancel) {}
+        } message: {
+            Text(updater.message ?? "تتوفر نسخة أحدث من التطبيق.")
+        }
         .sheet(isPresented: $showSettings) { SettingsView(onRefresh: { Task { await catalog.refresh(using: session) } }) }
         .sheet(isPresented: $showProfile) { ProfileView(username: session.username, onSignOut: { session.signOut() }) }
     }
