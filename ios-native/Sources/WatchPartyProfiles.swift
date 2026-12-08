@@ -153,8 +153,6 @@ struct WatchPartyHubView: View {
     let seriesIDs: Set<String>
     let channelIDs: Set<String>
     @State private var selectedType = "movie"
-    let seriesIDs: Set<String>
-    let channelIDs: Set<String>
     @State private var selectedItemID = ""
     @State private var roomTitle = "جلسة مشاهدة"
     @State private var inviteCode = ""
@@ -209,16 +207,18 @@ struct WatchPartyHubView: View {
             .padding()
             .navigationTitle("المتابعة الجماعية")
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
-            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, items: items) }
+            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, items: items, episodes: episodes) }
         }
     }
     private func createRoom() async {
         busy = true; defer { busy = false }
-        guard let item = items.first(where: { $0.id == selectedItemID }) else { return }
+        guard !selectedItemID.isEmpty else { return }
         do {
             let token = try await session.validAccessToken()
-            let kind = channelIDs.contains(item.id) ? "channel" : (seriesIDs.contains(item.id) ? "series" : "movie")
-            let created = try await Backend.shared.createWatchRoom(title: roomTitle, itemType: kind, itemID: item.id, itemTitle: item.title, accessToken: token)
+            let selectedEpisode = episodes.first(where: { $0.id == selectedItemID })
+            let selectedItem = items.first(where: { $0.id == selectedItemID })
+            guard let contentTitle = selectedEpisode?.title ?? selectedItem?.title else { return }
+            let created = try await Backend.shared.createWatchRoom(title: roomTitle, itemType: selectedType, itemID: selectedItemID, itemTitle: contentTitle, accessToken: token)
             createdCode = created.invite_code; roomID = created.room_id
         } catch { self.error = error.localizedDescription }
     }
@@ -235,6 +235,8 @@ struct WatchPartyRoomView: View {
     @ObservedObject var session: SessionStore
     let roomID: String
     let items: [CatalogItem]
+    let episodes: [CatalogEpisode]
+    @State private var playerSelection: RoomPlayerSelection?
     @State private var player: AVPlayer?
     @State private var room: WatchRoomRecord?
     @State private var messages: [WatchRoomMessage] = []
@@ -310,7 +312,7 @@ struct WatchPartyRoomView: View {
             async let r = Backend.shared.watchRoom(id: roomID, accessToken: token)
             async let m = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
             room = try await r; messages = try await m
-            if let current = room, let item = items.first(where: { $0.id == current.item_id }), let url = item.playableURL {
+            if let current = room, let url = playableURL(for: current) {
                 if player == nil { player = AVPlayer(url: url) }
                 if current.host_user_id == session.currentUserID, let player {
                     let seconds = player.currentTime().seconds
