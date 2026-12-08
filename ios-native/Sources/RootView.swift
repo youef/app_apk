@@ -357,7 +357,9 @@ struct LoginView: View {
 struct SettingsView: View {
     let onRefresh: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @AppStorage("alezz_dark_mode") private var darkMode = true
+    @StateObject private var updater = AutoUpdateService()
 
     var body: some View {
         NavigationView {
@@ -401,6 +403,52 @@ struct SettingsView: View {
                     }
                     .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.06), lineWidth: 1))
+
+                    VStack(alignment: .trailing, spacing: 12) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.title3).foregroundStyle(Cinema.red)
+                                .frame(width: 42, height: 42)
+                                .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("تحديث التطبيق").font(.headline).foregroundStyle(.white)
+                                Text("النسخة الحالية: \(updater.currentVersion)").font(.caption).foregroundStyle(Cinema.muted)
+                                if let message = updater.message {
+                                    Text(message).font(.caption).foregroundStyle(updater.hasUpdate ? Cinema.red : Cinema.muted)
+                                        .multilineTextAlignment(.trailing)
+                                } else {
+                                    Text("تحقق من وجود إصدار أحدث").font(.caption).foregroundStyle(Cinema.muted)
+                                }
+                            }
+                            Spacer()
+                            if updater.isChecking { ProgressView().tint(Cinema.red) }
+                        }
+                        Button {
+                            Task { await updater.check() }
+                        } label: {
+                            Label("تحقق من التحديثات", systemImage: "arrow.clockwise")
+                                .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(13)
+                                .background(Cinema.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .disabled(updater.isChecking)
+                        if updater.hasUpdate, let release = updater.release {
+                            Button {
+                                openURL(release.html_url)
+                            } label: {
+                                Label("فتح صفحة النسخة الجديدة", systemImage: "arrow.up.right.square")
+                                    .font(.subheadline.bold()).foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity).padding(13)
+                                    .background(Cinema.red, in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            Text("على iPhone، تثبيت النسخة الخارجية يحتاج تأكيداً عبر أداة التثبيت؛ لا يمكن للتطبيق تثبيت نفسه بصمت.")
+                                .font(.caption2).foregroundStyle(Cinema.muted)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                    .padding(16)
+                    .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.06), lineWidth: 1))
+                    .task { await updater.check() }
 
                     Text("العز TV • إصدار iOS")
                         .font(.caption).foregroundStyle(Cinema.muted)
