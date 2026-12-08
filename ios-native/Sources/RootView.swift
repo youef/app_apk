@@ -13,7 +13,6 @@ struct RootView: View {
     @EnvironmentObject private var catalog: CatalogStore
     @State private var selectedTab = 0
     @State private var selectedItem: CatalogItem?
-    @State private var selectedEpisode: CatalogEpisode?
     @State private var searchText = ""
     @State private var favorites = Set<String>()
     @State private var showSettings = false
@@ -86,11 +85,7 @@ struct RootView: View {
                                else { favorites.remove(item.id) }
                            }
                        ),
-                       toggleFavorite: { toggleFavorite(item.id) },
-                       playEpisode: { selectedEpisode = $0 })
-        }
-        .fullScreenCover(item: $selectedEpisode) { episode in
-            if let url = episode.playableURL { NativePlayerView(url: url, title: episode.title) }
+                       toggleFavorite: { toggleFavorite(item.id) })
         }
     }
 
@@ -223,62 +218,46 @@ struct RootView: View {
                 Text("ستظهر الأعمال هنا عند توفرها في المكتبة.")
                     .font(.footnote).foregroundStyle(Cinema.muted).padding(.horizontal, 20)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(items) { item in
-                            Button { selectedItem = item } label: {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    ZStack(alignment: .bottomLeading) {
-                                        AsyncImage(url: item.poster) { phase in
-                                            if let image = phase.image { image.resizable().scaledToFill() }
-                                            else { Rectangle().fill(Cinema.panel).overlay(Image(systemName: item.isChannel ? "dot.radiowaves.left.and.right" : "film").font(.largeTitle).foregroundStyle(Cinema.muted)) }
-                                        }
-                                        .frame(width: large ? 158 : 126, height: large ? 224 : 180)
-                                        .clipped()
-                                        if item.isChannel {
-                                            Text("مباشر").font(.system(size: 9, weight: .heavy)).padding(.horizontal, 8).padding(.vertical, 5)
-                                                .background(Cinema.red, in: Capsule()).padding(8)
-                                        } else if item.quality != nil {
-                                            Text(item.quality!).font(.system(size: 9, weight: .heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                                                .background(.black.opacity(0.72), in: Capsule()).padding(7)
-                                        }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .center, spacing: 18) {
+                    ForEach(items) { item in
+                        Button { selectedItem = item } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ZStack(alignment: .bottomLeading) {
+                                    AsyncImage(url: item.poster) { phase in
+                                        if let image = phase.image { image.resizable().scaledToFill() }
+                                        else { Rectangle().fill(Cinema.panel).overlay(Image(systemName: item.isChannel ? "dot.radiowaves.left.and.right" : "film").font(.largeTitle).foregroundStyle(Cinema.muted)) }
                                     }
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                                    Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2)
-                                        .frame(width: large ? 158 : 126, alignment: .leading)
-                                    if let year = item.release_year {
-                                        Text(String(year)).font(.caption2).foregroundStyle(Cinema.muted)
+                                    .frame(maxWidth: .infinity)
+                                    .aspectRatio(0.72, contentMode: .fit)
+                                    .clipped()
+                                    if item.isChannel {
+                                        Text("مباشر").font(.system(size: 9, weight: .heavy)).padding(.horizontal, 8).padding(.vertical, 5)
+                                            .background(Cinema.red, in: Capsule()).padding(8)
+                                    } else if let quality = item.quality {
+                                        Text(quality).font(.system(size: 9, weight: .heavy)).padding(.horizontal, 7).padding(.vertical, 4)
+                                            .background(.black.opacity(0.72), in: Capsule()).padding(7)
                                     }
                                 }
-                            }.buttonStyle(.plain)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let year = item.release_year {
+                                    Text(String(year)).font(.caption2).foregroundStyle(Cinema.muted)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                    }.padding(.horizontal, 20)
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.horizontal, 20)
             }
         }
     }
 
     private var channelShelf: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("القنوات المباشرة").font(.system(size: 19, weight: .bold)).padding(.horizontal, 20)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(catalog.channels) { channel in
-                        Button { selectedItem = channel } label: {
-                            VStack(spacing: 9) {
-                                AsyncImage(url: channel.poster) { phase in
-                                    if let image = phase.image { image.resizable().scaledToFit() }
-                                    else { Image(systemName: "tv").font(.largeTitle).foregroundStyle(Cinema.muted) }
-                                }
-                                .frame(width: 94, height: 68).padding(10)
-                                .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 16))
-                                Text(channel.title).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).frame(width: 110)
-                            }
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 20)
-            }
-        }
+        shelf("القنوات المباشرة", items: catalog.channels)
     }
 
     private var searchResults: some View {
@@ -534,10 +513,10 @@ struct DetailView: View {
     let episodesFor: (CatalogSeason) -> [CatalogEpisode]
     @Binding var isFavorite: Bool
     let toggleFavorite: () -> Void
-    let playEpisode: (CatalogEpisode) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var showPlayer = false
     @State private var selectedSeason = 0
+    @State private var selectedEpisode: CatalogEpisode?
 
     var body: some View {
         NavigationView {
@@ -591,32 +570,52 @@ struct DetailView: View {
             .fullScreenCover(isPresented: $showPlayer) {
                 if let url = item.playableURL { NativePlayerView(url: url, title: item.title) }
             }
+            .fullScreenCover(item: $selectedEpisode) { episode in
+                if let url = episode.playableURL {
+                    NativePlayerView(url: url, title: episode.title)
+                }
+            }
         }
         .preferredColorScheme(.dark)
         .environment(\.layoutDirection, .rightToLeft)
     }
 
     private var artworkHeader: some View {
-        ZStack(alignment: .bottom) {
-            AsyncImage(url: item.artwork) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    LinearGradient(colors: [Cinema.panel, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
+        ZStack(alignment: .topTrailing) {
+            ZStack(alignment: .bottom) {
+                AsyncImage(url: item.artwork) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        LinearGradient(colors: [Cinema.panel, Cinema.bg], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 320)
-            .clipped()
+                .frame(maxWidth: .infinity)
+                .frame(height: 320)
+                .clipped()
 
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0.25),
-                .init(color: Cinema.bg.opacity(0.55), location: 0.68),
-                .init(color: Cinema.bg, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0.25),
+                    .init(color: Cinema.bg.opacity(0.55), location: 0.68),
+                    .init(color: Cinema.bg, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .frame(height: 320)
+            .accessibilityLabel("صورة العمل: \\(item.title)")
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(.black.opacity(0.58), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("إغلاق صفحة المسلسل")
+            .padding(.top, 12)
+            .padding(.trailing, 16)
         }
         .frame(height: 320)
-        .accessibilityLabel("صورة العمل: \(item.title)")
     }
 
     private var metadataRow: some View {
@@ -731,7 +730,7 @@ struct DetailView: View {
     }
 
     private func episodeRow(_ episode: CatalogEpisode) -> some View {
-        Button { playEpisode(episode) } label: {
+        Button { selectedEpisode = episode } label: {
             HStack(spacing: 12) {
                 AsyncImage(url: episode.artwork ?? item.artwork) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() }
@@ -770,6 +769,7 @@ struct DetailView: View {
         }
         .buttonStyle(.plain)
         .disabled(episode.playableURL == nil)
+        .accessibilityHint(episode.playableURL == nil ? "رابط تشغيل الحلقة غير متوفر" : "تشغيل الحلقة")
     }
 
     private func metadata(_ value: String) -> some View {
