@@ -1,0 +1,261 @@
+
+struct ViewerProfileRecord: Decodable, Identifiable {
+    let id: String
+    let owner_user_id: String
+    let display_name: String
+    let avatar_key: String
+    let is_kids: Bool
+}
+struct WatchRoomRecord: Decodable, Identifiable {
+    let id: String
+    let host_user_id: String
+    let title: String
+    let item_type: String
+    let item_id: String
+    let item_title: String
+    let playback_position_ms: Int64
+    let is_playing: Bool
+    let playback_rate: Double
+    let state_version: Int64
+    let status: String
+    let expires_at: String
+    var isHost: Bool { false }
+}
+struct WatchRoomMessage: Decodable, Identifiable {
+    let id: String
+    let room_id: String
+    let sender_user_id: String
+    let body: String
+    let created_at: String
+}
+struct CreatedWatchRoom: Decodable {
+    let room_id: String
+    let invite_code: String
+}
+
+extension Backend {
+    func viewerProfiles(accessToken: String) async throws -> [ViewerProfileRecord] {
+        let data = try await request(path: "rest/v1/aseel_profiles?select=id,owner_user_id,display_name,avatar_key,is_kids&order=created_at.asc", token: accessToken)
+        return try JSONDecoder().decode([ViewerProfileRecord].self, from: data)
+    }
+    func createViewerProfile(name: String, kids: Bool, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["display_name": name, "is_kids": kids])
+        _ = try await request(path: "rest/v1/aseel_profiles", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
+    }
+    func deleteViewerProfile(id: String, accessToken: String) async throws {
+        _ = try await request(path: "rest/v1/aseel_profiles?id=eq.\(id)", method: "DELETE", token: accessToken)
+    }
+    func createWatchRoom(title: String, itemType: String, itemID: String, itemTitle: String, accessToken: String) async throws -> CreatedWatchRoom {
+        let body = try JSONSerialization.data(withJSONObject: ["p_title":title,"p_item_type":itemType,"p_item_id":itemID,"p_item_title":itemTitle])
+        let data = try await request(path: "rest/v1/rpc/aseel_create_watch_room", method: "POST", token: accessToken, body: body)
+        return try JSONDecoder().decode([CreatedWatchRoom].self, from: data).first ?? { throw BackendError.badResponse }()
+    }
+    func joinWatchRoom(code: String, accessToken: String) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: ["p_invite_code":code])
+        let data = try await request(path: "rest/v1/rpc/aseel_join_watch_room", method: "POST", token: accessToken, body: body)
+        if let value = try? JSONDecoder().decode(String.self, from: data) { return value }
+        throw BackendError.badResponse
+    }
+    func watchRoom(id: String, accessToken: String) async throws -> WatchRoomRecord {
+        let data = try await request(path: "rest/v1/aseel_watch_rooms?id=eq.\(id)&select=id,host_user_id,title,item_type,item_id,item_title,playback_position_ms,is_playing,playback_rate,state_version,status,expires_at&limit=1", token: accessToken)
+        guard let room = try JSONDecoder().decode([WatchRoomRecord].self, from: data).first else { throw BackendError.server("الغرفة غير متاحة.") }
+        return room
+    }
+    func watchRoomMessages(id: String, accessToken: String) async throws -> [WatchRoomMessage] {
+        let data = try await request(path: "rest/v1/aseel_watch_room_messages?room_id=eq.\(id)&select=id,room_id,sender_user_id,body,created_at&order=created_at.asc&limit=100", token: accessToken)
+        return try JSONDecoder().decode([WatchRoomMessage].self, from: data)
+    }
+    func sendWatchRoomMessage(roomID: String, userID: String, body: String, accessToken: String) async throws {
+        let payload = try JSONSerialization.data(withJSONObject: ["room_id":roomID,"sender_user_id":userID,"body":body])
+        _ = try await request(path: "rest/v1/aseel_watch_room_messages", method: "POST", token: accessToken, body: payload, extraHeaders: ["Prefer":"return=minimal"])
+    }
+    func updateWatchRoom(roomID: String, positionMS: Int64, playing: Bool, rate: Double, accessToken: String) async throws {
+        let payload = try JSONSerialization.data(withJSONObject: ["p_room_id":roomID,"p_position_ms":positionMS,"p_is_playing":playing,"p_playback_rate":rate])
+        _ = try await request(path: "rest/v1/rpc/aseel_update_watch_room_state", method: "POST", token: accessToken, body: payload)
+    }
+}
+
+struct ViewerProfilesView: View {
+    @ObservedObject var session: SessionStore
+    @AppStorage("alezz_active_profile_id") private var activeProfileID = ""
+    @State private var profiles: [ViewerProfileRecord] = []
+    @State private var name = ""
+    @State private var kids = false
+    @State private var error: String?
+    @State private var loading = false
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 16) {
+                HStack {
+                    TextField("اسم الملف الشخصي", text: $name).textFieldStyle(.roundedBorder)
+                    Button("إضافة") { Task { await addProfile() } }.buttonStyle(.borderedProminent).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || loading)
+                }
+                Toggle("ملف أطفال", isOn: $kids).tint(.red)
+                if let error { Text(error).font(.caption).foregroundColor(.red) }
+                List {
+                    ForEach(profiles) { profile in
+                        HStack {
+                            Image(systemName: profile.is_kids ? "figure.and.child.holdinghands" : "person.crop.circle.fill").font(.title2).foregroundColor(.orange)
+                            VStack(alignment: .leading) {
+                                Text(profile.display_name).fontWeight(.semibold)
+                                Text(profile.is_kids ? "ملف أطفال" : "ملف عادي").font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            if activeProfileID == profile.id { Image(systemName: "checkmark.circle.fill").foregroundColor(.green) }
+                            Button("اختيار") { activeProfileID = profile.id }
+                                .buttonStyle(.bordered)
+                            Button(role: .destructive) { Task { await remove(profile) } } label: { Image(systemName: "trash") }
+                        }
+                    }
+                }
+                Text("يُحفظ الاختيار على هذا الجهاز. ربط كل عمليات التشغيل والمفضلة بالسجل السحابي يتطلب تحديث مسارات التسجيل في بقية التطبيق.").font(.footnote).foregroundColor(.secondary)
+            }
+            .padding()
+            .navigationTitle("الملفات الشخصية")
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .task { await load() }
+        }
+    }
+    @Environment(\.dismiss) private var dismiss
+    private func load() async {
+        do { let token = try await session.validAccessToken(); profiles = try await Backend.shared.viewerProfiles(accessToken: token) }
+        catch { self.error = error.localizedDescription }
+    }
+    private func addProfile() async {
+        loading = true; defer { loading = false }
+        do { let token = try await session.validAccessToken(); try await Backend.shared.createViewerProfile(name: name.trimmingCharacters(in: .whitespaces), kids: kids, accessToken: token); name = ""; await load() }
+        catch { self.error = error.localizedDescription }
+    }
+    private func remove(_ profile: ViewerProfileRecord) async {
+        do { let token = try await session.validAccessToken(); try await Backend.shared.deleteViewerProfile(id: profile.id, accessToken: token); if activeProfileID == profile.id { activeProfileID = "" }; await load() }
+        catch { self.error = error.localizedDescription }
+    }
+}
+
+struct WatchPartyHubView: View {
+    @ObservedObject var session: SessionStore
+    let items: [CatalogItem]
+    @State private var selectedItemID = ""
+    @State private var roomTitle = "جلسة مشاهدة"
+    @State private var inviteCode = ""
+    @State private var roomID: String?
+    @State private var createdCode: String?
+    @State private var error: String?
+    @State private var busy = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("أنشئ غرفة خاصة").font(.headline)
+                    TextField("اسم الجلسة", text: $roomTitle).textFieldStyle(.roundedBorder)
+                    Picker("المحتوى", selection: $selectedItemID) {
+                        Text("اختر فيلمًا أو مسلسلًا أو بثًا مباشرًا").tag("")
+                        ForEach(items) { item in Text(item.title).tag(item.id) }
+                    }.pickerStyle(.menu)
+                    Button { Task { await createRoom() } } label: { Label("إنشاء غرفة ودعوة الأصدقاء", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy)
+                    if let code = createdCode {
+                        Text("رمز الدعوة: \(code)").font(.title2.bold()).textSelection(.enabled)
+                        Button("نسخ الرمز") { UIPasteboard.general.string = code }
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("انضم إلى غرفة خاصة").font(.headline)
+                    TextField("أدخل رمز الدعوة", text: $inviteCode).textInputAutocapitalization(.characters).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                    Button("انضمام") { Task { await joinRoom() } }.buttonStyle(.bordered).disabled(inviteCode.count < 6 || busy)
+                }
+                if let error { Text(error).font(.caption).foregroundColor(.red) }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("المتابعة الجماعية")
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id) }
+        }
+    }
+    private func createRoom() async {
+        busy = true; defer { busy = false }
+        guard let item = items.first(where: { $0.id == selectedItemID }) else { return }
+        do {
+            let token = try await session.validAccessToken()
+            let kind = item.stream_url == nil ? "series" : "movie"
+            let created = try await Backend.shared.createWatchRoom(title: roomTitle, itemType: kind, itemID: item.id, itemTitle: item.title, accessToken: token)
+            createdCode = created.invite_code; roomID = created.room_id
+        } catch { self.error = error.localizedDescription }
+    }
+    private func joinRoom() async {
+        busy = true; defer { busy = false }
+        do { let token = try await session.validAccessToken(); roomID = try await Backend.shared.joinWatchRoom(code: inviteCode, accessToken: token) }
+        catch { self.error = error.localizedDescription }
+    }
+}
+private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { self.id = id } }
+
+struct WatchPartyRoomView: View {
+    @ObservedObject var session: SessionStore
+    let roomID: String
+    @State private var room: WatchRoomRecord?
+    @State private var messages: [WatchRoomMessage] = []
+    @State private var draft = ""
+    @State private var error: String?
+    @State private var busy = false
+    @State private var polling = true
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let room {
+                Text(room.title).font(.title3.bold())
+                Text(room.item_title).font(.headline)
+                HStack {
+                    Label(room.is_playing ? "قيد التشغيل" : "متوقف", systemImage: room.is_playing ? "play.fill" : "pause.fill")
+                    Spacer()
+                    Text("المزامنة: \(room.state_version)")
+                }.font(.caption).foregroundColor(.secondary)
+            }
+            Text("المحادثة الكتابية").font(.headline)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(messages) { message in
+                        HStack {
+                            Text(message.body).padding(10).background(Color.secondary.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 12))
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+            }
+            HStack {
+                TextField("اكتب رسالة للمجموعة…", text: $draft).textFieldStyle(.roundedBorder)
+                Button { Task { await send() } } label: { Image(systemName: "paperplane.fill") }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+            }
+            if let error { Text(error).font(.caption).foregroundColor(.red) }
+            Text("المزامنة الصوتية والمرئية المباشرة ستحتاج تكامل WebRTC داخل إصدار لاحق؛ هذه الشاشة توفر الغرفة الخاصة والدردشة النصية وتحديث حالة الغرفة.").font(.footnote).foregroundColor(.secondary)
+        }
+        .padding()
+        .task {
+            while !Task.isCancelled && polling {
+                await refresh()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+        .onDisappear { polling = false }
+    }
+    private func refresh() async {
+        do {
+            let token = try await session.validAccessToken()
+            async let r = Backend.shared.watchRoom(id: roomID, accessToken: token)
+            async let m = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
+            room = try await r; messages = try await m
+        } catch { self.error = error.localizedDescription }
+    }
+    private func send() async {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        busy = true; defer { busy = false }
+        do { let token = try await session.validAccessToken(); try await Backend.shared.sendWatchRoomMessage(roomID: roomID, userID: session.currentUserID, body: text, accessToken: token); draft = ""; await refresh() }
+        catch { self.error = error.localizedDescription }
+    }
+}
