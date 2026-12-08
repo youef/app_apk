@@ -260,3 +260,63 @@ struct WatchPartyRoomView: View {
         catch { self.error = error.localizedDescription }
     }
 }
+
+
+struct ViewerNotificationRecord: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let body: String
+    let notification_type: String?
+    let read_at: String?
+    let created_at: String
+}
+extension Backend {
+    func viewerNotifications(accessToken: String) async throws -> [ViewerNotificationRecord] {
+        let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,read_at,created_at&order=created_at.desc&limit=100", token: accessToken)
+        return try JSONDecoder().decode([ViewerNotificationRecord].self, from: data)
+    }
+    func markViewerNotificationRead(id: String, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["read_at": ISO8601DateFormatter().string(from: Date())])
+        _ = try await request(path: "rest/v1/aseel_notifications?id=eq.\(id)", method: "PATCH", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
+    }
+}
+struct ViewerNotificationsView: View {
+    @ObservedObject var session: SessionStore
+    @State private var rows: [ViewerNotificationRecord] = []
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationView {
+            List(rows) { row in
+                Button {
+                    Task { await markRead(row) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(row.title).font(.headline)
+                            Spacer()
+                            if row.read_at == nil { Circle().fill(Color.red).frame(width: 8, height: 8) }
+                        }
+                        Text(row.body).font(.subheadline).foregroundColor(.secondary)
+                        Text(row.created_at).font(.caption2).foregroundColor(.secondary)
+                    }.padding(.vertical, 5)
+                }.buttonStyle(.plain)
+            }
+            .overlay {
+                if rows.isEmpty && error == nil { Text("لا توجد إشعارات حالياً").foregroundColor(.secondary) }
+            }
+            .navigationTitle("الإشعارات")
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .task { await load() }
+        }
+    }
+    private func load() async {
+        do { let token = try await session.validAccessToken(); rows = try await Backend.shared.viewerNotifications(accessToken: token) }
+        catch { self.error = error.localizedDescription }
+    }
+    private func markRead(_ row: ViewerNotificationRecord) async {
+        guard row.read_at == nil else { return }
+        do { let token = try await session.validAccessToken(); try await Backend.shared.markViewerNotificationRead(id: row.id, accessToken: token); await load() }
+        catch { self.error = error.localizedDescription }
+    }
+}
