@@ -20,80 +20,34 @@ private struct AlezzBrandMark: View {
     var watermark = false
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [Color(red: 0.42, green: 0.025, blue: 0.075), Color(red: 0.10, green: 0.025, blue: 0.045), Cinema.bg],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                ))
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .stroke(Cinema.gold.opacity(watermark ? 0.62 : 0.78), lineWidth: max(1, size * 0.018))
-            Circle()
-                .stroke(Cinema.gold.opacity(0.25), lineWidth: max(1, size * 0.025))
-                .frame(width: size * 0.70, height: size * 0.70)
-            Image(systemName: "play.fill")
-                .font(.system(size: size * 0.36, weight: .black))
-                .foregroundStyle(LinearGradient(colors: [.white, Cinema.gold], startPoint: .top, endPoint: .bottom))
-                .offset(x: size * 0.025)
-            Image(systemName: "sparkles")
-                .font(.system(size: size * 0.20, weight: .bold))
-                .foregroundStyle(Cinema.gold)
-                .offset(x: size * 0.30, y: -size * 0.29)
-        }
-        .frame(width: size, height: size)
-        .shadow(color: watermark ? .clear : Cinema.red.opacity(0.24), radius: size * 0.18, y: size * 0.08)
-        .accessibilityLabel("شعار العز TV")
-        .accessibilityAddTraits(.isImage)
+        Image("AlEzzLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .shadow(color: watermark ? .clear : Cinema.red.opacity(0.20), radius: size * 0.14, y: size * 0.06)
+            .accessibilityLabel("شعار العز TV")
+            .accessibilityAddTraits(.isImage)
     }
 }
 
 private final class AlezzVideoWatermark: UIView {
-    private let playIcon = UIImageView(image: UIImage(systemName: "play.fill"))
-    private let sparkleIcon = UIImageView(image: UIImage(systemName: "sparkles"))
+    private let logoImage = UIImageView(image: UIImage(named: "AlEzzLogo"))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(red: 0.20, green: 0.025, blue: 0.055, alpha: 0.78)
-        layer.cornerRadius = 13
-        layer.borderWidth = 1
-        layer.borderColor = UIColor(red: 0.91, green: 0.72, blue: 0.42, alpha: 0.82).cgColor
-        layer.masksToBounds = true
-
-        let ring = UIView()
-        ring.translatesAutoresizingMaskIntoConstraints = false
-        ring.layer.cornerRadius = 15
-        ring.layer.borderWidth = 1
-        ring.layer.borderColor = UIColor(red: 0.91, green: 0.72, blue: 0.42, alpha: 0.28).cgColor
-        addSubview(ring)
-
-        playIcon.translatesAutoresizingMaskIntoConstraints = false
-        playIcon.tintColor = UIColor(red: 0.98, green: 0.87, blue: 0.63, alpha: 1)
-        playIcon.contentMode = .scaleAspectFit
-        playIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17, weight: .black)
-        addSubview(playIcon)
-
-        sparkleIcon.translatesAutoresizingMaskIntoConstraints = false
-        sparkleIcon.tintColor = UIColor(red: 0.91, green: 0.72, blue: 0.42, alpha: 1)
-        sparkleIcon.contentMode = .scaleAspectFit
-        sparkleIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 9, weight: .bold)
-        addSubview(sparkleIcon)
-
+        backgroundColor = .clear
+        logoImage.translatesAutoresizingMaskIntoConstraints = false
+        logoImage.contentMode = .scaleAspectFit
+        logoImage.backgroundColor = .clear
+        addSubview(logoImage)
         NSLayoutConstraint.activate([
-            ring.centerXAnchor.constraint(equalTo: centerXAnchor),
-            ring.centerYAnchor.constraint(equalTo: centerYAnchor),
-            ring.widthAnchor.constraint(equalToConstant: 30),
-            ring.heightAnchor.constraint(equalToConstant: 30),
-            playIcon.centerXAnchor.constraint(equalTo: centerXAnchor, constant: 1),
-            playIcon.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 1),
-            playIcon.widthAnchor.constraint(equalToConstant: 17),
-            playIcon.heightAnchor.constraint(equalToConstant: 17),
-            sparkleIcon.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            sparkleIcon.rightAnchor.constraint(equalTo: rightAnchor, constant: -5),
-            sparkleIcon.widthAnchor.constraint(equalToConstant: 10),
-            sparkleIcon.heightAnchor.constraint(equalToConstant: 10)
+            logoImage.leadingAnchor.constraint(equalTo: leadingAnchor),
+            logoImage.trailingAnchor.constraint(equalTo: trailingAnchor),
+            logoImage.topAnchor.constraint(equalTo: topAnchor),
+            logoImage.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         isAccessibilityElement = true
-        accessibilityLabel = "العز TV"
+        accessibilityLabel = "شعار العز TV"
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -726,7 +680,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         VStack(spacing: 5) {
-                            Text("العز").font(.system(size: 28, weight: .black, design: .rounded)).foregroundStyle(.white)
+                            Image("AlEzzLogo").resizable().scaledToFit().frame(width: 92, height: 66)
                             Text("AL EZZ • ENTERTAINMENT").font(.system(size: 8, weight: .heavy)).tracking(2.5).foregroundStyle(Cinema.gold)
                             Text("صُمم لعشاق الترفيه").font(.caption2).foregroundStyle(Cinema.muted).padding(.top, 5)
                         }
