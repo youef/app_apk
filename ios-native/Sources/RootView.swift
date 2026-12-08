@@ -128,28 +128,56 @@ struct RootView: View {
             }
             .frame(height: 430).frame(maxWidth: .infinity).clipped()
             LinearGradient(stops: [.init(color: .clear, location: 0.05), .init(color: Cinema.bg.opacity(0.55), location: 0.48), .init(color: Cinema.bg, location: 1)], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .trailing, spacing: 12) {
                 HStack(spacing: 7) {
-                    Text("اختيار العز").font(.caption2.weight(.heavy)).tracking(1)
-                    Circle().fill(Cinema.red).frame(width: 5, height: 5)
                     Text(item.quality ?? "HD").font(.caption2.weight(.heavy))
-                }.foregroundStyle(.white)
-                Text(item.title).font(.system(size: 34, weight: .black)).lineLimit(2)
-                Text(item.description ?? "اكتشف هذا العمل الآن على العز TV")
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.78)).lineLimit(2)
+                    Circle().fill(Cinema.red).frame(width: 5, height: 5)
+                    Text("اختيار العز").font(.caption2.weight(.heavy))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+
+                Text(item.title)
+                    .font(.system(size: 30, weight: .black))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+
+                if let description = item.description, !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(description)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.82))
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+
                 HStack(spacing: 10) {
                     Button { selectedItem = item } label: {
-                        Label("شاهد الآن", systemImage: "play.fill").font(.subheadline.bold())
-                            .foregroundStyle(.white).padding(.horizontal, 20).padding(.vertical, 12)
+                        Label("شاهد الآن", systemImage: "play.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .frame(minHeight: 46)
+                            .padding(.horizontal, 20)
                             .background(Cinema.red, in: Capsule())
                     }
+                    .buttonStyle(.plain)
+
                     Button { toggleFavorite(item.id) } label: {
                         Label(favorites.contains(item.id) ? "أُضيفت لقائمتي" : "أضف لقائمتي",
                               systemImage: favorites.contains(item.id) ? "checkmark" : "plus")
-                            .font(.subheadline.bold()).padding(.horizontal, 16).padding(.vertical, 12)
-                            .background(.white.opacity(0.15), in: Capsule())
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .frame(minHeight: 46)
+                            .padding(.horizontal, 16)
+                            .background(.white.opacity(0.18), in: Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(22)
         }
@@ -350,25 +378,59 @@ struct DetailView: View {
                         LinearGradient(colors: [.clear, Cinema.bg], startPoint: .center, endPoint: .bottom)
                     }
                     VStack(alignment: .leading, spacing: 13) {
-                        Text(item.title).font(.system(size: 30, weight: .black))
-                        HStack(spacing: 10) {
+                        Text(item.title)
+                            .font(.system(size: 28, weight: .black))
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+
+                        HStack(spacing: 8) {
                             if let year = item.release_year { metadata(String(year)) }
                             if let quality = item.quality { metadata(quality) }
                             if let duration = item.duration_minutes { metadata("\(duration) دقيقة") }
                             if item.is_kids == true { metadata("للأطفال") }
                         }
-                        Text(item.description ?? "لا يتوفر وصف لهذا العمل حاليًا.")
-                            .font(.subheadline).foregroundStyle(Cinema.muted).fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 10) {
-                            Button { showPlayer = true } label: {
-                                Label(item.isChannel ? "مشاهدة مباشرة" : "تشغيل", systemImage: "play.fill")
-                                    .font(.headline).frame(maxWidth: .infinity).padding(15)
-                                    .background(Cinema.red, in: Capsule())
-                            }.disabled(item.playableURL == nil)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+
+                        Group {
+                            if let description = item.description,
+                               !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(description)
+                            } else {
+                                Text("لا يتوفر وصف لهذا العمل حاليًا.")
+                            }
+                        }
+                        .font(.body)
+                        .foregroundStyle(Cinema.muted)
+                        .multilineTextAlignment(.trailing)
+                        .lineSpacing(5)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+
+                        HStack(spacing: 12) {
+                            if item.playableURL != nil {
+                                Button { showPlayer = true } label: {
+                                    Label(item.isChannel ? "مشاهدة مباشرة" : "تشغيل العمل", systemImage: "play.fill")
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity, minHeight: 50)
+                                        .background(Cinema.red, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            } else if !seasons.isEmpty {
+                                Label("اختر حلقة من المواسم أدناه", systemImage: "list.bullet")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Cinema.muted)
+                                    .frame(maxWidth: .infinity, minHeight: 50)
+                                    .background(Cinema.panel, in: Capsule())
+                            }
+
                             Button(action: toggleFavorite) {
                                 Image(systemName: isFavorite ? "bookmark.fill" : "bookmark")
-                                    .font(.headline).padding(15).background(Cinema.panel, in: Circle())
+                                    .font(.headline)
+                                    .frame(width: 50, height: 50)
+                                    .background(Cinema.panel, in: Circle())
                             }
+                            .buttonStyle(.plain)
                         }
                         if !seasons.isEmpty {
                             Text("المواسم والحلقات").font(.title2.bold()).padding(.top, 8)
