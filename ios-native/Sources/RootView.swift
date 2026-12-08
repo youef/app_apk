@@ -16,6 +16,8 @@ struct RootView: View {
     @State private var selectedEpisode: CatalogEpisode?
     @State private var searchText = ""
     @State private var favorites = Set<String>()
+    @State private var showSettings = false
+    @State private var showProfile = false
 
     private var allItems: [CatalogItem] { catalog.movies + catalog.series + catalog.channels }
     private var featured: CatalogItem? {
@@ -29,6 +31,8 @@ struct RootView: View {
         .background(Cinema.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .tint(Cinema.red)
+        .sheet(isPresented: $showSettings) { SettingsView(onRefresh: { Task { await catalog.refresh(using: session) } }) }
+        .sheet(isPresented: $showProfile) { ProfileView(username: session.username, onSignOut: { session.signOut() }) }
     }
 
     private var mainScreen: some View {
@@ -96,13 +100,21 @@ struct RootView: View {
                 Text("AL EZZ  •  ENTERTAINMENT").font(.system(size: 8, weight: .heavy)).tracking(2.2).foregroundStyle(Cinema.red)
             }
             Spacer()
+            Button { showProfile = true } label: {
+                Image(systemName: "person.crop.circle").font(.system(size: 18, weight: .semibold))
+                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
+            }.accessibilityLabel("الملف الشخصي")
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 16, weight: .semibold))
+                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
+            }.accessibilityLabel("الإعدادات")
             Button { selectedTab = 5 } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .semibold))
-                    .frame(width: 42, height: 42).background(Cinema.panel, in: Circle())
+                Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold))
+                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
             }
             Button { Task { await catalog.refresh(using: session) } } label: {
-                Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .semibold))
-                    .frame(width: 42, height: 42).background(Cinema.panel, in: Circle())
+                Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold))
+                    .frame(width: 38, height: 38).background(Cinema.panel, in: Circle())
             }
         }
         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 14)
@@ -358,6 +370,174 @@ struct LoginView: View {
         }
         .padding(24).frame(maxWidth: 480).frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Cinema.bg.ignoresSafeArea())
+    }
+}
+
+
+struct SettingsView: View {
+    let onRefresh: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("alezz_dark_mode") private var darkMode = true
+    @State private var notificationsEnabled = true
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .trailing, spacing: 20) {
+                    settingsHeader
+
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "moon.stars.fill")
+                                .font(.title3).foregroundStyle(Cinema.red)
+                                .frame(width: 42, height: 42)
+                                .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("الوضع الداكن").font(.headline).foregroundStyle(.white)
+                                Text("واجهة سينمائية مريحة للعين").font(.caption).foregroundStyle(Cinema.muted)
+                            }
+                            Spacer()
+                            Toggle("الوضع الداكن", isOn: $darkMode).labelsHidden().tint(Cinema.red)
+                        }
+                        .padding(16)
+                        Divider().overlay(.white.opacity(0.06)).padding(.horizontal, 16)
+                        HStack(spacing: 12) {
+                            Image(systemName: "bell.badge.fill")
+                                .font(.title3).foregroundStyle(Cinema.red)
+                                .frame(width: 42, height: 42)
+                                .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("التنبيهات").font(.headline).foregroundStyle(.white)
+                                Text("إعداد تفضيلات التنبيهات").font(.caption).foregroundStyle(Cinema.muted)
+                            }
+                            Spacer()
+                            Toggle("التنبيهات", isOn: $notificationsEnabled).labelsHidden().tint(Cinema.red)
+                        }
+                        .padding(16)
+                        Divider().overlay(.white.opacity(0.06)).padding(.horizontal, 16)
+                        Button(action: onRefresh) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.title3).foregroundStyle(Cinema.red)
+                                    .frame(width: 42, height: 42)
+                                    .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    Text("تحديث المحتوى").font(.headline).foregroundStyle(.white)
+                                    Text("جلب أحدث الأفلام والمسلسلات والقنوات").font(.caption).foregroundStyle(Cinema.muted)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.06), lineWidth: 1))
+
+                    Text("العز TV • إصدار iOS")
+                        .font(.caption).foregroundStyle(Cinema.muted)
+                        .frame(maxWidth: .infinity).padding(.top, 8)
+                }
+                .padding(20)
+            }
+            .background(Cinema.bg.ignoresSafeArea())
+            .navigationTitle("الإعدادات")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("إغلاق") { dismiss() }.foregroundStyle(.white)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private var settingsHeader: some View {
+        VStack(alignment: .trailing, spacing: 7) {
+            Text("تخصيص تجربتك").font(.system(size: 26, weight: .black)).foregroundStyle(.white)
+            Text("تحكم بمظهر التطبيق وتفضيلاتك").font(.subheadline).foregroundStyle(Cinema.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.vertical, 8)
+    }
+}
+
+struct ProfileView: View {
+    let username: String
+    let onSignOut: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmSignOut = false
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 22) {
+                VStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(Cinema.red.opacity(0.16)).frame(width: 94, height: 94)
+                        Image(systemName: "person.fill").font(.system(size: 38, weight: .medium)).foregroundStyle(Cinema.red)
+                    }
+                    Text(username.isEmpty ? "حساب العز" : username)
+                        .font(.title2.weight(.black)).foregroundStyle(.white)
+                    Text("عضو في العز TV").font(.subheadline).foregroundStyle(Cinema.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+                .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 22))
+
+                VStack(spacing: 0) {
+                    profileRow("حالة الحساب", value: "مسجل الدخول", icon: "checkmark.shield.fill")
+                    Divider().overlay(.white.opacity(0.06))
+                    profileRow("اسم المستخدم", value: username.isEmpty ? "—" : username, icon: "person.text.rectangle")
+                }
+                .padding(.horizontal, 16)
+                .background(Cinema.panel, in: RoundedRectangle(cornerRadius: 18))
+
+                Button { confirmSignOut = true } label: {
+                    Label("تسجيل الخروج", systemImage: "rectangle.portrait.and.arrow.right")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Cinema.red, in: RoundedRectangle(cornerRadius: 15))
+                }
+                .buttonStyle(.plain)
+                .alert("تسجيل الخروج؟", isPresented: $confirmSignOut) {
+                    Button("إلغاء", role: .cancel) {}
+                    Button("تسجيل الخروج", role: .destructive) {
+                        onSignOut()
+                        dismiss()
+                    }
+                } message: {
+                    Text("ستحتاج إلى تسجيل الدخول مرة أخرى لاستخدام التطبيق.")
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            .background(Cinema.bg.ignoresSafeArea())
+            .navigationTitle("الملف الشخصي")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("إغلاق") { dismiss() }.foregroundStyle(.white)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private func profileRow(_ title: String, value: String, icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(Cinema.red).frame(width: 28)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(title).font(.caption).foregroundStyle(Cinema.muted)
+                Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 15)
     }
 }
 
