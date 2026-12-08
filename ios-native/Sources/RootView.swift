@@ -4,14 +4,20 @@ import Kingfisher
 import UIKit
 
 private enum Cinema {
-    static let bg = Color(red: 0.025, green: 0.028, blue: 0.038)
-    static let surface = Color(red: 0.075, green: 0.082, blue: 0.105)
-    static let panel = Color(red: 0.105, green: 0.115, blue: 0.14)
-    static let elevated = Color(red: 0.15, green: 0.16, blue: 0.19)
+    private static func adaptive(dark: UIColor, light: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+    }
+    static let bg = adaptive(dark: UIColor(red: 0.025, green: 0.028, blue: 0.038, alpha: 1), light: UIColor(red: 0.965, green: 0.969, blue: 0.978, alpha: 1))
+    static let surface = adaptive(dark: UIColor(red: 0.075, green: 0.082, blue: 0.105, alpha: 1), light: .white)
+    static let panel = adaptive(dark: UIColor(red: 0.105, green: 0.115, blue: 0.14, alpha: 1), light: UIColor(red: 0.925, green: 0.936, blue: 0.952, alpha: 1))
+    static let elevated = adaptive(dark: UIColor(red: 0.15, green: 0.16, blue: 0.19, alpha: 1), light: UIColor(red: 0.88, green: 0.90, blue: 0.93, alpha: 1))
+    static let primaryText = adaptive(dark: .white, light: UIColor(red: 0.09, green: 0.105, blue: 0.14, alpha: 1))
     static let red = Color(red: 0.91, green: 0.055, blue: 0.16)
     static let gold = Color(red: 0.91, green: 0.72, blue: 0.42)
-    static let muted = Color(red: 0.62, green: 0.65, blue: 0.71)
-    static let stroke = Color.white.opacity(0.085)
+    static let muted = adaptive(dark: UIColor(red: 0.62, green: 0.65, blue: 0.71, alpha: 1), light: UIColor(red: 0.36, green: 0.39, blue: 0.45, alpha: 1))
+    static let stroke = adaptive(dark: UIColor.white.withAlphaComponent(0.085), light: UIColor(red: 0.12, green: 0.15, blue: 0.20, alpha: 0.12))
 }
 
 
@@ -99,7 +105,7 @@ struct RootView: View {
             if session.isSignedIn { mainScreen } else { LoginView() }
         }
         .background(Cinema.bg.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(darkMode ? .dark : .light)
         .tint(Cinema.red)
         .environment(\.layoutDirection, .rightToLeft)
         .task {
@@ -222,7 +228,7 @@ struct RootView: View {
                 .background(.black.opacity(0.38), in: Capsule())
                 Text(item.title)
                     .font(.system(size: 29, weight: .black, design: .rounded))
-                    .foregroundStyle(.white).multilineTextAlignment(.trailing).lineLimit(2)
+                    .foregroundStyle(Cinema.primaryText).multilineTextAlignment(.trailing).lineLimit(2)
                 if let description = item.description, !description.isEmpty {
                     Text(description).font(.subheadline).foregroundStyle(.white.opacity(0.78))
                         .multilineTextAlignment(.trailing).lineLimit(2)
@@ -623,7 +629,7 @@ struct SettingsView: View {
                             settingsIcon("moon.stars.fill")
                             VStack(alignment: .trailing, spacing: 4) {
                                 Text("الوضع الداكن").font(.subheadline.bold()).foregroundStyle(.white)
-                                Text("مظهر سينمائي مريح للعين").font(.caption).foregroundStyle(Cinema.muted)
+                                Text(darkMode ? "مظهر سينمائي داكن" : "مظهر فاتح وواضح").font(.caption).foregroundStyle(Cinema.muted)
                             }
                             Spacer()
                             Toggle("الوضع الداكن", isOn: $darkMode).labelsHidden().tint(Cinema.red)
@@ -703,7 +709,7 @@ struct SettingsView: View {
             }
         }
         .navigationViewStyle(.stack)
-        .preferredColorScheme(.dark)
+        
         .environment(\.layoutDirection, .rightToLeft)
     }
 
