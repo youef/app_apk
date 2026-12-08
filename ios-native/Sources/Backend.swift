@@ -195,9 +195,9 @@ final class Backend {
                 } else {
                     serverMessage = String(data: data, encoding: .utf8) ?? "رفض الخادم الطلب."
                 }
-                throw BackendError.server("رفض الخادم طلب المتابعة الجماعية (HTTP \\(http.statusCode)): \\(serverMessage)")
+                throw BackendError.server("رفض الخادم طلب المتابعة الجماعية (HTTP \(http.statusCode)): \(serverMessage)")
             }
-            throw BackendError.server("تعذر الاتصال بالخادم (\\(http.statusCode)).")
+            throw BackendError.server("تعذر الاتصال بالخادم (\(http.statusCode)).")
         }
         return data
     }
