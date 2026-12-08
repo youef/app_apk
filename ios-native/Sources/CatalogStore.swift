@@ -25,9 +25,11 @@ final class CatalogStore: ObservableObject {
             async let se = Backend.shared.seasons(accessToken: token)
             async let ep = Backend.shared.episodes(accessToken: token)
             let result = try await (m, s, c, se, ep)
+            let previousIDs = Set((movies + series + channels).map(\.id))
             movies = result.0
             series = result.1
             channels = result.2
+            if !previousIDs.isEmpty { AlezzNotifications.compareAndNotify(items: movies + series) }
             seasons = result.3
             episodes = result.4
             errorMessage = nil
