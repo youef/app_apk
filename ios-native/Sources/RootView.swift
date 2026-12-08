@@ -113,6 +113,7 @@ struct RootView: View {
     @State private var searchText = ""
     @State private var showSettings = false
     @State private var showProfile = false
+    @State private var showDownloads = false
     @State private var showUpdateAlert = false
     @AppStorage("alezz_favorites_v2") private var favoriteIDs = ""
     @AppStorage("alezz_continue_ids_v1") private var continueIDs = ""
@@ -125,6 +126,11 @@ struct RootView: View {
     private var allItems: [CatalogItem] { catalog.movies + catalog.series + catalog.channels }
     private var continueWatchingItems: [CatalogItem] {
         continueIDs.split(separator: "|").compactMap { id in allItems.first(where: { $0.id == String(id) }) }
+    }
+    private var recentlyAddedItems: [CatalogItem] {
+        (catalog.movies + catalog.series).sorted {
+            ($0.created_at ?? "") > ($1.created_at ?? "")
+        }
     }
     private var featured: CatalogItem? {
         catalog.movies.first(where: { $0.featured == true }) ?? catalog.series.first ?? catalog.movies.first
@@ -153,6 +159,9 @@ struct RootView: View {
         }
         .sheet(isPresented: $showProfile) {
             ProfileView(onSignOut: { session.signOut() })
+        }
+        .sheet(isPresented: $showDownloads) {
+            DownloadsLibraryView()
         }
     }
 
@@ -190,6 +199,7 @@ struct RootView: View {
         }
         .background(Cinema.bg.ignoresSafeArea())
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isTabBarVisible)
+        .animation(.easeInOut(duration: 0.30), value: selectedTab)
         .task { if allItems.isEmpty { await catalog.refresh(using: session) } }
         .sheet(item: $selectedItem) { item in
             DetailView(item: item, seasons: catalog.seasons(for: item),
@@ -232,8 +242,8 @@ struct RootView: View {
         VStack(alignment: .leading, spacing: 30) {
             if let item = featured { hero(item) }
             if !continueWatchingItems.isEmpty { horizontalShelf("أكمل المشاهدة", subtitle: "تابع الأعمال التي بدأت بمشاهدتها", items: continueWatchingItems) }
-            if !catalog.movies.isEmpty || !catalog.series.isEmpty {
-                horizontalShelf("وصل حديثاً", subtitle: "أحدث ما أضيف إلى مكتبتك", items: Array((catalog.movies + catalog.series).prefix(12)))
+            if !recentlyAddedItems.isEmpty {
+                horizontalShelf("جديد العز", subtitle: "أحدث الأفلام والمسلسلات المضافة إلى مكتبتك", items: Array(recentlyAddedItems.prefix(18)))
             }
             if !catalog.movies.isEmpty {
                 horizontalShelf("اختيارات سينمائية", subtitle: "أفلام اخترناها لك", items: Array(catalog.movies.prefix(12)))
@@ -469,6 +479,9 @@ struct RootView: View {
             VStack(spacing: 11) {
                 moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
                 moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
+                moreRow(icon: "arrow.down.circle.fill", title: "التنزيلات", subtitle: "أفلامك وحلقات مسلسلاتك المحفوظة • حذف تلقائي بعد 30 يوماً") { showDownloads = true }
+                moreRow(icon: "creditcard.fill", title: "الاشتراك وتجديد اشتراكك", subtitle: "إرسال رقم اشتراكك وتاريخ الانتهاء عبر واتساب") { openSubscriptionWhatsApp() }
+                moreRow(icon: "message.fill", title: "التواصل مع المطور", subtitle: "واتساب • 0538243481") { openDeveloperWhatsApp() }
                 HStack(spacing: 13) {
                     Image(systemName: "sparkles").font(.system(size: 17, weight: .semibold)).foregroundStyle(Cinema.gold)
                         .frame(width: 42, height: 42).background(Cinema.gold.opacity(0.10), in: Circle())
@@ -519,6 +532,29 @@ struct RootView: View {
         var ids = continueIDs.split(separator: "|").map(String.init).filter { $0 != id }
         ids.insert(id, at: 0)
         continueIDs = ids.prefix(18).joined(separator: "|")
+    }
+
+    private func subscriptionWhatsAppMessage(purpose: String) -> String {
+        let accountNumber = session.accountOverview?.username ?? session.username
+        let expiry = session.accountOverview?.expiresAt.map {
+            DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .none)
+        } ?? "غير متوفر"
+        let number = accountNumber.isEmpty ? "غير متوفر" : accountNumber
+        return "مرحباً، أود \(purpose) في العز TV.\nرقم الاشتراك: \(number)\nتاريخ انتهاء الاشتراك: \(expiry)\n\nسأكمل بقية التفاصيل هنا."
+    }
+
+    private func openSubscriptionWhatsApp() {
+        openWhatsApp(subscriptionWhatsAppMessage(purpose: "تجديد اشتراكي"))
+    }
+
+    private func openDeveloperWhatsApp() {
+        openWhatsApp(subscriptionWhatsAppMessage(purpose: "التواصل مع المطور"))
+    }
+
+    private func openWhatsApp(_ message: String) {
+        var components = URLComponents(string: "https://wa.me/966538243481")
+        components?.queryItems = [URLQueryItem(name: "text", value: message)]
+        if let url = components?.url { openURL(url) }
     }
 
     private var favoritesPage: some View {
@@ -1260,8 +1296,8 @@ struct DetailView: View {
                         downloadMessage = nil
                         Task {
                             do {
-                                _ = try await AlezzDownloads.download(url)
-                                downloadMessage = "تم حفظ المحتوى على جهازك للمشاهدة دون إنترنت."
+                                _ = try await AlezzDownloads.download(url, title: item.title, kind: seasons.isEmpty ? "فيلم" : "مسلسل", id: item.id)
+                                downloadMessage = "تم حفظ المحتوى لمدة 30 يوماً. يمكنك إدارته من المزيد ← التنزيلات."
                             } catch { downloadMessage = error.localizedDescription }
                             isDownloading = false
                         }
@@ -1366,7 +1402,7 @@ struct DetailView: View {
                     guard !downloadingEpisodeIDs.contains(episode.id), AlezzDownloads.localURL(for: url) == nil else { return }
                     downloadingEpisodeIDs.insert(episode.id)
                     Task {
-                        do { _ = try await AlezzDownloads.download(url) }
+                        do { _ = try await AlezzDownloads.download(url, title: episode.title, collectionTitle: item.title, kind: "حلقة", id: episode.id) }
                         catch { downloadMessage = error.localizedDescription }
                         downloadingEpisodeIDs.remove(episode.id)
                     }
