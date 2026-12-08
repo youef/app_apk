@@ -159,7 +159,7 @@ final class Backend {
     private let decoder = JSONDecoder()
     private init() {}
 
-    private func request(path: String, method: String = "GET", token: String? = nil,
+    func request(path: String, method: String = "GET", token: String? = nil,
                          body: Data? = nil, extraHeaders: [String: String] = [:]) async throws -> Data {
         let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         var endpoint = URLComponents(url: BackendConfig.projectURL, resolvingAgainstBaseURL: false)!
