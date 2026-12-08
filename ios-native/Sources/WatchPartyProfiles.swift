@@ -142,6 +142,8 @@ struct ViewerProfilesView: View {
 struct WatchPartyHubView: View {
     @ObservedObject var session: SessionStore
     let items: [CatalogItem]
+    let seriesIDs: Set<String>
+    let channelIDs: Set<String>
     @State private var selectedItemID = ""
     @State private var roomTitle = "جلسة مشاهدة"
     @State private var inviteCode = ""
@@ -188,7 +190,7 @@ struct WatchPartyHubView: View {
         guard let item = items.first(where: { $0.id == selectedItemID }) else { return }
         do {
             let token = try await session.validAccessToken()
-            let kind = item.stream_url == nil ? "series" : "movie"
+            let kind = channelIDs.contains(item.id) ? "channel" : (seriesIDs.contains(item.id) ? "series" : "movie")
             let created = try await Backend.shared.createWatchRoom(title: roomTitle, itemType: kind, itemID: item.id, itemTitle: item.title, accessToken: token)
             createdCode = created.invite_code; roomID = created.room_id
         } catch { self.error = error.localizedDescription }
