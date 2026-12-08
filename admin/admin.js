@@ -2765,7 +2765,7 @@
     var subject = el('input', { type: 'text', placeholder: 'عنوان الإشعار', maxlength: 120 });
     var body = el('textarea', { placeholder: 'نص الإشعار', rows: 3, maxlength: 800 });
     var segment = el('select');
-    [['all','كل المشتركين النشطين'],['expiring','اشتراكات تنتهي خلال 30 يومًا']].forEach(function (v) { segment.append(el('option', { value: v[0] }, v[1])); });
+    [['all','كل الحسابات'],['active','المشتركون النشطون'],['expiring','اشتراكات تنتهي خلال 30 يومًا'],['expired','اشتراكات منتهية']].forEach(function (v) { segment.append(el('option', { value: v[0] }, v[1])); });
     var send = el('button', { class: 'btn btn-gold', type: 'button' }, 'إرسال الإشعار');
     var status = el('p', { class: 'form-hint' }, 'سيُحفظ الإشعار في صندوق إشعارات الحسابات المستهدفة.');
     form.append(el('label', { class: 'field' }, el('span', null, 'العنوان'), subject));
@@ -2777,11 +2777,13 @@
       if (!t || !b) { status.textContent = 'أدخل العنوان والرسالة أولاً.'; return; }
       send.disabled = true; status.textContent = 'جارٍ تجهيز قائمة المستلمين…';
       try {
-        var query = 'select=user_id&is_active=eq.true&limit=1000';
+        var query = 'select=user_id&limit=1000';
+        if (segment.value === 'active') query += '&is_active=eq.true';
         if (segment.value === 'expiring') {
           var now = new Date(), end = new Date(now.getTime() + 30 * 86400000);
-          query += '&expires_at=gte.' + encodeURIComponent(now.toISOString()) + '&expires_at=lte.' + encodeURIComponent(end.toISOString());
+          query += '&is_active=eq.true&expires_at=gte.' + encodeURIComponent(now.toISOString()) + '&expires_at=lte.' + encodeURIComponent(end.toISOString());
         }
+        if (segment.value === 'expired') query += '&expires_at=lte.' + encodeURIComponent(new Date().toISOString());
         var accounts = await restList('aseel_customer_accounts', query);
         var recipients = Array.from(new Set((accounts || []).map(function (x) { return x.user_id; }).filter(Boolean)));
         for (var i = 0; i < recipients.length; i += 40) {
