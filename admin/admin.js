@@ -2824,6 +2824,51 @@
         stats.append(el('article', { class: 'kpi' }, el('span', { class: 'kpi-label' }, pair[0]), el('strong', { class: 'kpi-value' }, formatNumber(pair[1]))));
       });
       summary.append(stats); grid.append(summary);
+      var manage = el('section', { class: 'card' });
+      manage.append(el('header', { class: 'card-head' }, el('h3', null, 'إدارة الاشتراكات وتواريخ الانتهاء')));
+      var manageWrap = el('div', { style: 'overflow:auto' });
+      var manageTable = el('table', { class: 'data-table' });
+      var manageHead = el('thead', null, el('tr', null,
+        el('th', null, 'اسم المستخدم'), el('th', null, 'الحالة'), el('th', null, 'تاريخ الانتهاء'), el('th', null, 'إجراء')));
+      var manageBody = el('tbody');
+      accounts.slice(0, 100).forEach(function (account) {
+        var row = el('tr');
+        row.append(el('td', null, account.username || account.user_id));
+        var stateCell = el('td', null, account.is_active ? 'نشط' : 'موقوف');
+        var dateInput = el('input', { type: 'date', value: account.expires_at ? account.expires_at.slice(0,10) : '' });
+        var saveDate = el('button', { class: 'btn btn-ghost btn-sm', type: 'button' }, 'حفظ التاريخ');
+        var toggle = el('button', { class: account.is_active ? 'btn btn-ghost btn-sm' : 'btn btn-gold btn-sm', type: 'button' }, account.is_active ? 'إيقاف' : 'تفعيل');
+        saveDate.addEventListener('click', async function () {
+          if (!dateInput.value) { toast('حدد تاريخ الانتهاء أولاً.', 'error'); return; }
+          saveDate.disabled = true;
+          try {
+            await api('aseel_customer_accounts?user_id=eq.' + encodeURIComponent(account.user_id), {
+              method: 'PATCH', body: { expires_at: new Date(dateInput.value + 'T23:59:59').toISOString() },
+              headers: { Prefer: 'return=minimal' }
+            });
+            toast('تم تحديث تاريخ انتهاء الاشتراك.', 'success');
+          } catch (err) { toast(describeError(err), 'error'); }
+          finally { saveDate.disabled = false; }
+        });
+        toggle.addEventListener('click', async function () {
+          toggle.disabled = true;
+          try {
+            account.is_active = !account.is_active;
+            await api('aseel_customer_accounts?user_id=eq.' + encodeURIComponent(account.user_id), {
+              method: 'PATCH', body: { is_active: account.is_active },
+              headers: { Prefer: 'return=minimal' }
+            });
+            stateCell.textContent = account.is_active ? 'نشط' : 'موقوف';
+            toggle.textContent = account.is_active ? 'إيقاف' : 'تفعيل';
+            toast('تم تحديث حالة الاشتراك.', 'success');
+          } catch (err) { account.is_active = !account.is_active; toast(describeError(err), 'error'); }
+          finally { toggle.disabled = false; }
+        });
+        var actions = el('div', { style: 'display:flex;gap:8px;align-items:center;min-width:260px' }, dateInput, saveDate, toggle);
+        row.append(stateCell, el('td', null, actions)); manageBody.append(row);
+      });
+      manageTable.append(manageHead, manageBody); manageWrap.append(manageTable); manage.append(manageWrap);
+      grid.append(manage);
     }).catch(function (err) {
       if (token !== state.loadToken) return;
       grid.replaceChildren(errorCard(describeError(err), renderAnalytics));
