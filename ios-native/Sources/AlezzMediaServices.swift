@@ -11,9 +11,9 @@ enum AlezzNotifications {
         } catch { return false }
     }
 
-    static func compareAndNotify(items: [CatalogItem]) {
+    static func compareAndNotify(items: [CatalogItem], episodes: [CatalogEpisode]) {
         let defaults = UserDefaults.standard
-        let current = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.title) })
+        let current = Dictionary(uniqueKeysWithValues: items.map { ("item:\($0.id)", $0.title) } + episodes.map { ("episode:\($0.id)", "\($0.title)") })
         let key = "alezz_catalog_snapshot_v1"
         guard let data = defaults.data(forKey: key),
               let previous = try? JSONDecoder().decode([String: String].self, from: data) else {
