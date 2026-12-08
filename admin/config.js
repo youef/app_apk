@@ -320,6 +320,7 @@
   /* ---------- sections (sidebar order) ---------- */
   var SECTIONS = [
     { id: 'dashboard', label: 'لوحة التحكم', title: 'لوحة التحكم', subtitle: 'نظرة عامة على مكتبة العز TV', icon: 'dashboard', tables: [] },
+    { id: 'analytics', label: 'تحليلات المشاهدة', title: 'تحليلات المشاهدة والاشتراكات', subtitle: 'الأكثر مشاهدة والتوقفات وأعطال البث والإشعارات', icon: 'play', tables: [] },
     { id: 'movies', label: 'الأفلام', title: 'مكتبة الأفلام', subtitle: 'إدارة الأفلام والجودات وحالة النشر', icon: 'film', tables: [MOVIES] },
     { id: 'series', label: 'المسلسلات', title: 'المسلسلات', subtitle: 'إدارة المسلسلات وبياناتها', icon: 'tv', tables: [SERIES] },
     { id: 'seasons', label: 'المواسم والحلقات', title: 'المواسم والحلقات', subtitle: 'تنظيم المواسم وإضافة الحلقات', icon: 'layers', tables: [SEASONS, EPISODES] },
