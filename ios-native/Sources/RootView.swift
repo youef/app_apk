@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import Kingfisher
+import UIKit
 
 private enum Cinema {
     static let bg = Color(red: 0.025, green: 0.028, blue: 0.038)
@@ -13,6 +14,90 @@ private enum Cinema {
     static let stroke = Color.white.opacity(0.085)
 }
 
+
+private struct AlezzBrandMark: View {
+    var size: CGFloat = 48
+    var watermark = false
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color(red: 0.42, green: 0.025, blue: 0.075), Color(red: 0.10, green: 0.025, blue: 0.045), Cinema.bg],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ))
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .stroke(Cinema.gold.opacity(watermark ? 0.62 : 0.78), lineWidth: max(1, size * 0.018))
+            Circle()
+                .stroke(Cinema.gold.opacity(0.25), lineWidth: max(1, size * 0.025))
+                .frame(width: size * 0.70, height: size * 0.70)
+            Image(systemName: "play.fill")
+                .font(.system(size: size * 0.36, weight: .black))
+                .foregroundStyle(LinearGradient(colors: [.white, Cinema.gold], startPoint: .top, endPoint: .bottom))
+                .offset(x: size * 0.025)
+            Image(systemName: "sparkles")
+                .font(.system(size: size * 0.20, weight: .bold))
+                .foregroundStyle(Cinema.gold)
+                .offset(x: size * 0.30, y: -size * 0.29)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: watermark ? .clear : Cinema.red.opacity(0.24), radius: size * 0.18, y: size * 0.08)
+        .accessibilityLabel("شعار العز TV")
+        .accessibilityAddTraits(.isImage)
+    }
+}
+
+private final class AlezzVideoWatermark: UIView {
+    private let playIcon = UIImageView(image: UIImage(systemName: "play.fill"))
+    private let sparkleIcon = UIImageView(image: UIImage(systemName: "sparkles"))
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(red: 0.20, green: 0.025, blue: 0.055, alpha: 0.78)
+        layer.cornerRadius = 13
+        layer.borderWidth = 1
+        layer.borderColor = UIColor(red: 0.91, green: 0.72, blue: 0.42, alpha: 0.82).cgColor
+        layer.masksToBounds = true
+
+        let ring = UIView()
+        ring.translatesAutoresizingMaskIntoConstraints = false
+        ring.layer.cornerRadius = 15
+        ring.layer.borderWidth = 1
+        ring.layer.borderColor = UIColor(red: 0.91, green: 0.72, blue: 0.42, alpha: 0.28).cgColor
+        addSubview(ring)
+
+        playIcon.translatesAutoresizingMaskIntoConstraints = false
+        playIcon.tintColor = UIColor(red: 0.98, green: 0.87, blue: 0.63, alpha: 1)
+        playIcon.contentMode = .scaleAspectFit
+        playIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17, weight: .black)
+        addSubview(playIcon)
+
+        sparkleIcon.translatesAutoresizingMaskIntoConstraints = false
+        sparkleIcon.tintColor = UIColor(red: 0.91, green: 0.72, blue: 0.42, alpha: 1)
+        sparkleIcon.contentMode = .scaleAspectFit
+        sparkleIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+        addSubview(sparkleIcon)
+
+        NSLayoutConstraint.activate([
+            ring.centerXAnchor.constraint(equalTo: centerXAnchor),
+            ring.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ring.widthAnchor.constraint(equalToConstant: 30),
+            ring.heightAnchor.constraint(equalToConstant: 30),
+            playIcon.centerXAnchor.constraint(equalTo: centerXAnchor, constant: 1),
+            playIcon.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 1),
+            playIcon.widthAnchor.constraint(equalToConstant: 17),
+            playIcon.heightAnchor.constraint(equalToConstant: 17),
+            sparkleIcon.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            sparkleIcon.rightAnchor.constraint(equalTo: rightAnchor, constant: -5),
+            sparkleIcon.widthAnchor.constraint(equalToConstant: 10),
+            sparkleIcon.heightAnchor.constraint(equalToConstant: 10)
+        ])
+        isAccessibilityElement = true
+        accessibilityLabel = "العز TV"
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
 
 private struct CinemaCachedImage: View {
     let url: URL?
@@ -118,13 +203,7 @@ struct RootView: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text("العز").font(.system(size: 30, weight: .black, design: .rounded))
-                    Text("TV").font(.system(size: 12, weight: .black)).foregroundStyle(Cinema.red).offset(y: 7)
-                }.foregroundStyle(.white)
-                Text("ENTERTAINMENT").font(.system(size: 7, weight: .heavy)).tracking(3.2).foregroundStyle(Cinema.muted)
-            }
+            AlezzBrandMark(size: 46)
             Spacer()
             headerButton("magnifyingglass", label: "بحث") { selectedTab = 5 }
             headerButton("person.crop.circle", label: "الملف الشخصي") { showProfile = true }
@@ -506,10 +585,7 @@ struct LoginView: View {
                     ZStack {
                         Circle().fill(Cinema.red.opacity(0.10)).frame(width: 132, height: 132)
                         Circle().stroke(Cinema.gold.opacity(0.22), lineWidth: 1).frame(width: 116, height: 116)
-                        VStack(spacing: 0) {
-                            Text("العز").font(.system(size: 48, weight: .black, design: .rounded)).foregroundStyle(.white)
-                            Text("TV").font(.system(size: 10, weight: .black)).tracking(4).foregroundStyle(Cinema.gold)
-                        }
+                        AlezzBrandMark(size: 92)
                     }
                     .padding(.bottom, 22)
                     Text("عالمك الترفيهي يبدأ هنا")
@@ -1233,6 +1309,20 @@ struct VideoController: UIViewControllerRepresentable {
         controller.player = player
         controller.allowsPictureInPicturePlayback = true
         controller.showsPlaybackControls = true
+
+        let watermark = AlezzVideoWatermark()
+        watermark.translatesAutoresizingMaskIntoConstraints = false
+        watermark.isUserInteractionEnabled = false
+        watermark.alpha = 0.92
+        controller.contentOverlayView?.addSubview(watermark)
+        if let overlay = controller.contentOverlayView {
+            NSLayoutConstraint.activate([
+                watermark.leftAnchor.constraint(equalTo: overlay.leftAnchor, constant: 18),
+                watermark.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 18),
+                watermark.widthAnchor.constraint(equalToConstant: 46),
+                watermark.heightAnchor.constraint(equalToConstant: 46)
+            ])
+        }
         player.play()
         return controller
     }
