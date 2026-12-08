@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import AVKit
 
 
 struct ViewerProfileRecord: Decodable, Identifiable {
@@ -179,7 +180,7 @@ struct WatchPartyHubView: View {
             .padding()
             .navigationTitle("المتابعة الجماعية")
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
-            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id) }
+            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, items: items) }
         }
     }
     private func createRoom() async {
@@ -203,6 +204,8 @@ private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { 
 struct WatchPartyRoomView: View {
     @ObservedObject var session: SessionStore
     let roomID: String
+    let items: [CatalogItem]
+    @State private var player: AVPlayer?
     @State private var room: WatchRoomRecord?
     @State private var messages: [WatchRoomMessage] = []
     @State private var draft = ""
@@ -213,6 +216,7 @@ struct WatchPartyRoomView: View {
     var body: some View {
         VStack(spacing: 12) {
             if let room {
+                if let player { VideoPlayer(player: player).frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 16)) }
                 Text(room.title).font(.title3.bold())
                 Text(room.item_title).font(.headline)
                 HStack {
@@ -220,6 +224,12 @@ struct WatchPartyRoomView: View {
                     Spacer()
                     Text("المزامنة: \(room.state_version)")
                 }.font(.caption).foregroundColor(.secondary)
+            }
+            if let room, room.host_user_id == session.currentUserID {
+                HStack {
+                    Button { player?.play(); Task { await publishPlayback(true) } } label: { Label("تشغيل للجميع", systemImage: "play.fill") }.buttonStyle(.borderedProminent)
+                    Button { player?.pause(); Task { await publishPlayback(false) } } label: { Label("إيقاف للجميع", systemImage: "pause.fill") }.buttonStyle(.bordered)
+                }
             }
             Text("المحادثة الكتابية").font(.headline)
             ScrollView {
@@ -254,6 +264,31 @@ struct WatchPartyRoomView: View {
             async let r = Backend.shared.watchRoom(id: roomID, accessToken: token)
             async let m = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
             room = try await r; messages = try await m
+            if let current = room, let item = items.first(where: { $0.id == current.item_id }), let url = item.playableURL {
+                if player == nil { player = AVPlayer(url: url) }
+                if current.host_user_id == session.currentUserID, let player {
+                    let seconds = player.currentTime().seconds
+                    if seconds.isFinite {
+                        try? await Backend.shared.updateWatchRoom(roomID: roomID, positionMS: Int64(max(0, seconds * 1000)), playing: player.timeControlStatus == .playing, rate: 1, accessToken: token)
+                    }
+                } else if let player {
+                    let target = Double(current.playback_position_ms) / 1000
+                    let seconds = player.currentTime().seconds
+                    if seconds.isFinite && abs(seconds - target) > 2 { player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) }
+                    if current.is_playing && player.timeControlStatus != .playing { player.play() }
+                    if !current.is_playing && player.timeControlStatus == .playing { player.pause() }
+                }
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+    private func publishPlayback(_ playing: Bool) async {
+        guard let room, room.host_user_id == session.currentUserID else { return }
+        do {
+            let token = try await session.validAccessToken()
+            let seconds = player?.currentTime().seconds ?? 0
+            let position = seconds.isFinite ? Int64(max(0, seconds * 1000)) : 0
+            try await Backend.shared.updateWatchRoom(roomID: roomID, positionMS: position, playing: playing, rate: 1, accessToken: token)
+            await refresh()
         } catch { self.error = error.localizedDescription }
     }
     private func send() async {
