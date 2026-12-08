@@ -24,7 +24,6 @@ struct WatchRoomRecord: Decodable, Identifiable {
     let state_version: Int64
     let status: String
     let expires_at: String
-    var isHost: Bool { false }
 }
 struct WatchRoomMessage: Decodable, Identifiable {
     let id: String
@@ -142,6 +141,10 @@ struct ViewerProfilesView: View {
 struct WatchPartyHubView: View {
     @ObservedObject var session: SessionStore
     let items: [CatalogItem]
+    let episodes: [CatalogEpisode]
+    let seriesIDs: Set<String>
+    let channelIDs: Set<String>
+    @State private var selectedType = "movie"
     let seriesIDs: Set<String>
     let channelIDs: Set<String>
     @State private var selectedItemID = ""
@@ -159,9 +162,25 @@ struct WatchPartyHubView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("أنشئ غرفة خاصة").font(.headline)
                     TextField("اسم الجلسة", text: $roomTitle).textFieldStyle(.roundedBorder)
-                    Picker("المحتوى", selection: $selectedItemID) {
-                        Text("اختر فيلمًا أو مسلسلًا أو بثًا مباشرًا").tag("")
-                        ForEach(items) { item in Text(item.title).tag(item.id) }
+                    Picker("نوع المحتوى", selection: $selectedType) {
+                        Text("فيلم").tag("movie")
+                        Text("مسلسل").tag("series")
+                        Text("حلقة من مسلسل").tag("episode")
+                        Text("بث مباشر").tag("channel")
+                    }.pickerStyle(.segmented)
+                    Picker("اختر المحتوى", selection: $selectedItemID) {
+                        Text("اختر المحتوى").tag("")
+                        if selectedType == "episode" {
+                            ForEach(episodes.filter { $0.playableURL != nil }) { episode in Text(episode.title).tag(episode.id) }
+                        } else {
+                            ForEach(items.filter { item in
+                                switch selectedType {
+                                case "series": return seriesIDs.contains(item.id)
+                                case "channel": return channelIDs.contains(item.id)
+                                default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id)
+                                }
+                            }) { item in Text(item.title).tag(item.id) }
+                        }
                     }.pickerStyle(.menu)
                     Button { Task { await createRoom() } } label: { Label("إنشاء غرفة ودعوة الأصدقاء", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy)
@@ -201,6 +220,7 @@ struct WatchPartyHubView: View {
         catch { self.error = error.localizedDescription }
     }
 }
+private struct RoomPlayerSelection: Identifiable { let id = UUID(); let url: URL; let title: String; let contentID: String; let isHost: Bool }
 private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { self.id = id } }
 
 struct WatchPartyRoomView: View {
@@ -221,6 +241,13 @@ struct WatchPartyRoomView: View {
                 if let player { VideoPlayer(player: player).frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 16)) }
                 Text(room.title).font(.title3.bold())
                 Text(room.item_title).font(.headline)
+                if let mediaURL = playableURL(for: room) {
+                    Button { playerSelection = RoomPlayerSelection(url: mediaURL, title: room.item_title, contentID: room.item_id, isHost: room.host_user_id == session.currentUserID) } label: {
+                        Label("ابدأ المشاهدة مع المجموعة", systemImage: "play.fill").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent)
+                } else {
+                    Text("هذا المسلسل لا يملك رابط تشغيل مباشر. اختر حلقة من نوع «حلقة من مسلسل» عند إنشاء الغرفة.").font(.footnote).foregroundColor(.secondary)
+                }
                 HStack {
                     Label(room.is_playing ? "قيد التشغيل" : "متوقف", systemImage: room.is_playing ? "play.fill" : "pause.fill")
                     Spacer()
@@ -259,6 +286,15 @@ struct WatchPartyRoomView: View {
             }
         }
         .onDisappear { polling = false }
+        .fullScreenCover(item: $playerSelection) { selection in
+            NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID,
+                nextURL: nil, nextTitle: nil, watchRoomID: roomID,
+                watchRoomHost: selection.isHost, watchRoomSession: session)
+        }
+    }
+    private func playableURL(for room: WatchRoomRecord) -> URL? {
+        if room.item_type == "episode" { return episodes.first(where: { $0.id == room.item_id })?.playableURL }
+        return items.first(where: { $0.id == room.item_id })?.playableURL
     }
     private func refresh() async {
         do {
