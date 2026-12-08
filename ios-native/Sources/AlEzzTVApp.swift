@@ -4,17 +4,50 @@ import SwiftUI
 struct AlEzzTVApp: App {
     @StateObject private var session = SessionStore()
     @StateObject private var catalog = CatalogStore()
+    @State private var showSplash = true
+    @State private var logoVisible = false
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(session)
-                .environmentObject(catalog)
-                .environment(\.layoutDirection, .rightToLeft)
-                .task {
-                    await session.restoreSession()
-                    if session.isSignedIn { await catalog.refresh(using: session) }
+            ZStack {
+                RootView()
+                    .environmentObject(session)
+                    .environmentObject(catalog)
+                    .environment(\.layoutDirection, .rightToLeft)
+                if showSplash {
+                    ZStack {
+                        LinearGradient(colors: [Color(red: 0.025, green: 0.028, blue: 0.038), Color(red: 0.10, green: 0.015, blue: 0.035)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .ignoresSafeArea()
+                        Circle().fill(Color(red: 0.91, green: 0.055, blue: 0.16).opacity(0.13))
+                            .frame(width: 260, height: 260).blur(radius: 55)
+                        VStack(spacing: 18) {
+                            Image("AlEzzLogo")
+                                .resizable().scaledToFit().frame(width: 156, height: 156)
+                                .scaleEffect(logoVisible ? 1 : 0.72)
+                                .opacity(logoVisible ? 1 : 0)
+                                .shadow(color: Color(red: 0.91, green: 0.055, blue: 0.16).opacity(0.45), radius: 28, y: 8)
+                            Text("العز TV")
+                                .font(.system(size: 28, weight: .black, design: .rounded))
+                                .foregroundStyle(.white)
+                                .opacity(logoVisible ? 1 : 0)
+                                .offset(y: logoVisible ? 0 : 12)
+                            Text("عالمك الترفيهي")
+                                .font(.system(size: 11, weight: .semibold)).tracking(3)
+                                .foregroundStyle(Color(red: 0.91, green: 0.72, blue: 0.42))
+                                .opacity(logoVisible ? 1 : 0)
+                        }
+                    }
+                    .transition(.opacity)
+                    .zIndex(10)
                 }
+            }
+            .task {
+                withAnimation(.spring(response: 0.85, dampingFraction: 0.78)) { logoVisible = true }
+                await session.restoreSession()
+                if session.isSignedIn { await catalog.refresh(using: session) }
+                try? await Task.sleep(nanoseconds: 1_650_000_000)
+                withAnimation(.easeOut(duration: 0.55)) { showSplash = false }
+            }
         }
     }
 }
