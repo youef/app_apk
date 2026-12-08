@@ -48,7 +48,8 @@ extension Backend {
     func createWatchRoom(title: String, itemType: String, itemID: String, itemTitle: String, accessToken: String) async throws -> CreatedWatchRoom {
         let body = try JSONSerialization.data(withJSONObject: ["p_title":title,"p_item_type":itemType,"p_item_id":itemID,"p_item_title":itemTitle])
         let data = try await request(path: "rest/v1/rpc/aseel_create_watch_room", method: "POST", token: accessToken, body: body)
-        return try JSONDecoder().decode([CreatedWatchRoom].self, from: data).first ?? { throw BackendError.badResponse }()
+        guard let created = try JSONDecoder().decode([CreatedWatchRoom].self, from: data).first else { throw BackendError.badResponse }
+        return created
     }
     func joinWatchRoom(code: String, accessToken: String) async throws -> String {
         let body = try JSONSerialization.data(withJSONObject: ["p_invite_code":code])
