@@ -379,7 +379,6 @@ struct SettingsView: View {
     let onRefresh: () -> Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage("alezz_dark_mode") private var darkMode = true
-    @State private var notificationsEnabled = true
 
     var body: some View {
         NavigationView {
@@ -402,19 +401,6 @@ struct SettingsView: View {
                         }
                         .padding(16)
                         Divider().overlay(.white.opacity(0.06)).padding(.horizontal, 16)
-                        HStack(spacing: 12) {
-                            Image(systemName: "bell.badge.fill")
-                                .font(.title3).foregroundStyle(Cinema.red)
-                                .frame(width: 42, height: 42)
-                                .background(Cinema.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Text("التنبيهات").font(.headline).foregroundStyle(.white)
-                                Text("إعداد تفضيلات التنبيهات").font(.caption).foregroundStyle(Cinema.muted)
-                            }
-                            Spacer()
-                            Toggle("التنبيهات", isOn: $notificationsEnabled).labelsHidden().tint(Cinema.red)
-                        }
-                        .padding(16)
                         Divider().overlay(.white.opacity(0.06)).padding(.horizontal, 16)
                         Button(action: onRefresh) {
                             HStack(spacing: 12) {
