@@ -187,7 +187,8 @@ struct RootView: View {
                        episodesFor: { catalog.episodes(for: $0) },
                        isFavorite: Binding(get: { favorites.contains(item.id) },
                                            set: { setFavorite(item.id, enabled: $0) }),
-                       toggleFavorite: { toggleFavorite(item.id) })
+                       toggleFavorite: { toggleFavorite(item.id) },
+                       onPlaybackStarted: { recordContinueWatching(item.id) })
         }
     }
 
@@ -1084,6 +1085,7 @@ struct ProfileView: View {
 
 struct DetailView: View {
     let item: CatalogItem
+    let onPlaybackStarted: (String) -> Void
     let seasons: [CatalogSeason]
     let episodesFor: (CatalogSeason) -> [CatalogEpisode]
     @Binding var isFavorite: Bool
@@ -1214,7 +1216,10 @@ struct DetailView: View {
     private var actionPanel: some View {
         VStack(spacing: 10) {
             if let url = item.playableURL {
-                Button { playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: item.title) } label: {
+                Button {
+                    onPlaybackStarted(item.id)
+                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: item.title)
+                } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "play.fill")
                         Text(item.isChannel ? "شاهد البث الآن" : "ابدأ المشاهدة")
@@ -1304,6 +1309,7 @@ struct DetailView: View {
         HStack(spacing: 9) {
             Button {
                 if let url = episode.playableURL {
+                    onPlaybackStarted(item.id)
                     playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title)
                 }
             } label: {
