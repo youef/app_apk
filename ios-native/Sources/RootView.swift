@@ -1580,11 +1580,9 @@ struct NativePlayerView: View {
                     Text(isLive ? "بث مباشر" : "العز TV").font(.caption2.weight(.semibold))
                         .foregroundStyle(isLive ? Color.red : Color.white.opacity(0.65))
                 }
-                if !isLive {
-                    Button { isLocked = true; controlsVisible = false } label: {
-                        Image(systemName: "lock.fill").font(.title3).foregroundStyle(.white)
-                            .padding(10).background(.ultraThinMaterial, in: Circle())
-                    }
+                Button { isLocked = true; controlsVisible = false } label: {
+                    Image(systemName: "lock.fill").font(.title3).foregroundStyle(.white)
+                        .padding(10).background(.ultraThinMaterial, in: Circle())
                 }
             }
             .padding(.horizontal, 18).padding(.top, 18)
@@ -1636,27 +1634,34 @@ struct NativePlayerView: View {
                     .background(.ultraThinMaterial, in: Capsule())
                 }
                 HStack(spacing: 10) {
-                    Menu {
-                        Button("تلقائي") { player?.currentItem?.preferredPeakBitRate = 0 }
-                        Button("جودة منخفضة") { player?.currentItem?.preferredPeakBitRate = 1_000_000 }
-                        Button("جودة متوسطة") { player?.currentItem?.preferredPeakBitRate = 2_500_000 }
-                        Button("جودة عالية") { player?.currentItem?.preferredPeakBitRate = 5_000_000 }
-                        Button("جودة فائقة") { player?.currentItem?.preferredPeakBitRate = 8_000_000 }
-                    } label: { Label("الجودة", systemImage: "4k.tv") }
-                    Menu {
-                        Button("إيقاف الترجمة") { selectMedia(nil, characteristic: .legible) }
-                        ForEach(Array(mediaOptions(.legible).enumerated()), id: \.offset) { pair in
-                            Button(pair.element.displayName) { selectMedia(pair.element, characteristic: .legible) }
-                        }
-                    } label: { Label("الترجمة", systemImage: "captions.bubble") }
-                    Menu {
-                        ForEach(Array(mediaOptions(.audible).enumerated()), id: \.offset) { pair in
-                            Button(pair.element.displayName) { selectMedia(pair.element, characteristic: .audible) }
-                        }
-                    } label: { Label("الصوت", systemImage: "waveform") }
+                    if !isLive {
+                        Menu {
+                            Button("تلقائي") { player?.currentItem?.preferredPeakBitRate = 0 }
+                            Button("جودة منخفضة") { player?.currentItem?.preferredPeakBitRate = 1_000_000 }
+                            Button("جودة متوسطة") { player?.currentItem?.preferredPeakBitRate = 2_500_000 }
+                            Button("جودة عالية") { player?.currentItem?.preferredPeakBitRate = 5_000_000 }
+                            Button("جودة فائقة") { player?.currentItem?.preferredPeakBitRate = 8_000_000 }
+                        } label: { Label("الجودة", systemImage: "4k.tv") }
+                    }
+                    if !mediaOptions(.legible).isEmpty {
+                        Menu {
+                            Button("إيقاف الترجمة") { selectMedia(nil, characteristic: .legible) }
+                            ForEach(Array(mediaOptions(.legible).enumerated()), id: \.offset) { pair in
+                                Button(pair.element.displayName) { selectMedia(pair.element, characteristic: .legible) }
+                            }
+                        } label: { Label("الترجمة", systemImage: "captions.bubble") }
+                    }
+                    if !mediaOptions(.audible).isEmpty {
+                        Menu {
+                            ForEach(Array(mediaOptions(.audible).enumerated()), id: \.offset) { pair in
+                                Button(pair.element.displayName) { selectMedia(pair.element, characteristic: .audible) }
+                            }
+                        } label: { Label("الصوت", systemImage: "waveform") }
+                    }
                 }
                 .font(.caption.weight(.bold)).foregroundStyle(.white)
-                .padding(.horizontal, 14).padding(.vertical, 10).background(.ultraThinMaterial, in: Capsule())
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
             }
             .padding(.horizontal, 16).padding(.bottom, 22)
         }
