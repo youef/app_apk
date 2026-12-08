@@ -1781,7 +1781,7 @@ struct NativePlayerView: View {
                         lastRoomVersion = room.state_version
                         let target = Double(room.playback_position_ms) / 1000.0
                         if abs(currentSeconds - target) > 2.0 {
-                            player?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                            await player?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
                             currentSeconds = target
                         }
                         if room.is_playing { player?.play() } else { player?.pause() }
