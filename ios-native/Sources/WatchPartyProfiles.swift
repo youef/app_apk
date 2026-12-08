@@ -38,6 +38,17 @@ struct CreatedWatchRoom: Decodable {
 }
 
 extension Backend {
+    func recordWatchProgress(itemType: String, itemID: String, episodeID: String?, profileID: String?, positionMS: Int64, durationMS: Int64, completed: Bool, accessToken: String) async throws {
+        let payload: [String: Any] = [
+            "p_item_type": itemType, "p_item_id": itemID,
+            "p_episode_id": episodeID as Any? ?? NSNull(),
+            "p_profile_id": profileID as Any? ?? NSNull(),
+            "p_position_ms": max(0, positionMS), "p_duration_ms": max(0, durationMS),
+            "p_completed": completed
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await request(path: "rest/v1/rpc/aseel_record_watch_progress", method: "POST", token: accessToken, body: body)
+    }
     func recordWatchStart(userID: String, profileID: String?, itemType: String, itemID: String, durationMS: Int64, accessToken: String) async throws {
         var payload: [String: Any] = ["user_id": userID, "item_type": itemType, "item_id": itemID,
                                       "position_ms": 0, "duration_ms": max(0, durationMS),
@@ -317,7 +328,9 @@ struct WatchPartyRoomView: View {
         .fullScreenCover(item: $playerSelection) { selection in
             NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID,
                 nextURL: nil, nextTitle: nil, watchRoomID: roomID,
-                watchRoomHost: selection.isHost, watchRoomSession: session)
+                watchRoomHost: selection.isHost, watchRoomSession: session,
+                watchHistorySession: session, watchHistoryItemType: room?.item_type ?? "movie",
+                watchHistoryItemID: room?.item_id, watchHistoryProfileID: UserDefaults.standard.string(forKey: "alezz_active_profile_id"))
         }
     }
     private func playableURL(for room: WatchRoomRecord) -> URL? {
