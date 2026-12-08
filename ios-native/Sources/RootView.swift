@@ -735,7 +735,7 @@ struct DetailView: View {
             HStack(spacing: 12) {
                 AsyncImage(url: episode.artwork ?? item.artwork) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() }
-                    else { Rectangle().fill(Cinema.elevatedFallback).overlay(Image(systemName: "play.fill").foregroundStyle(Cinema.muted)) }
+                    else { Rectangle().fill(Color.elevatedFallback).overlay(Image(systemName: "play.fill").foregroundStyle(Cinema.muted)) }
                 }
                 .frame(width: 104, height: 68)
                 .clipShape(RoundedRectangle(cornerRadius: 11))
