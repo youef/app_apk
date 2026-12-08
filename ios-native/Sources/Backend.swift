@@ -210,7 +210,6 @@ final class Backend {
         }
         return try decoder.decode([CatalogItem].self, from: data)
     }
-}
     
     func seasons(accessToken: String) async throws -> [CatalogSeason] {
         let data = try await relatedTableData("aseel_seasons", accessToken: accessToken,
@@ -230,12 +229,12 @@ final class Backend {
     }
 
     private func relatedTableData(_ table: String, accessToken: String, query: [URLQueryItem]) async throws -> Data {
-        var components = URLComponents(url: BackendConfig.projectURL.appendingPathComponent("rest/v1/\\(table)"), resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: BackendConfig.projectURL.appendingPathComponent("rest/v1/\(table)"), resolvingAgainstBaseURL: false)!
         components.queryItems = query
         var request = URLRequest(url: components.url!)
         request.timeoutInterval = 30
         request.setValue(BackendConfig.publishableKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \\(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -243,3 +242,4 @@ final class Backend {
         }
         return data
     }
+}
