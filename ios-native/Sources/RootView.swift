@@ -199,7 +199,7 @@ struct RootView: View {
             ViewerProfilesView(session: session)
         }
         .sheet(isPresented: $showWatchParty) {
-            WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)))
+            WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)))
         }
         .sheet(isPresented: $showNotifications) { ViewerNotificationsView(session: session) }
     }
@@ -1546,7 +1546,10 @@ private struct EpisodePlayback: Identifiable {
 }
 
 private enum WatchProgress {
-    static func key(_ id: String) -> String { "alezz_watch_seconds_\(id)" }
+    static func key(_ id: String) -> String {
+        let profileID = UserDefaults.standard.string(forKey: "alezz_active_profile_id") ?? ""
+        return profileID.isEmpty ? "alezz_watch_seconds_\(id)" : "alezz_watch_seconds_\(profileID)_\(id)"
+    }
     static func seconds(for id: String) -> Double { UserDefaults.standard.double(forKey: key(id)) }
     static func fraction(for item: CatalogItem) -> CGFloat? {
         guard let minutes = item.duration_minutes, minutes > 0 else { return nil }
