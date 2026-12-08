@@ -268,14 +268,14 @@ struct WatchPartyHubView: View {
                             ForEach(seriesEpisodes) { episode in Text(episode.title).tag(episode.id) }
                         }.pickerStyle(.menu)
                     }
-                    Button { Task { await createRoom() } } label: { Label("إنشاء غرفة ودعوة الأصدقاء", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
+                    Button { Task { await createRoom() } } label: { Label("إنشاء جلسة ومشاركة الرمز", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
                     if let code = createdCode {
                         Text("رمز الدعوة: \(code)").font(.title2.bold()).textSelection(.enabled)
                         HStack {
                             Button("نسخ الرمز") { UIPasteboard.general.string = code }
                             Button("مشاركة الدعوة") {
-                                shareText = "دعوتك لمشاهدة \(roomTitle) معي في العز TV. افتح المتابعة الجماعية وأدخل رمز الدعوة: \(code). يشترط تسجيل الدخول بحساب مشترك نشط."
+                                shareText = "لمتابعة \(roomTitle) على جهاز آخر: افتح العز TV وسجّل الدخول بنفس الحساب المشترك، ثم افتح المتابعة الجماعية وأدخل رمز الجلسة: \(code). لا تحتاج إلى حساب جديد."
                                 showShareSheet = true
                             }.buttonStyle(.borderedProminent)
                         }
