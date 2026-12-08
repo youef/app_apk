@@ -28,6 +28,16 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Prepare official Alezz branding and iPhone app icon
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          bash ../ios/generate-app-icons.sh
+          mkdir -p Resources
+          cp ../web/alizz-tv-transparent.png Resources/AlEzzLogo.png
+          rm -rf Assets.xcassets
+          cp -R ../ios/Assets.xcassets Assets.xcassets
+
       - name: Generate project
         working-directory: ios-native
         run: xcodegen generate
