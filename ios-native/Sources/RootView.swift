@@ -1734,9 +1734,16 @@ struct VideoController: UIViewControllerRepresentable {
     }
 }
 
+private struct DownloadedPlayback: Identifiable {
+    let id: String
+    let url: URL
+    let title: String
+}
+
 struct DownloadsLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var downloads: [AlezzDownloadRecord] = []
+    @State private var selectedDownload: DownloadedPlayback?
 
     private var groupedDownloads: [(String, [AlezzDownloadRecord])] {
         let grouped = Dictionary(grouping: downloads, by: { $0.collectionTitle ?? $0.title })
@@ -1786,6 +1793,17 @@ struct DownloadsLibraryView: View {
                                 }
                                 ForEach(entries) { entry in
                                     HStack(spacing: 12) {
+                                        Button {
+                                            if let url = AlezzDownloads.localURL(for: entry) {
+                                                selectedDownload = DownloadedPlayback(id: entry.id, url: url, title: entry.title)
+                                            }
+                                        } label: {
+                                            Image(systemName: "play.fill")
+                                                .font(.system(size: 13, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 38, height: 38)
+                                                .background(Cinema.red, in: Circle())
+                                        }
                                         Button(role: .destructive) {
                                             AlezzDownloads.delete(entry)
                                             reload()
@@ -1829,6 +1847,9 @@ struct DownloadsLibraryView: View {
         }
         .navigationViewStyle(.stack)
         .environment(\.layoutDirection, .rightToLeft)
+        .fullScreenCover(item: $selectedDownload) { selection in
+            NativePlayerView(url: selection.url, title: selection.title, contentID: selection.id, nextURL: nil, nextTitle: nil)
+        }
         .onAppear(perform: reload)
         .task {
             while !Task.isCancelled {
