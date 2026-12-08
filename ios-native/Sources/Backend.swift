@@ -285,7 +285,7 @@ final class Backend {
         }.sorted { ($0.lastSeenAt ?? .distantPast) > ($1.lastSeenAt ?? .distantPast) }
 
         let account = accounts.first
-        let expiry = account?.expires_at.flatMap(parseISODate)
+        let expiry = account.flatMap { $0.expires_at.flatMap(parseISODate) }
         let active = (account?.is_active ?? true) && (expiry.map { $0 > Date() } ?? true)
         return AccountOverview(username: account?.username ?? "", isActive: active,
                                 expiresAt: expiry,
