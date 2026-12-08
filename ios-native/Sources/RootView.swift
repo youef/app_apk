@@ -197,7 +197,7 @@ struct RootView: View {
                        isFavorite: Binding(get: { favorites.contains(item.id) },
                                            set: { setFavorite(item.id, enabled: $0) }),
                        toggleFavorite: { toggleFavorite(item.id) },
-                       onPlaybackStarted: { recordContinueWatching(item.id) })
+                       onPlaybackStarted: { _ in recordContinueWatching(item.id) })
         }
     }
 
@@ -465,7 +465,7 @@ struct RootView: View {
 
     private var morePage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            pageHeading("المزيد", subtitle: "كل أدوات العز TV في مكان واحد")
+            pageHeading("المزيد", subtitle: "كل أدوات العز TV في مكان واحد", count: 4)
             VStack(spacing: 11) {
                 moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
                 moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
