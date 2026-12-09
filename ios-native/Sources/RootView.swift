@@ -213,7 +213,7 @@ struct RootView: View {
         .sheet(isPresented: $showWatchHistory) {
             ViewerWatchHistoryView(session: session, profileID: activeProfileID, items: allItems, episodes: catalog.episodes)
         }
-        .sheet(isPresented: $showWatchParty) {
+        .sheet(isPresented: $showWatchParty, onDismiss: { pendingWatchInviteCode = nil }) {
             WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)), initialInviteCode: pendingWatchInviteCode)
         }
         .sheet(isPresented: $showNotifications) { ViewerNotificationsView(session: session) }
