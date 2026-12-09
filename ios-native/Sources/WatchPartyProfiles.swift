@@ -370,7 +370,7 @@ struct WatchPartyHubView: View {
                         HStack {
                             Button("نسخ الرمز") { UIPasteboard.general.string = code }
                             Button("مشاركة الدعوة") {
-                                                                shareText = "انضم إلى جلسة \\(roomTitle) في العز TV:\\nalezz://watch-party/join?code=\\(code)\\nرمز الدعوة: \\(code)"
+                                                                                                shareText = "انضم إلى جلسة \(roomTitle) في العز TV:\nalezz://watch-party/join?code=\(code)\nرمز الدعوة: \(code)"
                                 showShareSheet = true
                             }.buttonStyle(.borderedProminent)
                         }
