@@ -323,112 +323,244 @@ struct WatchPartyHubView: View {
         catch { self.error = error.localizedDescription }
     }
 }
-private struct RoomPlayerSelection: Identifiable { let id = UUID(); let url: URL; let title: String; let contentID: String; let isHost: Bool }
-private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { self.id = id } }
-
 struct WatchPartyRoomView: View {
     @ObservedObject var session: SessionStore
     let roomID: String
     let inviteCode: String
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
-    @State private var playerSelection: RoomPlayerSelection?
+    @State private var player: AVPlayer?
     @State private var room: WatchRoomRecord?
     @State private var messages: [WatchRoomMessage] = []
     @State private var draft = ""
     @State private var error: String?
     @State private var busy = false
     @State private var polling = true
+    @State private var lastRoomVersion: Int64 = -1
+
+    private var isHost: Bool { room?.host_user_id == session.currentUserID }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             if let room {
-                Text(room.title).font(.title3.bold())
-                Text(room.item_title).font(.headline)
-                if !inviteCode.isEmpty {
-                    HStack {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("رمز الجلسة").font(.caption).foregroundColor(.secondary)
-                            Text(inviteCode).font(.title3.bold()).textSelection(.enabled)
+                            Text(room.title).font(.headline).lineLimit(1)
+                            Text(room.item_title).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Button { UIPasteboard.general.string = inviteCode } label: {
-                            Label("نسخ الرمز", systemImage: "doc.on.doc")
-                        }.buttonStyle(.bordered)
+                        HStack(spacing: 5) {
+                            Circle().fill(room.is_playing ? Color.green : Color.orange).frame(width: 7, height: 7)
+                            Text(room.is_playing ? "مباشر" : "متوقف").font(.caption.bold())
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Color.secondary.opacity(0.12))
+                        .clipShape(Capsule())
                     }
-                    .padding(10).background(Color.secondary.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 12))
-                    Text("يمكنك إدخال الرمز على جهاز آخر بعد تسجيل الدخول بنفس الحساب المشترك.")
-                        .font(.caption).foregroundColor(.secondary)
-                }
-                if let mediaURL = playableURL(for: room) {
-                    Button { playerSelection = RoomPlayerSelection(url: mediaURL, title: room.item_title, contentID: room.item_id, isHost: room.host_user_id == session.currentUserID) } label: {
-                        Label("ابدأ المشاهدة مع المجموعة", systemImage: "play.fill").frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent)
-                } else {
-                    Text("هذا المسلسل لا يملك رابط تشغيل مباشر. اختر حلقة من نوع «حلقة من مسلسل» عند إنشاء الغرفة.").font(.footnote).foregroundColor(.secondary)
-                }
-                HStack {
-                    Label(room.is_playing ? "قيد التشغيل" : "متوقف", systemImage: room.is_playing ? "play.fill" : "pause.fill")
-                    Spacer()
-                    Text("المزامنة: \(room.state_version)")
-                }.font(.caption).foregroundColor(.secondary)
-            }
-            Text("المحادثة الكتابية").font(.headline)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(messages) { message in
-                        HStack {
-                            Text(message.body).padding(10).background(Color.secondary.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 12))
-                            Spacer(minLength: 0)
+                    if let player {
+                        VideoPlayer(player: player)
+                            .aspectRatio(16 / 9, contentMode: .fit)
+                            .frame(maxWidth: .infinity)
+                            .background(Color.black)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 14).fill(Color.black)
+                            VStack(spacing: 8) {
+                                ProgressView().tint(.white)
+                                Text("جارٍ تجهيز المشاهدة…").font(.caption).foregroundColor(.white.opacity(0.8))
+                            }
+                        }
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.2.fill").foregroundColor(Cinema.red)
+                        Text(isHost ? "أنت مضيف الجلسة" : "متصل بالجلسة").font(.caption.weight(.semibold))
+                        Spacer()
+                        if !inviteCode.isEmpty {
+                            Text("الرمز: \(inviteCode)").font(.caption.monospaced().weight(.bold))
+                            Button {
+                                UIPasteboard.general.string = inviteCode
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                            .accessibilityLabel("نسخ رمز الجلسة")
                         }
                     }
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 2)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+            } else {
+                ProgressView("جارٍ الاتصال بالغرفة…").frame(maxWidth: .infinity).padding()
+            }
+
+            Divider()
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("دردشة المجموعة").font(.headline)
+                    Text("\(messages.count) رسالة").font(.caption2).foregroundColor(.secondary)
+                }
+                Spacer()
+                Label("متزامنة", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.green)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if messages.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: "bubble.left.and.bubble.right")
+                                    .font(.title2).foregroundColor(.secondary)
+                                Text("ابدأوا الحديث أثناء المشاهدة")
+                                    .font(.subheadline).foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity).padding(.top, 28)
+                        }
+                        ForEach(messages) { message in
+                            let mine = message.sender_user_id == session.currentUserID
+                            HStack {
+                                if mine { Spacer(minLength: 42) }
+                                VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
+                                    Text(mine ? "أنت" : "مشارك")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundColor(.secondary)
+                                    Text(message.body)
+                                        .font(.subheadline)
+                                        .foregroundColor(mine ? .white : Color.primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 9)
+                                        .background(mine ? Cinema.red : Color.secondary.opacity(0.13))
+                                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                                }
+                                if !mine { Spacer(minLength: 42) }
+                            }
+                            .id(message.id)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+                .onChange(of: messages.count) { _ in
+                    if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
-            HStack {
-                TextField("اكتب رسالة للمجموعة…", text: $draft).textFieldStyle(.roundedBorder)
-                Button { Task { await send() } } label: { Image(systemName: "paperplane.fill") }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+
+            if let error {
+                Text(error).font(.caption).foregroundColor(.red).padding(.horizontal, 14)
             }
-            if let error { Text(error).font(.caption).foregroundColor(.red) }
-            Text("صوت الفيلم أو الحلقة متزامن بين المشاركين. المحادثة الصوتية بالميكروفون بين الأصدقاء ليست مفعّلة بعد؛ الدردشة النصية ومزامنة التشغيل متاحتان.").font(.footnote).foregroundColor(.secondary)
+
+            HStack(spacing: 10) {
+                TextField("اكتب رسالة للمجموعة…", text: $draft)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.send)
+                    .onSubmit { Task { await send() } }
+                Button { Task { await send() } } label: {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 42, height: 42)
+                        .background(Cinema.red, in: Circle())
+                }
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+                .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy ? 0.5 : 1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color(UIColor.secondarySystemBackground))
         }
-        .padding()
+        .background(Color(UIColor.systemBackground))
         .task {
             while !Task.isCancelled && polling {
                 await refresh()
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
-        .onDisappear { polling = false }
-        .fullScreenCover(item: $playerSelection) { selection in
-            NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID,
-                nextURL: nil, nextTitle: nil, watchRoomID: roomID,
-                watchRoomHost: selection.isHost, watchRoomSession: session,
-                watchHistorySession: session, watchHistoryItemType: room?.item_type ?? "movie",
-                watchHistoryItemID: room?.item_id, watchHistoryProfileID: UserDefaults.standard.string(forKey: "alezz_active_profile_id"),
-                isLiveContent: room?.item_type == "channel")
+        .onDisappear {
+            polling = false
+            player?.pause()
         }
+        .preferredColorScheme(.dark)
     }
+
     private func playableURL(for room: WatchRoomRecord) -> URL? {
-        if room.item_type == "episode" { return episodes.first(where: { $0.id == room.item_id })?.playableURL }
+        if room.item_type == "episode" {
+            return episodes.first(where: { $0.id == room.item_id })?.playableURL
+        }
         return items.first(where: { $0.id == room.item_id })?.playableURL
     }
+
     private func refresh() async {
         do {
             let token = try await session.validAccessToken()
-            async let r = Backend.shared.watchRoom(id: roomID, accessToken: token)
-            async let m = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
-            room = try await r; messages = try await m
-        } catch { self.error = error.localizedDescription }
+            async let fetchedRoom = Backend.shared.watchRoom(id: roomID, accessToken: token)
+            async let fetchedMessages = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
+            let latestRoom = try await fetchedRoom
+            let latestMessages = try await fetchedMessages
+            room = latestRoom
+            messages = latestMessages
+
+            if player == nil, let url = playableURL(for: latestRoom) {
+                let newPlayer = AVPlayer(url: url)
+                player = newPlayer
+                lastRoomVersion = latestRoom.state_version
+                if latestRoom.is_playing { newPlayer.play() }
+            }
+
+            guard let player else { return }
+            if latestRoom.host_user_id == session.currentUserID {
+                let position = player.currentTime().seconds
+                if position.isFinite {
+                    try await Backend.shared.updateWatchRoom(
+                        roomID: roomID,
+                        positionMS: Int64(max(0, position) * 1000),
+                        playing: player.timeControlStatus == .playing,
+                        rate: 1.0,
+                        accessToken: token
+                    )
+                }
+            } else if latestRoom.state_version != lastRoomVersion {
+                lastRoomVersion = latestRoom.state_version
+                let target = Double(latestRoom.playback_position_ms) / 1000.0
+                let current = player.currentTime().seconds
+                if !current.isFinite || abs(current - target) > 2 {
+                    await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                }
+                if latestRoom.is_playing { player.play() } else { player.pause() }
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
+
     private func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        busy = true; defer { busy = false }
-        do { let token = try await session.validAccessToken(); try await Backend.shared.sendWatchRoomMessage(roomID: roomID, userID: session.currentUserID, body: text, accessToken: token); draft = ""; await refresh() }
-        catch { self.error = error.localizedDescription }
+        busy = true
+        defer { busy = false }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.sendWatchRoomMessage(
+                roomID: roomID,
+                userID: session.currentUserID,
+                body: text,
+                accessToken: token
+            )
+            draft = ""
+            await refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
-
 
 struct ViewerNotificationRecord: Decodable, Identifiable {
     let id: String
