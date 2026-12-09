@@ -118,6 +118,7 @@ struct RootView: View {
     @State private var needsProfileSelection = false
     @State private var showWatchHistory = false
     @State private var showWatchParty = false
+    @State private var pendingWatchInviteCode: String?
     @State private var showNotifications = false
     @State private var showUpdateAlert = false
     @AppStorage("alezz_favorites_by_profile_v1") private var favoriteProfileMapData = "{}"
@@ -177,6 +178,14 @@ struct RootView: View {
             if session.isSignedIn { mainScreen } else { LoginView() }
         }
         .background(Cinema.bg.ignoresSafeArea())
+        .onOpenURL { url in
+            guard url.scheme == "alezz", url.host == "watch-party", url.path == "/join",
+                  let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  let code = components.queryItems?.first(where: { $0.name == "code" })?.value,
+                  !code.isEmpty else { return }
+            pendingWatchInviteCode = code.uppercased()
+            showWatchParty = true
+        }
         .preferredColorScheme(darkMode ? .dark : .light)
         .animation(.easeInOut(duration: 0.28), value: darkMode)
         .tint(Cinema.red)
@@ -205,7 +214,7 @@ struct RootView: View {
             ViewerWatchHistoryView(session: session, profileID: activeProfileID, items: allItems, episodes: catalog.episodes)
         }
         .sheet(isPresented: $showWatchParty) {
-            WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)))
+            WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)), initialInviteCode: pendingWatchInviteCode)
         }
         .sheet(isPresented: $showNotifications) { ViewerNotificationsView(session: session) }
     }
