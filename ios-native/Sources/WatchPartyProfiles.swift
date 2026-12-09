@@ -370,7 +370,7 @@ struct WatchPartyHubView: View {
                         HStack {
                             Button("نسخ الرمز") { UIPasteboard.general.string = code }
                             Button("مشاركة الدعوة") {
-                                shareText = "لمتابعة \(roomTitle) على جهاز آخر: افتح العز TV وسجّل الدخول بنفس الحساب المشترك، ثم افتح المتابعة الجماعية وأدخل رمز الجلسة: \(code). لا تحتاج إلى حساب جديد."
+                                                                shareText = "انضم إلى جلسة \\(roomTitle) في العز TV:\\nalezz://watch-party/join?code=\\(code)\\nرمز الدعوة: \\(code)"
                                 showShareSheet = true
                             }.buttonStyle(.borderedProminent)
                         }
