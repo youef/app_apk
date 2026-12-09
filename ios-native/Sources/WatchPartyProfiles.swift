@@ -25,6 +25,66 @@ struct WatchRoomRecord: Decodable, Identifiable {
     let status: String
     let expires_at: String
 }
+
+struct WatchRoomSummary: Decodable, Identifiable {
+    let id: String
+    let host_user_id: String
+    let title: String
+    let item_type: String
+    let item_id: String
+    let item_title: String
+    let playback_position_ms: Int64
+    let is_playing: Bool
+    let playback_rate: Double
+    let state_version: Int64
+    let status: String
+    let expires_at: String
+    let is_host: Bool
+    let member_count: Int
+}
+struct WatchRoomPerson: Decodable, Identifiable {
+    let user_id: String
+    let display_name: String
+    let city: String?
+    let is_host: Bool
+    let is_present: Bool
+    let last_seen_at: String
+    var id: String { user_id }
+}
+
+@MainActor
+final class WatchPartyCityLocator: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published private(set) var city: String?
+    private let manager = CLLocationManager()
+    private let geocoder = CLGeocoder()
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+    func requestCity() {
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
+        default: break
+        }
+    }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
+            manager.requestLocation()
+        }
+    }
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        geocoder.reverseGeocodeLocation(location) { [weak self] places, _ in
+            let place = places?.first
+            let cityName = place?.locality ?? place?.subAdministrativeArea ?? place?.administrativeArea
+            DispatchQueue.main.async { self?.city = cityName }
+        }
+    }
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+}
+
 struct WatchRoomMessage: Decodable, Identifiable {
     let id: String
     let room_id: String
@@ -108,6 +168,37 @@ extension Backend {
     func updateWatchRoom(roomID: String, positionMS: Int64, playing: Bool, rate: Double, accessToken: String) async throws {
         let payload = try JSONSerialization.data(withJSONObject: ["p_room_id":roomID,"p_position_ms":positionMS,"p_is_playing":playing,"p_playback_rate":rate])
         _ = try await request(path: "rest/v1/rpc/aseel_update_watch_room_state", method: "POST", token: accessToken, body: payload)
+    }
+
+    func myWatchRooms(accessToken: String) async throws -> [WatchRoomSummary] {
+        let data = try await request(path: "rest/v1/rpc/aseel_watch_my_rooms", method: "POST", token: accessToken, body: Data("{}".utf8))
+        return try JSONDecoder().decode([WatchRoomSummary].self, from: data)
+    }
+    func watchRoomPeople(id: String, accessToken: String) async throws -> [WatchRoomPerson] {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
+        let data = try await request(path: "rest/v1/rpc/aseel_watch_room_people", method: "POST", token: accessToken, body: body)
+        return try JSONDecoder().decode([WatchRoomPerson].self, from: data)
+    }
+    func watchRoomHeartbeat(id: String, city: String?, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id, "p_city": city as Any? ?? NSNull()])
+        _ = try await request(path: "rest/v1/rpc/aseel_watch_room_heartbeat", method: "POST", token: accessToken, body: body)
+    }
+    func leaveWatchRoom(id: String, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
+        _ = try await request(path: "rest/v1/rpc/aseel_watch_room_leave", method: "POST", token: accessToken, body: body)
+    }
+    func resumeWatchRoom(id: String, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
+        _ = try await request(path: "rest/v1/rpc/aseel_watch_room_resume", method: "POST", token: accessToken, body: body)
+    }
+    func closeWatchRoom(id: String, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
+        _ = try await request(path: "rest/v1/rpc/aseel_watch_room_close", method: "POST", token: accessToken, body: body)
+    }
+    func issueWatchRoomInvite(id: String, accessToken: String) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
+        let data = try await request(path: "rest/v1/rpc/aseel_watch_room_issue_invite", method: "POST", token: accessToken, body: body)
+        return try JSONDecoder().decode(String.self, from: data)
     }
 }
 
@@ -227,6 +318,7 @@ struct WatchPartyHubView: View {
     @State private var createdCode: String?
     @State private var error: String?
     @State private var busy = false
+    @State private var myRooms: [WatchRoomSummary] = []
     @Environment(\.dismiss) private var dismiss
 
     private var seriesEpisodes: [CatalogEpisode] {
@@ -281,6 +373,46 @@ struct WatchPartyHubView: View {
                         }
                     }
                 }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("جلساتي").font(.headline)
+                        Spacer()
+                        Button { Task { await loadMyRooms() } } label: { Image(systemName: "arrow.clockwise") }
+                            .accessibilityLabel("تحديث جلساتي")
+                    }
+                    if myRooms.isEmpty {
+                        Text("لا توجد جلسات مرتبطة بحسابك بعد. ستظهر هنا لتعود إليها حتى بعد إغلاق التطبيق.")
+                            .font(.caption).foregroundColor(.secondary)
+                    } else {
+                        ForEach(myRooms) { saved in
+                            HStack(spacing: 10) {
+                                Image(systemName: saved.status == "active" ? "play.rectangle.fill" : "checkmark.circle")
+                                    .font(.title2).foregroundColor(saved.status == "active" ? .green : .secondary)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(saved.title).font(.subheadline.weight(.bold)).lineLimit(1)
+                                    Text("\(saved.item_title) · \(saved.member_count) مشاهد")
+                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                    Text(saved.status == "active" ? "جلسة مفتوحة" : "جلسة منتهية")
+                                        .font(.caption2).foregroundColor(saved.status == "active" ? .green : .secondary)
+                                }
+                                Spacer()
+                                if saved.status == "active" {
+                                    Button("عودة") { Task { await resume(saved) } }
+                                        .buttonStyle(.borderedProminent)
+                                    if saved.is_host {
+                                        Button {
+                                            Task { await shareInvite(for: saved) }
+                                        } label: { Image(systemName: "square.and.arrow.up") }
+                                            .buttonStyle(.bordered)
+                                            .accessibilityLabel("مشاركة رابط الجلسة")
+                                    }
+                                }
+                            }
+                            .padding(10)
+                            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+                        }
+                    }
+                }
                 Divider()
                 VStack(alignment: .leading, spacing: 10) {
                     Text("افتح الجلسة على جهاز آخر").font(.headline)
@@ -294,6 +426,7 @@ struct WatchPartyHubView: View {
             }
             .padding()
             .navigationTitle("المتابعة الجماعية")
+            .task { await loadMyRooms() }
             .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
@@ -319,8 +452,32 @@ struct WatchPartyHubView: View {
     }
     private func joinRoom() async {
         busy = true; defer { busy = false }
-        do { let token = try await session.validAccessToken(); let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(); roomID = try await Backend.shared.joinWatchRoom(code: code, accessToken: token); activeInviteCode = code }
+        do { let token = try await session.validAccessToken(); let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(); roomID = try await Backend.shared.joinWatchRoom(code: code, accessToken: token); activeInviteCode = code; await loadMyRooms() }
         catch { self.error = error.localizedDescription }
+    }
+    private func loadMyRooms() async {
+        do { let token = try await session.validAccessToken(); myRooms = try await Backend.shared.myWatchRooms(accessToken: token) }
+        catch { self.error = error.localizedDescription }
+    }
+    private func resume(_ saved: WatchRoomSummary) async {
+        busy = true; defer { busy = false }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.resumeWatchRoom(id: saved.id, accessToken: token)
+            activeInviteCode = ""
+            roomID = saved.id
+            await loadMyRooms()
+        } catch { self.error = error.localizedDescription }
+    }
+    private func shareInvite(for saved: WatchRoomSummary) async {
+        do {
+            let token = try await session.validAccessToken()
+            let code = try await Backend.shared.issueWatchRoomInvite(id: saved.id, accessToken: token)
+            let link = "alezz://watch-party/join?code=\(code)"
+            shareText = "انضم إلى جلسة \(saved.title) في العز TV:\n\(link)\nرمز الدعوة الاحتياطي: \(code)"
+            showShareSheet = true
+            activeInviteCode = code
+        } catch { self.error = error.localizedDescription }
     }
 }
 private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { self.id = id } }
@@ -331,203 +488,241 @@ struct WatchPartyRoomView: View {
     let inviteCode: String
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var cityLocator = WatchPartyCityLocator()
     @State private var player: AVPlayer?
     @State private var room: WatchRoomRecord?
     @State private var messages: [WatchRoomMessage] = []
+    @State private var people: [WatchRoomPerson] = []
     @State private var draft = ""
     @State private var error: String?
     @State private var busy = false
-    @State private var polling = true
     @State private var lastRoomVersion: Int64 = -1
+    @State private var showPeople = false
+    @State private var showFullscreen = false
+    @State private var confirmEnd = false
+    @State private var showShareSheet = false
+    @State private var shareText = ""
 
     private var isHost: Bool { room?.host_user_id == session.currentUserID }
+    private var onlineCount: Int { people.filter { $0.is_present }.count }
 
     var body: some View {
         VStack(spacing: 0) {
             if let room {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
+                    HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(room.title).font(.headline).lineLimit(1)
                             Text(room.item_title).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        HStack(spacing: 5) {
-                            Circle().fill(room.is_playing ? Color.green : Color.orange).frame(width: 7, height: 7)
-                            Text(room.is_playing ? "مباشر" : "متوقف").font(.caption.bold())
-                        }
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Color.secondary.opacity(0.12))
-                        .clipShape(Capsule())
+                        Label(room.status == "active" ? (room.is_playing ? "يُعرض الآن" : "متوقف") : "انتهت الجلسة",
+                              systemImage: room.status == "active" ? "dot.radiowaves.left.and.right" : "checkmark.circle")
+                            .font(.caption.bold())
+                            .foregroundColor(room.status == "active" ? .green : .secondary)
                     }
-                    if let player {
-                        VideoPlayer(player: player)
-                            .aspectRatio(16 / 9, contentMode: .fit)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.black)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 14).fill(Color.black)
-                            VStack(spacing: 8) {
-                                ProgressView().tint(.white)
-                                Text("جارٍ تجهيز المشاهدة…").font(.caption).foregroundColor(.white.opacity(0.8))
+                    ZStack(alignment: .topTrailing) {
+                        Group {
+                            if let player {
+                                VideoPlayer(player: player)
+                            } else {
+                                ZStack {
+                                    Color.black
+                                    ProgressView("جارٍ تجهيز المشاهدة…").tint(.white).foregroundColor(.white)
+                                }
                             }
                         }
                         .aspectRatio(16 / 9, contentMode: .fit)
-                    }
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.2.fill").foregroundColor(Color.red)
-                        Text(isHost ? "أنت مضيف الجلسة" : "متصل بالجلسة").font(.caption.weight(.semibold))
-                        Spacer()
-                        if !inviteCode.isEmpty {
-                            Text("الرمز: \(inviteCode)").font(.caption.monospaced().weight(.bold))
-                            Button {
-                                UIPasteboard.general.string = inviteCode
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                            }
-                            .accessibilityLabel("نسخ رمز الجلسة")
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                        Button { showFullscreen = true } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(10)
+                                .background(.black.opacity(0.65), in: Circle())
                         }
+                        .padding(10)
+                        .accessibilityLabel("تكبير الفيديو")
                     }
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 2)
+                    HStack(spacing: 12) {
+                        Button { showPeople = true } label: {
+                            Label("\(onlineCount) من \(people.count) مشاهد", systemImage: "person.2.fill")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.bordered)
+                        Spacer()
+                        if isHost && room.status == "active" {
+                            Button {
+                                Task { await shareRoomInvite() }
+                            } label: { Image(systemName: "square.and.arrow.up") }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("مشاركة رابط الجلسة")
+                            Button(role: .destructive) { confirmEnd = true } label: {
+                                Label("إنهاء", systemImage: "stop.circle")
+                            }.buttonStyle(.bordered)
+                        }
+                        Button { Task { await leaveRoom() } } label: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("مغادرة مؤقتة")
+                    }
+                    if room.status == "active" {
+                        Text("الموقع اختياري: إذا سمحت بالوصول للموقع، ستظهر مدينتك للمشاركين في هذه الجلسة فقط.")
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 12)
-                .padding(.bottom, 10)
+                .padding(.bottom, 9)
             } else {
-                ProgressView("جارٍ الاتصال بالغرفة…").frame(maxWidth: .infinity).padding()
+                ProgressView("جارٍ استعادة الجلسة…").frame(maxWidth: .infinity).padding()
             }
 
             Divider()
-
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("دردشة المجموعة").font(.headline)
                     Text("\(messages.count) رسالة").font(.caption2).foregroundColor(.secondary)
                 }
                 Spacer()
-                Label("متزامنة", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(.green)
+                Label("مزامنة مباشرة", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption2.weight(.semibold)).foregroundColor(.green)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16).padding(.vertical, 9)
 
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if messages.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: "bubble.left.and.bubble.right")
-                                    .font(.title2).foregroundColor(.secondary)
-                                Text("ابدأوا الحديث أثناء المشاهدة")
-                                    .font(.subheadline).foregroundColor(.secondary)
-                            }
-                            .frame(maxWidth: .infinity).padding(.top, 28)
+                            Text("ابدأوا الحديث أثناء المشاهدة")
+                                .font(.subheadline).foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity).padding(.top, 28)
                         }
                         ForEach(messages) { message in
                             let mine = message.sender_user_id == session.currentUserID
+                            let sender = people.first(where: { $0.user_id == message.sender_user_id })?.display_name ?? (mine ? "أنت" : "مشاهد")
                             HStack {
                                 if mine { Spacer(minLength: 42) }
                                 VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-                                    Text(mine ? "أنت" : "مشارك")
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundColor(.secondary)
-                                    Text(message.body)
-                                        .font(.subheadline)
+                                    Text(mine ? "أنت" : sender).font(.caption2.weight(.semibold)).foregroundColor(.secondary)
+                                    Text(message.body).font(.subheadline)
                                         .foregroundColor(mine ? .white : Color.primary)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 9)
+                                        .padding(.horizontal, 12).padding(.vertical, 9)
                                         .background(mine ? Color.red : Color.secondary.opacity(0.13))
                                         .clipShape(RoundedRectangle(cornerRadius: 15))
                                 }
                                 if !mine { Spacer(minLength: 42) }
-                            }
-                            .id(message.id)
+                            }.id(message.id)
                         }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    }.padding(.horizontal, 14).padding(.vertical, 10)
                 }
                 .onChange(of: messages.count) { _ in
                     if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
-
-            if let error {
-                Text(error).font(.caption).foregroundColor(.red).padding(.horizontal, 14)
-            }
-
+            if let error { Text(error).font(.caption).foregroundColor(.red).padding(.horizontal, 14) }
             HStack(spacing: 10) {
                 TextField("اكتب رسالة للمجموعة…", text: $draft)
-                    .textFieldStyle(.roundedBorder)
-                    .submitLabel(.send)
+                    .textFieldStyle(.roundedBorder).submitLabel(.send)
                     .onSubmit { Task { await send() } }
                 Button { Task { await send() } } label: {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 42, height: 42)
-                        .background(Color.red, in: Circle())
-                }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
-                .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy ? 0.5 : 1)
+                    Image(systemName: "paperplane.fill").foregroundColor(.white)
+                        .frame(width: 42, height: 42).background(Color.red, in: Circle())
+                }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy || room?.status != "active")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 14).padding(.vertical, 10)
             .background(Color(UIColor.secondarySystemBackground))
         }
         .background(Color(UIColor.systemBackground))
         .task {
-            while !Task.isCancelled && polling {
+            cityLocator.requestCity()
+            do {
+                let token = try await session.validAccessToken()
+                try await Backend.shared.resumeWatchRoom(id: roomID, accessToken: token)
+            } catch { self.error = error.localizedDescription }
+            while !Task.isCancelled {
                 await refresh()
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
-        .onDisappear {
-            polling = false
-            player?.pause()
+        .onDisappear { player?.pause() }
+        .sheet(isPresented: $showPeople) {
+            NavigationView {
+                List(people) { person in
+                    HStack(spacing: 12) {
+                        Image(systemName: person.is_host ? "crown.fill" : "person.crop.circle.fill")
+                            .foregroundColor(person.is_host ? .orange : .secondary).font(.title2)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(person.display_name).font(.subheadline.bold())
+                                if person.is_host { Text("المضيف").font(.caption2).foregroundColor(.orange) }
+                            }
+                            Text(person.city ?? "المدينة غير متاحة")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Circle().fill(person.is_present ? Color.green : Color.gray)
+                            .frame(width: 8, height: 8)
+                        Text(person.is_present ? "متصل" : "غير متصل")
+                            .font(.caption2).foregroundColor(.secondary)
+                    }.padding(.vertical, 3)
+                }
+                .navigationTitle("مشاهدو الجلسة")
+                .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { showPeople = false } } }
+            }
         }
+        .fullScreenCover(isPresented: $showFullscreen) {
+            ZStack(alignment: .topTrailing) {
+                Color.black.ignoresSafeArea()
+                if let player { VideoPlayer(player: player).ignoresSafeArea() }
+                Button { showFullscreen = false } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.title3.bold()).foregroundColor(.white)
+                        .padding(13).background(.black.opacity(0.65), in: Circle())
+                }.padding(.top, 24).padding(.trailing, 18)
+                    .accessibilityLabel("إغلاق ملء الشاشة")
+            }.preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
+        .alert("إنهاء جلسة المشاهدة؟", isPresented: $confirmEnd) {
+            Button("إلغاء", role: .cancel) {}
+            Button("إنهاء نهائيًا", role: .destructive) { Task { await endRoom() } }
+        } message: { Text("سيتم إغلاق الجلسة لجميع المشاركين ولن يتمكنوا من العودة إليها.") }
         .preferredColorScheme(.dark)
     }
 
     private func playableURL(for room: WatchRoomRecord) -> URL? {
-        if room.item_type == "episode" {
-            return episodes.first(where: { $0.id == room.item_id })?.playableURL
-        }
+        if room.item_type == "episode" { return episodes.first(where: { $0.id == room.item_id })?.playableURL }
         return items.first(where: { $0.id == room.item_id })?.playableURL
     }
-
     private func refresh() async {
         do {
             let token = try await session.validAccessToken()
             async let fetchedRoom = Backend.shared.watchRoom(id: roomID, accessToken: token)
             async let fetchedMessages = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
+            async let fetchedPeople = Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
+            try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, accessToken: token)
             let latestRoom = try await fetchedRoom
-            let latestMessages = try await fetchedMessages
             room = latestRoom
-            messages = latestMessages
-
+            messages = try await fetchedMessages
+            people = try await fetchedPeople
+            if latestRoom.status != "active" { player?.pause(); return }
             if player == nil, let url = playableURL(for: latestRoom) {
                 let newPlayer = AVPlayer(url: url)
                 player = newPlayer
                 lastRoomVersion = latestRoom.state_version
                 if latestRoom.is_playing { newPlayer.play() }
             }
-
             guard let player else { return }
             if latestRoom.host_user_id == session.currentUserID {
                 let position = player.currentTime().seconds
                 if position.isFinite {
-                    try await Backend.shared.updateWatchRoom(
-                        roomID: roomID,
+                    try await Backend.shared.updateWatchRoom(roomID: roomID,
                         positionMS: Int64(max(0, position) * 1000),
-                        playing: player.timeControlStatus == .playing,
-                        rate: 1.0,
-                        accessToken: token
-                    )
+                        playing: player.timeControlStatus == .playing, rate: 1.0, accessToken: token)
                 }
             } else if latestRoom.state_version != lastRoomVersion {
                 lastRoomVersion = latestRoom.state_version
@@ -538,29 +733,41 @@ struct WatchPartyRoomView: View {
                 }
                 if latestRoom.is_playing { player.play() } else { player.pause() }
             }
-        } catch {
-            self.error = error.localizedDescription
-        }
+        } catch { self.error = error.localizedDescription }
     }
-
     private func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        busy = true
-        defer { busy = false }
+        guard !text.isEmpty, room?.status == "active" else { return }
+        busy = true; defer { busy = false }
         do {
             let token = try await session.validAccessToken()
-            try await Backend.shared.sendWatchRoomMessage(
-                roomID: roomID,
-                userID: session.currentUserID,
-                body: text,
-                accessToken: token
-            )
-            draft = ""
-            await refresh()
-        } catch {
-            self.error = error.localizedDescription
-        }
+            try await Backend.shared.sendWatchRoomMessage(roomID: roomID, userID: session.currentUserID, body: text, accessToken: token)
+            draft = ""; await refresh()
+        } catch { self.error = error.localizedDescription }
+    }
+    private func leaveRoom() async {
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.leaveWatchRoom(id: roomID, accessToken: token)
+            player?.pause()
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+    private func endRoom() async {
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.closeWatchRoom(id: roomID, accessToken: token)
+            player?.pause()
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+    private func shareRoomInvite() async {
+        do {
+            let token = try await session.validAccessToken()
+            let code = try await Backend.shared.issueWatchRoomInvite(id: roomID, accessToken: token)
+            shareText = "انضم إلى جلسة \(room?.title ?? "مشاهدة") في العز TV:\nalezz://watch-party/join?code=\(code)\nرمز الدعوة: \(code)"
+            showShareSheet = true
+        } catch { self.error = error.localizedDescription }
     }
 }
 
