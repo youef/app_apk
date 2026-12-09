@@ -323,6 +323,8 @@ struct WatchPartyHubView: View {
         catch { self.error = error.localizedDescription }
     }
 }
+private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { self.id = id } }
+
 struct WatchPartyRoomView: View {
     @ObservedObject var session: SessionStore
     let roomID: String
@@ -375,7 +377,7 @@ struct WatchPartyRoomView: View {
                         .aspectRatio(16 / 9, contentMode: .fit)
                     }
                     HStack(spacing: 8) {
-                        Image(systemName: "person.2.fill").foregroundColor(Cinema.red)
+                        Image(systemName: "person.2.fill").foregroundColor(Color.red)
                         Text(isHost ? "أنت مضيف الجلسة" : "متصل بالجلسة").font(.caption.weight(.semibold))
                         Spacer()
                         if !inviteCode.isEmpty {
