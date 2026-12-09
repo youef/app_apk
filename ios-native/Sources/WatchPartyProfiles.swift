@@ -439,6 +439,7 @@ struct WatchPartyHubView: View {
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
             .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, inviteCode: activeInviteCode, items: items, episodes: episodes) }
+            .onChange(of: roomID) { value in if value == nil { Task { await loadMyRooms() } } }
             .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
         }
     }
@@ -712,12 +713,12 @@ struct WatchPartyRoomView: View {
             async let fetchedRoom = Backend.shared.watchRoom(id: roomID, accessToken: token)
             async let fetchedMessages = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
             async let fetchedPeople = Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
-            try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, accessToken: token)
             let latestRoom = try await fetchedRoom
             room = latestRoom
             messages = try await fetchedMessages
             people = try await fetchedPeople
             if latestRoom.status != "active" { player?.pause(); return }
+            try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, accessToken: token)
             if player == nil, let url = playableURL(for: latestRoom) {
                 let newPlayer = AVPlayer(url: url)
                 player = newPlayer
