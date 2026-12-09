@@ -16,6 +16,7 @@ settings:
     PRODUCT_NAME: "AlEzzTV"
     TARGETED_DEVICE_FAMILY: "1,2"
     GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "نستخدم موقعك التقريبي لاستخراج اسم المدينة وعرضه لمشاركي جلسة المشاهدة فقط بعد موافقتك."
     INFOPLIST_KEY_CFBundleDisplayName: "العز TV"
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
     INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads: NO
@@ -24,6 +25,12 @@ targets:
   AlEzzTV:
     type: application
     platform: iOS
+    info:
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.youef.alezz.tv
+            CFBundleURLSchemes:
+              - alezz
     sources:
       - path: Sources
       - path: Resources
