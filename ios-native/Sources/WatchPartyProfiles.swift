@@ -440,7 +440,7 @@ struct WatchPartyRoomView: View {
                                         .foregroundColor(mine ? .white : Color.primary)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 9)
-                                        .background(mine ? Cinema.red : Color.secondary.opacity(0.13))
+                                        .background(mine ? Color.red : Color.secondary.opacity(0.13))
                                         .clipShape(RoundedRectangle(cornerRadius: 15))
                                 }
                                 if !mine { Spacer(minLength: 42) }
@@ -470,7 +470,7 @@ struct WatchPartyRoomView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(width: 42, height: 42)
-                        .background(Cinema.red, in: Circle())
+                        .background(Color.red, in: Circle())
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
                 .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy ? 0.5 : 1)
