@@ -302,12 +302,12 @@ struct ViewerProfilesView: View {
 
 struct WatchPartyHubView: View {
     @ObservedObject var session: SessionStore
-    var initialInviteCode: String? = nil
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
     let seasons: [CatalogSeason]
     let seriesIDs: Set<String>
     let channelIDs: Set<String>
+    var initialInviteCode: String? = nil
     @State private var selectedType = "movie"
     @State private var selectedItemID = ""
     @State private var selectedEpisodeID = ""
