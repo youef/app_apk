@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import AVKit
+import CoreLocation
 
 
 struct ViewerProfileRecord: Decodable, Identifiable {
@@ -301,6 +302,7 @@ struct ViewerProfilesView: View {
 
 struct WatchPartyHubView: View {
     @ObservedObject var session: SessionStore
+    var initialInviteCode: String? = nil
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
     let seasons: [CatalogSeason]
@@ -426,7 +428,13 @@ struct WatchPartyHubView: View {
             }
             .padding()
             .navigationTitle("المتابعة الجماعية")
-            .task { await loadMyRooms() }
+            .task {
+                await loadMyRooms()
+                if let code = initialInviteCode {
+                    inviteCode = code
+                    await joinRoom()
+                }
+            }
             .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
