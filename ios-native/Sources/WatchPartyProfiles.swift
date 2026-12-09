@@ -330,7 +330,8 @@ struct WatchPartyHubView: View {
 
     var body: some View {
         NavigationView {
-            VStack(spacing: 18) {
+            ScrollView {
+                VStack(spacing: 18) {
                 Text("تابعوا المشاهدة على أكثر من جهاز باستخدام الحساب المشترك نفسه. سجّل الدخول بنفس الحساب على الجهاز الآخر ثم أدخل رمز الجلسة؛ لا حاجة لإنشاء حساب جديد.")
                     .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.leading)
                 VStack(alignment: .leading, spacing: 10) {
@@ -424,9 +425,9 @@ struct WatchPartyHubView: View {
                     Button("انضمام") { Task { await joinRoom() } }.buttonStyle(.bordered).disabled(inviteCode.count < 6 || busy)
                 }
                 if let error { Text(error).font(.caption).foregroundColor(.red) }
-                Spacer()
             }
-            .padding()
+                .padding()
+            }
             .navigationTitle("المتابعة الجماعية")
             .task {
                 await loadMyRooms()
@@ -757,6 +758,14 @@ struct WatchPartyRoomView: View {
     private func leaveRoom() async {
         do {
             let token = try await session.validAccessToken()
+            if isHost, let player {
+                let seconds = player.currentTime().seconds
+                if seconds.isFinite {
+                    try await Backend.shared.updateWatchRoom(roomID: roomID,
+                        positionMS: Int64(max(0, seconds) * 1000), playing: false,
+                        rate: 1.0, accessToken: token)
+                }
+            }
             try await Backend.shared.leaveWatchRoom(id: roomID, accessToken: token)
             player?.pause()
             dismiss()
