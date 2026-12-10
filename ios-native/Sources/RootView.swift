@@ -2263,6 +2263,7 @@ private struct DownloadedPlayback: Identifiable {
 
 struct DownloadsLibraryView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("alezz_active_profile_id") private var activeProfileID = ""
     @State private var downloads: [AlezzDownloadRecord] = []
     @State private var selectedDownload: DownloadedPlayback?
     @State private var storageUsageBytes: Int64 = 0
@@ -2420,7 +2421,9 @@ struct DownloadsLibraryView: View {
         .navigationViewStyle(.stack)
         .environment(\.layoutDirection, .rightToLeft)
         .fullScreenCover(item: $selectedDownload) { selection in
-            NativePlayerView(url: selection.url, title: selection.title, contentID: selection.id, nextURL: nil, nextTitle: nil)
+            NativePlayerView(url: selection.url, title: selection.title, contentID: selection.id,
+                             nextURL: nil, nextTitle: nil,
+                             watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID)
         }
         .onAppear(perform: reload)
         .task {
