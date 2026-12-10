@@ -1188,7 +1188,7 @@ struct WatchPartyRoomView: View {
                                     .padding(14).background(roomPanel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(person.is_host ? roomGold.opacity(0.28) : Color.white.opacity(0.055), lineWidth: 1))
                                     .accessibilityElement(children: .combine)
-                                    .accessibilityLabel("\(person.display_name)، \(person.is_host ? "المضيف، " : "")\(person.is_present ? "متصل" : "غير متصل")")
+                                    .accessibilityLabel("\(person.display_name)، \(person.is_host ? "المضيف، " : (person.is_moderator ? "مشرف، " : ""))\(person.is_present ? "متصل" : "غير متصل")")
                                     .transition(.move(edge: .trailing).combined(with: .opacity))
                                 }
                             }
@@ -1208,7 +1208,31 @@ struct WatchPartyRoomView: View {
         .fullScreenCover(isPresented: $showFullscreen) {
             ZStack(alignment: .topTrailing) {
                 Color.black.ignoresSafeArea()
-                if let player { VideoPlayer(player: player).ignoresSafeArea() }
+                if let player {
+                    VideoPlayer(player: player).ignoresSafeArea().allowsHitTesting(false)
+                }
+                if canControlPlayback {
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 24) {
+                            Button { Task { await skipPlayback(by: 10) } } label: {
+                                Image(systemName: "goforward.10").font(.title2.bold())
+                                    .foregroundColor(.white).padding(14).background(.black.opacity(0.62), in: Circle())
+                            }
+                            Button { Task { await togglePlayback() } } label: {
+                                Image(systemName: player?.timeControlStatus == .playing ? "pause.fill" : "play.fill")
+                                    .font(.title2.bold()).foregroundColor(.white)
+                                    .padding(17).background(roomAccent, in: Circle())
+                            }
+                            Button { Task { await skipPlayback(by: -10) } } label: {
+                                Image(systemName: "gobackward.10").font(.title2.bold())
+                                    .foregroundColor(.white).padding(14).background(.black.opacity(0.62), in: Circle())
+                            }
+                        }
+                        .padding(.bottom, 34)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
                 Button { showFullscreen = false } label: {
                     Image(systemName: "arrow.down.right.and.arrow.up.left")
                         .font(.title3.bold()).foregroundColor(.white)
