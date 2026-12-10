@@ -856,6 +856,7 @@ struct WatchPartyRoomView: View {
     @State private var lastHeartbeatRefresh = Date.distantPast
     @State private var showPeople = false
     @State private var showFullscreen = false
+    @State private var fullscreenControlsVisible = true
     @State private var confirmEnd = false
     @State private var showShareSheet = false
     @State private var shareText = ""
@@ -901,9 +902,12 @@ struct WatchPartyRoomView: View {
             roomBackground.ignoresSafeArea()
             VStack(spacing: 0) {
                 roomPlaybackSection
+                    .frame(maxHeight: .infinity)
                 roomChatPanel
+                    .frame(maxHeight: 300)
             }
         }
+        .environment(\.layoutDirection, .rightToLeft)
         .task {
             cityLocator.requestCity()
             do {
@@ -1113,40 +1117,40 @@ struct WatchPartyRoomView: View {
     }
 
     private var roomVideoSection: some View {
-                    ZStack(alignment: .topTrailing) {
-                        Group {
-                            if let player {
-                                VideoPlayer(player: player)
-                            } else if let room, playableURL(for: room) == nil {
-                                ZStack {
-                                    LinearGradient(colors: [Color.black, Color(red: 0.12, green: 0.035, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                                    VStack(spacing: 10) {
-                                        Image(systemName: "film.slash").font(.system(size: 27)).foregroundColor(roomGold)
-                                        Text("المحتوى غير متاح للتشغيل حاليًا").font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                                        Text("اختر محتوى آخر من القائمة أعلاه.").font(.caption).foregroundColor(.white.opacity(0.58))
-                                    }
-                                }
-                            } else {
-                                ZStack {
-                                    LinearGradient(colors: [Color.black, Color(red: 0.12, green: 0.035, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                                    VStack(spacing: 10) {
-                                        ProgressView().tint(roomGold)
-                                        Text("نجهّز شاشة المشاهدة الجماعية").font(.caption).foregroundColor(.white.opacity(0.65))
-                                    }
-                                }
-                            }
+        ZStack(alignment: .topTrailing) {
+            Group {
+                if let player {
+                    VideoPlayer(player: player)
+                } else if let room, playableURL(for: room) == nil {
+                    ZStack {
+                        LinearGradient(colors: [.black, Color(red: 0.12, green: 0.035, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        VStack(spacing: 10) {
+                            Image(systemName: "film.slash").font(.system(size: 27)).foregroundColor(roomGold)
+                            Text("المحتوى غير متاح للتشغيل حاليًا").font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                            Text("اختر محتوى آخر من القائمة أعلاه.").font(.caption).foregroundColor(.white.opacity(0.58))
                         }
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.09), lineWidth: 1))
-                        .allowsHitTesting(false)
-                        Button { showFullscreen = true } label: {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
-                                .padding(11).background(.black.opacity(0.7), in: Circle())
-                        }.padding(11).accessibilityLabel("تكبير الفيديو")
                     }
+                } else {
+                    ZStack {
+                        Color.black
+                        VStack(spacing: 10) {
+                            ProgressView().tint(roomGold)
+                            Text("نجهّز شاشة المشاهدة الجماعية").font(.caption).foregroundColor(.white.opacity(0.65))
+                        }
+                    }
+                }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.09), lineWidth: 1))
+            .allowsHitTesting(false)
+            Button { showFullscreen = true; fullscreenControlsVisible = true } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                    .padding(11).background(.black.opacity(0.7), in: Circle())
+            }.padding(11).accessibilityLabel("تكبير الفيديو")
+        }
     }
 
     @ViewBuilder
@@ -1485,41 +1489,101 @@ if canControlPlayback {
     }
 
     private var fullscreenContent: some View {
-    ZStack(alignment: .topTrailing) {
-        Color.black.ignoresSafeArea()
-        if let player {
-            VideoPlayer(player: player).ignoresSafeArea().allowsHitTesting(false)
-        }
-        if canControlPlayback {
-            VStack {
-                Spacer()
-                HStack(spacing: 24) {
-                    Button { Task { await skipPlayback(by: 10) } } label: {
-                        Image(systemName: "goforward.10").font(.title2.bold())
-                            .foregroundColor(.white).padding(14).background(.black.opacity(0.62), in: Circle())
-                    }
-                    Button { Task { await togglePlayback() } } label: {
-                        Image(systemName: player?.timeControlStatus == .playing ? "pause.fill" : "play.fill")
-                            .font(.title2.bold()).foregroundColor(.white)
-                            .padding(17).background(roomAccent, in: Circle())
-                    }
-                    Button { Task { await skipPlayback(by: -10) } } label: {
-                        Image(systemName: "gobackward.10").font(.title2.bold())
-                            .foregroundColor(.white).padding(14).background(.black.opacity(0.62), in: Circle())
-                    }
+        GeometryReader { geometry in
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let player {
+                    VideoPlayer(player: player)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
                 }
-                .padding(.bottom, 34)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        fullscreenControlsVisible.toggle()
+                    }
+                } label: {
+                    Color.clear.contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(fullscreenControlsVisible ? "إخفاء أدوات الفيديو" : "إظهار أدوات الفيديو")
+                if fullscreenControlsVisible {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            Button { showFullscreen = false } label: {
+                                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 44, height: 44)
+                                    .background(.black.opacity(0.55), in: Circle())
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text(room?.title ?? "جلسة المشاهدة")
+                                    .font(.headline.weight(.bold)).foregroundColor(.white)
+                                Text(room?.item_title ?? "مشاهدة جماعية")
+                                    .font(.caption).foregroundColor(.white.opacity(0.7))
+                            }
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .foregroundColor(roomGold).font(.title3)
+                        }
+                        .padding(.horizontal, 22).padding(.top, max(geometry.safeAreaInsets.top, 18) + 8)
+                        Spacer()
+                        VStack(spacing: 15) {
+                            if canControlPlayback {
+                                HStack(spacing: 30) {
+                                    Button { Task { await skipPlayback(by: 10) } } label: {
+                                        Image(systemName: "goforward.10").font(.title2.bold())
+                                            .foregroundColor(.white).frame(width: 52, height: 52)
+                                            .background(.black.opacity(0.58), in: Circle())
+                                    }
+                                    Button { Task { await togglePlayback() } } label: {
+                                        Image(systemName: player?.timeControlStatus == .playing ? "pause.fill" : "play.fill")
+                                            .font(.title.bold()).foregroundColor(.white)
+                                            .frame(width: 66, height: 66).background(roomAccent, in: Circle())
+                                    }
+                                    Button { Task { await skipPlayback(by: -10) } } label: {
+                                        Image(systemName: "gobackward.10").font(.title2.bold())
+                                            .foregroundColor(.white).frame(width: 52, height: 52)
+                                            .background(.black.opacity(0.58), in: Circle())
+                                    }
+                                }
+                            } else {
+                                Label("المضيف يتحكم في التشغيل", systemImage: "lock.fill")
+                                    .font(.caption.weight(.semibold)).foregroundColor(.white)
+                                    .padding(.horizontal, 15).padding(.vertical, 11)
+                                    .background(.black.opacity(0.58), in: Capsule())
+                            }
+                            HStack(spacing: 7) {
+                                Image(systemName: "person.2.fill")
+                                Text("\(onlineCount) متصلون")
+                                Circle().fill(Color.white.opacity(0.5)).frame(width: 3, height: 3)
+                                Text("اضغط على الفيديو لإخفاء الأدوات")
+                            }
+                            .font(.caption2.weight(.medium)).foregroundColor(.white.opacity(0.75))
+                        }
+                        .padding(.bottom, max(geometry.safeAreaInsets.bottom, 18) + 12)
+                    }
+                    .background {
+                        LinearGradient(stops: [
+                            .init(color: .black.opacity(0.68), location: 0),
+                            .init(color: .clear, location: 0.34),
+                            .init(color: .clear, location: 0.58),
+                            .init(color: .black.opacity(0.7), location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                    }
+                    .transition(.opacity)
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+            .statusBarHidden(true)
         }
-        Button { showFullscreen = false } label: {
-            Image(systemName: "arrow.down.right.and.arrow.up.left")
-                .font(.title3.bold()).foregroundColor(.white)
-                .padding(13).background(.black.opacity(0.65), in: Circle())
-        }.padding(.top, 24).padding(.trailing, 18)
-            .accessibilityLabel("إغلاق ملء الشاشة")
-    }.preferredColorScheme(.dark)
+        .preferredColorScheme(.dark)
     }
+
     private func roomInfoChip(icon: String, title: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
