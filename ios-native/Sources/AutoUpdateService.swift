@@ -17,6 +17,10 @@ final class AutoUpdateService: ObservableObject {
     @Published private(set) var message: String?
     @Published private(set) var hasUpdate = false
 
+    var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+    }
+
     // GitHub's global latest release may belong to Android or the web portal.
     // Only compare against releases explicitly tagged for the native iOS app.
     private let releasesURL = URL(string: "https://api.github.com/repos/youef/app_apk/releases?per_page=100")!
