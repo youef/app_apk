@@ -1484,19 +1484,19 @@ struct DetailView: View {
                             for (index, episode) in pendingEpisodes.enumerated() {
                                 guard let url = episode.playableURL else { continue }
                                 downloadingEpisodeIDs.insert(episode.id)
-                                seasonDownloadStatus = "تنزيل الحلقة \\(index + 1) من \\(pendingEpisodes.count)"
+                                seasonDownloadStatus = "تنزيل الحلقة \(index + 1) من \(pendingEpisodes.count)"
                                 do {
                                     _ = try await AlezzDownloads.download(url, title: episode.title,
                                         collectionTitle: item.title, kind: "حلقة", id: episode.id)
                                 } catch {
-                                    failures.append("\\(episode.title): \\(error.localizedDescription)")
+                                    failures.append("\(episode.title): \(error.localizedDescription)")
                                 }
                                 downloadingEpisodeIDs.remove(episode.id)
                             }
                             isDownloadingSeason = false
                             seasonDownloadStatus = failures.isEmpty
                                 ? "اكتمل تنزيل الموسم."
-                                : "اكتمل مع تعذر تنزيل \\(failures.count) حلقة."
+                                : "اكتمل مع تعذر تنزيل \(failures.count) حلقة."
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -1572,11 +1572,11 @@ struct DetailView: View {
                         .frame(width: 104, height: 70).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .trailing, spacing: 6) {
-                        Text("الحلقة \\(episode.number)").font(.system(size: 9, weight: .heavy)).foregroundStyle(Cinema.gold)
+                        Text("الحلقة \(episode.number)").font(.system(size: 9, weight: .heavy)).foregroundStyle(Cinema.gold)
                         Text(episode.title).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
                             .multilineTextAlignment(.trailing).lineLimit(2)
                         HStack(spacing: 7) {
-                            if let duration = episode.duration_minutes { Text("\\(duration) دقيقة") }
+                            if let duration = episode.duration_minutes { Text("\(duration) دقيقة") }
                             if episode.playableURL == nil { Text("الرابط غير متاح").foregroundStyle(.orange) }
                         }
                         .font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
