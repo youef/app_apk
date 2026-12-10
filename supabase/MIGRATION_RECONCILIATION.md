@@ -35,10 +35,12 @@ Examples of production-only migrations include the watch-party foundation, membe
 
 ## New work in this branch
 
-The new watch-party migrations are deliberately versioned after the latest observed production migration (`20261209010451`):
+The repair migrations are deliberately versioned after the latest observed production migration (`20261209010451`):
 
-- `20261210000100_watch_party_device_presence_and_capacity_hardening.sql`
-- `20261210000200_watch_party_non_rotating_invites.sql`
-- `20261210000500_watch_party_message_rate_limit.sql`
+- `20261210000100_watch_party_device_presence_and_capacity_hardening.sql` — per-device presence, host playback lease, safe capacity checks, and active-room chat policy.
+- `20261210000200_watch_party_non_rotating_invites.sql` — multiple share links without invalidating earlier invitations.
+- `20261210000300_tighten_security_definer_execute_grants.sql` — restrict client execution of trigger-only/security-definer routines.
+- `20261210000400_enforce_four_viewer_profiles.sql` — align fresh-install profile limit with production.
+- `20261210000500_watch_party_message_rate_limit.sql` — server-side message throttling and active-room guard.
 
-The profile/security migrations at `20261210000300` and `20261210000400` were also found in the branch. The chat rate-limit migration was moved to `20261210000500` to eliminate a duplicate timestamp. These are source files only. They have **not** been applied to production.
+The base watch-party migration was also corrected to use a non-recursive membership helper. These are source files only. They have **not** been applied to production.
