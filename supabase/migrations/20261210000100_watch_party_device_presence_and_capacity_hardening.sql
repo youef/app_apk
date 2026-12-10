@@ -225,7 +225,7 @@ returns void
 language plpgsql
 security definer
 set search_path = public
-as $
+as $close_room$
 begin
   update public.aseel_watch_rooms
      set status = 'ended',
@@ -244,7 +244,7 @@ begin
      set is_present = false, last_seen_at = now()
    where room_id = p_room_id;
 end;
-$;
+$close_room$;
 
 -- Serialize the capacity check by locking the room row before counting/inserting.
 create or replace function public.aseel_join_watch_room(p_invite_code text)
