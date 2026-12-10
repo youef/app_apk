@@ -96,10 +96,14 @@
         save(session);verified=true;return true;
       })
       .catch(function(error){
-        verified=false;
-        // Only an explicit authentication rejection invalidates stored credentials.
-        // Network errors and 5xx responses retain the session for a later retry.
-        if(startedAt === generation && (error.status === 400 || error.status === 401 || error.status === 403)) clear();
+        // An older restore may reject after a newer login has completed. It must
+        // not change the authentication state belonging to that newer session.
+        if(startedAt === generation) {
+          verified=false;
+          // Only an explicit authentication rejection invalidates stored credentials.
+          // Network errors and 5xx responses retain the session for a later retry.
+          if(error.status === 400 || error.status === 401 || error.status === 403) clear();
+        }
         return false;
       })
       .then(function(valid){
