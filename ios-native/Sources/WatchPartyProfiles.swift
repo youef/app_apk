@@ -621,7 +621,7 @@ struct WatchPartyRoomView: View {
                     Text("\(messages.count) رسالة").font(.caption2).foregroundColor(.secondary)
                 }
                 Spacer()
-                Label("مزامنة مباشرة", systemImage: "arrow.triangle.2.circlepath")
+                Label("تحديث تلقائي", systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption2.weight(.semibold)).foregroundColor(.green)
             }
             .padding(.horizontal, 16).padding(.vertical, 9)
@@ -779,6 +779,7 @@ struct WatchPartyRoomView: View {
                 people = try await Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
                 lastPeopleRefresh = now
             }
+            error = nil
             if latestRoom.status != "active" || roomHasExpired(latestRoom.expires_at) {
                 player?.pause()
                 error = "انتهت صلاحية جلسة المشاهدة."
