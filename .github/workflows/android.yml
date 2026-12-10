@@ -1,23 +1,6 @@
 name: Al Ezz TV v15 — Smart Cinema Profiles & Side-by-Side Live TV (API19+)
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - 'web/alizz-tv-transparent.png'
-      - '.github/workflows/android.yml'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'tests/**'
-      - '.github/workflows/android.yml'
+  # APK builds disabled during full repair; do not dispatch until sign-off.
   workflow_dispatch:
     inputs:
       publish_legacy_preview:
