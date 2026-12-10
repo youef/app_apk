@@ -256,360 +256,236 @@ struct ViewerProfilesView: View {
 
     var body: some View {
         NavigationView {
-            ZStack {
-                partyBackground.ignoresSafeArea()
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 20) {
-                        heroSection
-                        createRoomSection
-                        invitationSection
-                        myRoomsSection
-                        joinRoomSection
-                        errorBanner
+            VStack(spacing: 16) {
+                Text(requiresSelection ? "من سيشاهد اليوم؟ اختر ملفاً أو أنشئ ملفاً جديداً" : "يمكنك إنشاء حتى ٤ ملفات شخصية للحساب")
+                    .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
+                if profiles.count < profileLimit {
+                    HStack {
+                        TextField("اسم الملف الشخصي", text: $name).textFieldStyle(.roundedBorder)
+                        Button("إضافة") { Task { await addProfile() } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loading)
                     }
-                    .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 30)
+                    Toggle("ملف أطفال", isOn: $kids).tint(.red)
+                } else {
+                    Label("وصلت إلى الحد الأقصى: ٤ ملفات شخصية", systemImage: "person.3.fill")
+                        .font(.footnote).foregroundColor(.secondary)
                 }
+                if let error { Text(error).font(.caption).foregroundColor(.red) }
+                List {
+                    ForEach(profiles) { profile in
+                        HStack {
+                            Image(systemName: profile.is_kids ? "figure.and.child.holdinghands" : "person.crop.circle.fill").font(.title2).foregroundColor(.orange)
+                            VStack(alignment: .leading) {
+                                Text(profile.display_name).fontWeight(.semibold)
+                                Text(profile.is_kids ? "ملف أطفال" : "ملف عادي").font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            if activeProfileID == profile.id { Image(systemName: "checkmark.circle.fill").foregroundColor(.green) }
+                            Button("اختيار") {
+                                activeProfileID = profile.id
+                                onSelected?()
+                            }.buttonStyle(.bordered)
+                            if !requiresSelection {
+                                Button(role: .destructive) { Task { await remove(profile) } } label: { Image(systemName: "trash") }
+                            }
+                        }
+                    }
+                }
+                Text("سجل المشاهدة والمفضلة واستكمال المشاهدة مرتبطة بالملف الشخصي الحالي.")
+                    .font(.footnote).foregroundColor(.secondary)
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .padding()
+            .navigationTitle("الملفات الشخصية")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("المتابعة الجماعية").font(.headline.weight(.bold)).foregroundColor(.white)
-                }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("إغلاق") { dismiss() }.foregroundColor(partyGold)
+                    Button("إغلاق") { dismiss() }
+                        .opacity(requiresSelection ? 0 : 1)
+                        .disabled(requiresSelection)
                 }
             }
+            .task { await load() }
+        }
+    }
+    @Environment(\.dismiss) private var dismiss
+    private func load() async {
+        do {
+            let token = try await session.validAccessToken()
+            profiles = try await Backend.shared.viewerProfiles(accessToken: token)
+        } catch { self.error = error.localizedDescription }
+    }
+    private func addProfile() async {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty, profiles.count < profileLimit else { return }
+        loading = true; defer { loading = false }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.createViewerProfile(name: cleanName, kids: kids, ownerUserID: session.currentUserID, accessToken: token)
+            name = ""
+            await load()
+            if let created = profiles.last {
+                activeProfileID = created.id
+                onSelected?()
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+    private func remove(_ profile: ViewerProfileRecord) async {
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.deleteViewerProfile(id: profile.id, accessToken: token)
+            if activeProfileID == profile.id { activeProfileID = "" }
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct WatchPartyHubView: View {
+    @ObservedObject var session: SessionStore
+    let items: [CatalogItem]
+    let episodes: [CatalogEpisode]
+    let seasons: [CatalogSeason]
+    let seriesIDs: Set<String>
+    let channelIDs: Set<String>
+    var initialInviteCode: String? = nil
+    @State private var selectedType = "movie"
+    @State private var selectedItemID = ""
+    @State private var selectedEpisodeID = ""
+    @State private var roomTitle = "جلسة مشاهدة"
+    @State private var inviteCode = ""
+    @State private var showShareSheet = false
+    @State private var shareText = ""
+    @State private var roomID: String?
+    @State private var activeInviteCode = ""
+    @State private var createdCode: String?
+    @State private var error: String?
+    @State private var busy = false
+    @State private var myRooms: [WatchRoomSummary] = []
+    @Environment(\.dismiss) private var dismiss
+
+    private var seriesEpisodes: [CatalogEpisode] {
+        let seasonIDs = Set(seasons.filter { $0.series_id == selectedItemID }.map(\.id))
+        return episodes.filter { seasonIDs.contains($0.season_id) && $0.playableURL != nil }
+    }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 18) {
+                Text("تابعوا المشاهدة على أكثر من جهاز باستخدام الحساب المشترك نفسه. سجّل الدخول بنفس الحساب على الجهاز الآخر ثم أدخل رمز الجلسة؛ لا حاجة لإنشاء حساب جديد.")
+                    .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("أنشئ غرفة خاصة").font(.headline)
+                    TextField("اسم الجلسة", text: $roomTitle).textFieldStyle(.roundedBorder)
+                    Picker("نوع المحتوى", selection: $selectedType) {
+                        Text("فيلم").tag("movie")
+                        Text("مسلسل").tag("series")
+                        Text("حلقة من مسلسل").tag("episode")
+                        Text("بث مباشر").tag("channel")
+                    }.pickerStyle(.segmented)
+                    Picker("اختر المحتوى", selection: $selectedItemID) {
+                        Text("اختر المحتوى").tag("")
+                        if selectedType == "episode" {
+                            ForEach(episodes.filter { $0.playableURL != nil }) { episode in Text(episode.title).tag(episode.id) }
+                        } else {
+                            ForEach(items.filter { item in
+                                switch selectedType {
+                                case "series": return seriesIDs.contains(item.id) && !seasons.filter { $0.series_id == item.id }.isEmpty
+                                case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
+                                default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
+                                }
+                            }) { item in Text(item.title).tag(item.id) }
+                        }
+                    }.pickerStyle(.menu)
+                    if selectedType == "series" && !selectedItemID.isEmpty {
+                        Picker("اختر الحلقة", selection: $selectedEpisodeID) {
+                            Text("اختر حلقة قابلة للتشغيل").tag("")
+                            ForEach(seriesEpisodes) { episode in Text(episode.title).tag(episode.id) }
+                        }.pickerStyle(.menu)
+                    }
+                    Button { Task { await createRoom() } } label: { Label("إنشاء جلسة ومشاركة الرمز", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
+                    if let code = createdCode {
+                        Text("رمز الدعوة: \(code)").font(.title2.bold()).textSelection(.enabled)
+                        HStack {
+                            Button("نسخ الرمز") { UIPasteboard.general.string = code }
+                            Button("مشاركة الدعوة") {
+                                                                                                shareText = "انضم إلى جلسة \(roomTitle) في العز TV:\nalezz://watch-party/join?code=\(code)\nرمز الدعوة: \(code)"
+                                showShareSheet = true
+                            }.buttonStyle(.borderedProminent)
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("جلساتي").font(.headline)
+                        Spacer()
+                        Button { Task { await loadMyRooms() } } label: { Image(systemName: "arrow.clockwise") }
+                            .accessibilityLabel("تحديث جلساتي")
+                    }
+                    if myRooms.isEmpty {
+                        Text("لا توجد جلسات مرتبطة بحسابك بعد. ستظهر هنا لتعود إليها حتى بعد إغلاق التطبيق.")
+                            .font(.caption).foregroundColor(.secondary)
+                    } else {
+                        ForEach(myRooms) { saved in
+                            HStack(spacing: 10) {
+                                Image(systemName: saved.status == "active" ? "play.rectangle.fill" : "checkmark.circle")
+                                    .font(.title2).foregroundColor(saved.status == "active" ? .green : .secondary)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(saved.title).font(.subheadline.weight(.bold)).lineLimit(1)
+                                    Text("\(saved.item_title) · \(saved.member_count) مشاهد")
+                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                    Text(saved.status == "active" ? "جلسة مفتوحة" : "جلسة منتهية")
+                                        .font(.caption2).foregroundColor(saved.status == "active" ? .green : .secondary)
+                                }
+                                Spacer()
+                                if saved.status == "active" {
+                                    Button("عودة") { Task { await resume(saved) } }
+                                        .buttonStyle(.borderedProminent)
+                                    if saved.is_host {
+                                        Button {
+                                            Task { await shareInvite(for: saved) }
+                                        } label: { Image(systemName: "square.and.arrow.up") }
+                                            .buttonStyle(.bordered)
+                                            .accessibilityLabel("مشاركة رابط الجلسة")
+                                    }
+                                }
+                            }
+                            .padding(10)
+                            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+                        }
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("افتح الجلسة على جهاز آخر").font(.headline)
+                    Text("على الجهاز الآخر افتح العز TV وسجّل الدخول بنفس بيانات الحساب المشترك، ثم أدخل الرمز أدناه. لا يلزم حساب أو اشتراك منفصل.")
+                        .font(.footnote).foregroundColor(.secondary)
+                    TextField("أدخل رمز الجلسة", text: $inviteCode).textInputAutocapitalization(.characters).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                    Button("انضمام") { Task { await joinRoom() } }.buttonStyle(.bordered).disabled(inviteCode.count < 6 || busy)
+                }
+                if let error { Text(error).font(.caption).foregroundColor(.red) }
+            }
+                .padding()
+            }
+            .navigationTitle("المتابعة الجماعية")
             .task {
                 await loadMyRooms()
-                if let code = initialInviteCode { inviteCode = code; await joinRoom() }
-            }
-            .onChange(of: selectedItemID) { _ in
-                selectedEpisodeID = ""
-                error = nil
-            }
-            .onChange(of: selectedType) { _ in
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                    selectedItemID = ""
-                    selectedEpisodeID = ""
+                if let code = initialInviteCode {
+                    inviteCode = code
+                    await joinRoom()
                 }
-                error = nil
             }
-            .animation(.spring(response: 0.38, dampingFraction: 0.84), value: selectedContentTitle)
-            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: createdCode)
-            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: myRooms.count)
-            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) {
-                WatchPartyRoomView(session: session, roomID: $0.id, inviteCode: activeInviteCode, items: items, episodes: episodes)
-            }
+            .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
+            .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
+            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, inviteCode: activeInviteCode, items: items, episodes: episodes) }
             .onChange(of: roomID) { value in if value == nil { Task { await loadMyRooms() } } }
             .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
         }
-        .navigationViewStyle(.stack)
-        .environment(\.layoutDirection, .rightToLeft).preferredColorScheme(.dark)
-    }
-
-    private var heroSection: some View {
-                VStack(alignment: .trailing, spacing: 14) {
-                    HStack {
-                        Spacer()
-                        Image(systemName: "person.3.sequence.fill")
-                            .font(.system(size: 23, weight: .bold))
-                            .foregroundColor(partyGold)
-                            .frame(width: 54, height: 54)
-                            .background(partyGold.opacity(0.12), in: RoundedRectangle(cornerRadius: 17))
-                    }
-                    Text("اللحظة أحلى مع جماعتك")
-                        .font(.system(size: 27, weight: .black, design: .rounded))
-                        .foregroundColor(.white)
-                        .multilineTextAlignment(.trailing)
-                    Text("شاهدوا معاً، تفاعلوا مباشرة، وابقوا متزامنين مهما اختلفت أجهزتكم.")
-                        .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.64))
-                        .multilineTextAlignment(.trailing)
-                    HStack(spacing: 8) {
-                        partyFeature("مزامنة المشاهدة", icon: "arrow.left.arrow.right")
-                        partyFeature("دردشة مباشرة", icon: "bubble.left.and.bubble.right")
-                        partyFeature("دعوات خاصة", icon: "lock.fill")
-                    }
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .background(
-                    LinearGradient(colors: [Color(red: 0.22, green: 0.055, blue: 0.09), partyCard, partyCard],
-                                   startPoint: .topTrailing, endPoint: .bottomLeading),
-                    in: RoundedRectangle(cornerRadius: 26)
-                )
-                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(heroGlow ? 0.15 : 0.07), lineWidth: 1))
-                .shadow(color: partyAccent.opacity(heroGlow ? 0.22 : 0.08), radius: heroGlow ? 30 : 14, y: 9)
-                .scaleEffect(heroGlow ? 1 : 0.995)
-                .onAppear {
-                    withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) { heroGlow = true }
-                }
-
-    }
-
-    private var createRoomSection: some View {
-                VStack(alignment: .trailing, spacing: 16) {
-                    partySectionHeading("ابدأ جلسة جديدة", subtitle: "اختر المحتوى وادعُ من تريد", icon: "sparkles")
-                    VStack(alignment: .trailing, spacing: 13) {
-                        partyFieldLabel("اسم الجلسة")
-                        TextField("مثال: سهرة نهاية الأسبوع", text: $roomTitle)
-                            .multilineTextAlignment(.trailing)
-                            .padding(14)
-                            .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 13))
-                            .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.08), lineWidth: 1))
-                            .foregroundColor(.white)
-                        partyFieldLabel("نوع المشاهدة")
-                        Picker("نوع المحتوى", selection: $selectedType) {
-                            Text("فيلم").tag("movie")
-                            Text("مسلسل").tag("series")
-                            Text("حلقة").tag("episode")
-                            Text("مباشر").tag("channel")
-                        }
-                        .pickerStyle(.segmented)
-                        .colorScheme(.dark)
-                        partyFieldLabel("المحتوى")
-                        Picker("اختر المحتوى", selection: $selectedItemID) {
-                            Text("اختر المحتوى").tag("")
-                            if selectedType == "episode" {
-                                ForEach(episodes.filter { $0.playableURL != nil }) { episode in Text(episode.title).tag(episode.id) }
-                            } else {
-                                ForEach(items.filter { item in
-                                    switch selectedType {
-                                    case "series": return seriesIDs.contains(item.id) && !seasons.filter { $0.series_id == item.id }.isEmpty
-                                    case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
-                                    default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
-                                    }
-                                }) { item in Text(item.title).tag(item.id) }
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(partyGold)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 13))
-                        if selectedType == "series" && !selectedItemID.isEmpty {
-                            partyFieldLabel("الحلقة التي ستبدأون بها")
-                            Picker("اختر الحلقة", selection: $selectedEpisodeID) {
-                                Text("اختر حلقة قابلة للتشغيل").tag("")
-                                ForEach(seriesEpisodes) { episode in Text(episode.title).tag(episode.id) }
-                            }
-                            .pickerStyle(.menu).tint(partyGold)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 13))
-                        }
-                        if let contentTitle = selectedContentTitle {
-                            HStack(spacing: 12) {
-                                Image(systemName: selectedType == "channel" ? "dot.radiowaves.left.and.right" : (selectedType == "movie" ? "film.fill" : "play.rectangle.fill"))
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(partyGold)
-                                    .frame(width: 46, height: 46)
-                                    .background(partyGold.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
-                                VStack(alignment: .trailing, spacing: 4) {
-                                    Text("اختيارك للجلسة").font(.caption2.weight(.bold)).foregroundColor(partyGold)
-                                    Text(contentTitle).font(.subheadline.weight(.bold)).foregroundColor(.white).lineLimit(2)
-                                }
-                                Spacer(minLength: 8)
-                                Image(systemName: "checkmark.seal.fill").foregroundColor(.green)
-                            }
-                            .padding(12)
-                            .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 15))
-                            .overlay(RoundedRectangle(cornerRadius: 15).stroke(partyGold.opacity(0.18), lineWidth: 1))
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        Button { Task { await createRoom() } } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "plus.circle.fill")
-                                Text(busy ? "جارٍ تجهيز الجلسة…" : "إنشاء الجلسة")
-                                Spacer()
-                                Image(systemName: "arrow.left")
-                            }
-                            .font(.headline.weight(.bold))
-                            .foregroundColor(.white)
-                            .padding(16)
-                            .background(LinearGradient(colors: [partyAccent, Color(red: 0.66, green: 0.025, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 15))
-                            .shadow(color: partyAccent.opacity(0.28), radius: 13, y: 6)
-                        }
-                        .disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
-                        .opacity(selectedItemID.isEmpty || (selectedType == "series" && selectedEpisodeID.isEmpty) ? 0.48 : 1)
-                    }
-                }
-                .partyPanel(partyCard)
-    }
-
-    @ViewBuilder
-    private var invitationSection: some View {
-if let code = createdCode {
-    VStack(alignment: .trailing, spacing: 12) {
-        partySectionHeading("دعوتك جاهزة", subtitle: "شارك الرمز وابدأوا المشاهدة", icon: "ticket.fill")
-        Text(code)
-            .font(.system(size: 30, weight: .black, design: .rounded).monospaced())
-            .tracking(5)
-            .foregroundColor(partyGold)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 17)
-            .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 15))
-            .textSelection(.enabled)
-        HStack(spacing: 10) {
-            Button { UIPasteboard.general.string = code } label: {
-                Label("نسخ الرمز", systemImage: "doc.on.doc")
-                    .frame(maxWidth: .infinity).padding(13)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-            }
-            Button {
-                shareText = "انضم إلى جلسة \(roomTitle) في العز TV:\nalezz://watch-party/join?code=\(code)\nرمز الدعوة: \(code)"
-                showShareSheet = true
-            } label: {
-                Label("مشاركة الدعوة", systemImage: "square.and.arrow.up")
-                    .frame(maxWidth: .infinity).padding(13)
-                    .background(partyAccent, in: RoundedRectangle(cornerRadius: 12))
-            }
-        }
-        .font(.subheadline.weight(.bold)).foregroundColor(.white)
-    }
-    .partyPanel(partyCard)
-}
-    }
-
-    private var myRoomsSection: some View {
-                VStack(alignment: .trailing, spacing: 13) {
-                    HStack {
-                        Button { Task { await loadMyRooms() } } label: {
-                            Image(systemName: "arrow.clockwise").foregroundColor(partyGold)
-                                .padding(10).background(Color.white.opacity(0.07), in: Circle())
-                        }
-                        Spacer()
-                        partySectionHeading("جلساتي", subtitle: "ارجع إلى جلساتك النشطة", icon: "rectangle.stack.fill")
-                    }
-                    if myRooms.isEmpty {
-                        VStack(spacing: 9) {
-                            Image(systemName: "tv").font(.system(size: 30)).foregroundColor(partyGold.opacity(0.8))
-                            Text("لا توجد جلسات بعد").font(.headline).foregroundColor(.white)
-                            Text("عند إنشاء جلسة أو الانضمام إليها ستجدها هنا.")
-                                .font(.caption).foregroundColor(.white.opacity(0.55))
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 22)
-                    } else {
-                        ForEach(myRooms) { saved in
-                            HStack(spacing: 12) {
-                                if saved.status == "active" {
-                                    Button { Task { await resume(saved) } } label: {
-                                        Text("عودة").font(.caption.bold()).foregroundColor(.white)
-                                            .padding(.horizontal, 15).padding(.vertical, 10)
-                                            .background(partyAccent, in: Capsule())
-                                    }
-                                }
-                                if saved.is_host && saved.status == "active" {
-                                    Button { Task { await shareInvite(for: saved) } } label: {
-                                        Image(systemName: "square.and.arrow.up").foregroundColor(partyGold)
-                                            .padding(10).background(Color.white.opacity(0.07), in: Circle())
-                                    }
-                                }
-                                Spacer(minLength: 4)
-                                VStack(alignment: .trailing, spacing: 5) {
-                                    Text(saved.title).font(.subheadline.bold()).foregroundColor(.white).lineLimit(1)
-                                    Text(saved.item_title).font(.caption).foregroundColor(.white.opacity(0.62)).lineLimit(1)
-                                    HStack(spacing: 6) {
-                                        Circle().fill(saved.status == "active" ? Color.green : Color.gray).frame(width: 6, height: 6)
-                                        Text(saved.status == "active" ? "نشطة · \(saved.member_count) مشاهد" : "منتهية")
-                                            .font(.caption2).foregroundColor(saved.status == "active" ? .green : .white.opacity(0.45))
-                                    }
-                                }
-                                Image(systemName: saved.status == "active" ? "play.rectangle.fill" : "checkmark.circle")
-                                    .font(.title2).foregroundColor(saved.status == "active" ? partyGold : .white.opacity(0.35))
-                            }
-                            .padding(13)
-                            .background(
-                                LinearGradient(colors: [Color.white.opacity(0.055), Color.black.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 15)
-                            )
-                            .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.055), lineWidth: 1))
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                    }
-                    .animation(.spring(response: 0.42, dampingFraction: 0.84), value: myRooms.count)
-                }
-                .partyPanel(partyCard)
-    }
-
-    private var joinRoomSection: some View {
-                VStack(alignment: .trailing, spacing: 13) {
-                    partySectionHeading("لديك رمز دعوة؟", subtitle: "انضم إلى أصدقائك في ثوانٍ", icon: "key.fill")
-                    Text("أدخل رمز الجلسة الذي وصلك من المضيف.")
-                        .font(.caption).foregroundColor(.white.opacity(0.58))
-                    HStack(spacing: 10) {
-                        Button { Task { await joinRoom() } } label: {
-                            Text(busy ? "جارٍ الانضمام…" : "انضم الآن")
-                                .font(.subheadline.bold()).foregroundColor(.white)
-                                .padding(.horizontal, 18).padding(.vertical, 13)
-                                .background(partyAccent, in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        .disabled(inviteCode.count < 6 || busy)
-                        TextField("رمز الدعوة", text: $inviteCode)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                            .multilineTextAlignment(.center)
-                            .font(.system(.title3, design: .monospaced).weight(.bold))
-                            .tracking(3)
-                            .padding(12)
-                            .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
-                            .foregroundColor(.white)
-                    }
-                }
-                .partyPanel(partyCard)
-    }
-
-    @ViewBuilder
-    private var errorBanner: some View {
-if let error {
-    Label(error, systemImage: "exclamationmark.circle.fill")
-        .font(.caption).foregroundColor(Color(red: 1, green: 0.48, blue: 0.48))
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(13).background(partyAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
-}
-    }
-
-    private func partyFeature(_ title: String, icon: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 9, weight: .black))
-                .foregroundColor(partyGold)
-                .frame(width: 18, height: 18)
-                .background(partyGold.opacity(0.13), in: Circle())
-            Text(title).lineLimit(1)
-        }
-        .font(.system(size: 9, weight: .bold))
-        .foregroundColor(.white.opacity(0.9))
-        .padding(.leading, 10).padding(.trailing, 9).padding(.vertical, 7)
-        .background(Color.white.opacity(0.075), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.07), lineWidth: 1))
-    }
-
-    private func partyFieldLabel(_ value: String) -> some View {
-        Text(value).font(.caption.weight(.bold)).foregroundColor(partyGold)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    private func partySectionHeading(_ title: String, subtitle: String, icon: String) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(title).font(.headline.weight(.black)).foregroundColor(.white)
-                Text(subtitle).font(.caption).foregroundColor(.white.opacity(0.52))
-            }
-            Spacer()
-            Image(systemName: icon).font(.system(size: 16, weight: .bold)).foregroundColor(partyGold)
-                .frame(width: 38, height: 38).background(partyGold.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
-        }
     }
     private func createRoom() async {
-        guard !busy else { return }
         busy = true; defer { busy = false }
-        error = nil
-        guard !selectedItemID.isEmpty else {
-            error = "اختر المحتوى الذي تريدون مشاهدته أولاً."
-            return
-        }
+        guard !selectedItemID.isEmpty else { return }
         do {
             let token = try await session.validAccessToken()
             let episodeID = selectedType == "series" ? selectedEpisodeID : selectedItemID
@@ -624,20 +500,9 @@ if let error {
         } catch { self.error = error.localizedDescription }
     }
     private func joinRoom() async {
-        guard !busy else { return }
         busy = true; defer { busy = false }
-        error = nil
-        let normalizedCode = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard normalizedCode.count >= 6 else {
-            error = "تأكد من إدخال رمز دعوة صحيح."
-            return
-        }
-        do {
-            let token = try await session.validAccessToken()
-            roomID = try await Backend.shared.joinWatchRoom(code: normalizedCode, accessToken: token)
-            activeInviteCode = normalizedCode
-            await loadMyRooms()
-        } catch { self.error = error.localizedDescription }
+        do { let token = try await session.validAccessToken(); let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(); roomID = try await Backend.shared.joinWatchRoom(code: code, accessToken: token); activeInviteCode = code; await loadMyRooms() }
+        catch { self.error = error.localizedDescription }
     }
     private func loadMyRooms() async {
         do { let token = try await session.validAccessToken(); myRooms = try await Backend.shared.myWatchRooms(accessToken: token) }
