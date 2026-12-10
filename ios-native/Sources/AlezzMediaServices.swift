@@ -94,9 +94,12 @@ enum AlezzDownloads {
             try FileManager.default.moveItem(at: temporary, to: destination)
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            values.fileProtection = .completeUntilFirstUserAuthentication
             var protectedURL = destination
             try? protectedURL.setResourceValues(values)
+            try? FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: destination.path
+            )
         }
         var records = loadRecords().filter { $0.localFileName != destination.lastPathComponent }
         let now = Date()
@@ -180,9 +183,12 @@ enum AlezzDownloads {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        values.fileProtection = .completeUntilFirstUserAuthentication
         var protectedURL = url
         try? protectedURL.setResourceValues(values)
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: url.path
+        )
         return url
     }
 
