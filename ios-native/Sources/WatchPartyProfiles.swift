@@ -4,6 +4,16 @@ import UIKit
 import AVKit
 import CoreLocation
 
+private extension View {
+    func partyPanel(_ color: Color) -> some View {
+        self.padding(18)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .background(color, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.075), lineWidth: 1))
+            .shadow(color: .black.opacity(0.16), radius: 16, y: 7)
+    }
+}
+
 
 struct ViewerProfileRecord: Decodable, Identifiable {
     let id: String
@@ -468,7 +478,7 @@ struct WatchPartyHubView: View {
                                             .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                                     }
                                     Button {
-                                        shareText = "انضم إلى جلسة \\(roomTitle) في العز TV:\\nalezz://watch-party/join?code=\\(code)\\nرمز الدعوة: \\(code)"
+                                        shareText = "انضم إلى جلسة \(roomTitle) في العز TV:\nalezz://watch-party/join?code=\(code)\nرمز الدعوة: \(code)"
                                         showShareSheet = true
                                     } label: {
                                         Label("مشاركة الدعوة", systemImage: "square.and.arrow.up")
@@ -520,7 +530,7 @@ struct WatchPartyHubView: View {
                                             Text(saved.item_title).font(.caption).foregroundColor(.white.opacity(0.62)).lineLimit(1)
                                             HStack(spacing: 6) {
                                                 Circle().fill(saved.status == "active" ? Color.green : Color.gray).frame(width: 6, height: 6)
-                                                Text(saved.status == "active" ? "نشطة · \\(saved.member_count) مشاهد" : "منتهية")
+                                                Text(saved.status == "active" ? "نشطة · \(saved.member_count) مشاهد" : "منتهية")
                                                     .font(.caption2).foregroundColor(saved.status == "active" ? .green : .white.opacity(0.45))
                                             }
                                         }
@@ -578,7 +588,6 @@ struct WatchPartyHubView: View {
                     Button("إغلاق") { dismiss() }.foregroundColor(partyGold)
                 }
             }
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .task {
                 await loadMyRooms()
                 if let code = initialInviteCode { inviteCode = code; await joinRoom() }
@@ -741,7 +750,7 @@ struct WatchPartyRoomView: View {
                             }
                             HStack(spacing: 8) {
                                 roomInfoChip(icon: "film", title: room.item_title)
-                                roomInfoChip(icon: "person.2.fill", title: "\\(onlineCount) متصل")
+                                roomInfoChip(icon: "person.2.fill", title: "\(onlineCount) متصل")
                             }
                             ZStack(alignment: .topTrailing) {
                                 Group {
@@ -772,7 +781,7 @@ struct WatchPartyRoomView: View {
                                 Button { showPeople = true } label: {
                                     HStack(spacing: 7) {
                                         Image(systemName: "person.2.fill")
-                                        Text("\\(onlineCount) متصل الآن")
+                                        Text("\(onlineCount) متصل الآن")
                                     }
                                     .font(.caption.bold()).foregroundColor(.white)
                                     .padding(.horizontal, 13).padding(.vertical, 11)
@@ -818,7 +827,7 @@ struct WatchPartyRoomView: View {
                     HStack(spacing: 8) {
                         VStack(alignment: .trailing, spacing: 3) {
                             Text("دردشة المجموعة").font(.headline.weight(.black)).foregroundColor(.white)
-                            Text("\\(messages.count) رسالة · تحديث تلقائي").font(.caption2).foregroundColor(.white.opacity(0.48))
+                            Text("\(messages.count) رسالة · تحديث تلقائي").font(.caption2).foregroundColor(.white.opacity(0.48))
                         }
                         Spacer()
                         Button { showPeople = true } label: {
@@ -937,7 +946,6 @@ struct WatchPartyRoomView: View {
                         }
                         .listRowBackground(roomPanel)
                     }
-                    .scrollContentBackground(.hidden)
                 }
                 .navigationTitle("مشاهدو الجلسة")
                 .toolbarColorScheme(.dark, for: .navigationBar)
