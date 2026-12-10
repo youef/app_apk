@@ -935,7 +935,12 @@ struct WatchPartyRoomView: View {
                                                 .overlay(Text(String(sender.prefix(1))).font(.caption.bold()).foregroundColor(roomGold))
                                         }
                                         VStack(alignment: mine ? .trailing : .leading, spacing: 5) {
-                                            Text(mine ? "أنت" : sender).font(.caption2.weight(.bold)).foregroundColor(mine ? roomGold : .white.opacity(0.58))
+                                            HStack(spacing: 7) {
+                                                Text(mine ? "أنت" : sender).font(.caption2.weight(.bold))
+                                                Text(messageTime(message.created_at)).font(.system(size: 9, weight: .medium, design: .rounded))
+                                                    .foregroundColor(.white.opacity(0.38))
+                                            }
+                                            .foregroundColor(mine ? roomGold : .white.opacity(0.58))
                                             Text(message.body).font(.subheadline).foregroundColor(.white)
                                                 .multilineTextAlignment(mine ? .trailing : .leading)
                                                 .padding(.horizontal, 13).padding(.vertical, 10)
@@ -962,18 +967,32 @@ struct WatchPartyRoomView: View {
                     }
                     HStack(spacing: 10) {
                         Button { Task { await send() } } label: {
-                            Image(systemName: "paperplane.fill").font(.system(size: 15, weight: .bold))
-                                .foregroundColor(.white).frame(width: 44, height: 44)
-                                .background(roomAccent, in: Circle())
+                            Group {
+                                if busy {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "paperplane.fill").font(.system(size: 15, weight: .bold))
+                                }
+                            }
+                            .foregroundColor(.white).frame(width: 44, height: 44)
+                            .background(roomAccent, in: Circle())
                         }
                         .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy || room?.status != "active")
                         .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
-                        TextField("اكتب رسالتك للمجموعة…", text: $draft)
-                            .textFieldStyle(.plain).submitLabel(.send)
-                            .onSubmit { Task { await send() } }
-                            .multilineTextAlignment(.trailing).foregroundColor(.white)
-                            .padding(.horizontal, 15).padding(.vertical, 13)
-                            .background(Color.white.opacity(0.07), in: Capsule())
+                        VStack(alignment: .trailing, spacing: 3) {
+                            TextField("اكتب رسالتك للمجموعة…", text: $draft)
+                                .textFieldStyle(.plain).submitLabel(.send)
+                                .onSubmit { Task { await send() } }
+                                .onChange(of: draft) { value in
+                                    if value.count > 500 { draft = String(value.prefix(500)) }
+                                }
+                                .multilineTextAlignment(.trailing).foregroundColor(.white)
+                            Text("\(draft.count)/500")
+                                .font(.system(size: 9, weight: .medium, design: .rounded))
+                                .foregroundColor(.white.opacity(0.35))
+                        }
+                        .padding(.horizontal, 15).padding(.vertical, 9)
+                        .background(Color.white.opacity(0.07), in: Capsule())
                     }
                     .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 12)
                     .background(roomPanel)
@@ -1162,14 +1181,26 @@ struct WatchPartyRoomView: View {
         } catch { self.error = error.localizedDescription }
     }
     private func send() async {
+        guard !busy else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, room?.status == "active" else { return }
-        busy = true; defer { busy = false }
+        guard !text.isEmpty, text.count <= 500, room?.status == "active" else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
         do {
             let token = try await session.validAccessToken()
             try await Backend.shared.sendWatchRoomMessage(roomID: roomID, userID: session.currentUserID, body: text, accessToken: token)
-            draft = ""; await refresh()
+            draft = ""
+            await refresh()
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func messageTime(_ raw: String) -> String {
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = precise.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        guard let date else { return "" }
+        return DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short)
     }
     private func leaveRoom() async {
         do {
