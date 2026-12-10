@@ -70,7 +70,7 @@ final class SessionStore: ObservableObject {
         guard let saved = vault.read("refresh"), !saved.isEmpty else { return }
         refreshToken = saved
         do {
-            let (_, user) = try await refreshOnce(using: saved)
+            let (tokens, user) = try await refreshOnce(using: saved)
             username = user.app_metadata?["preferred_username"]?.string ?? ""
             isSignedIn = true
             try? await Backend.shared.registerCurrentDevice(userID: user.id, accessToken: tokens.access_token)
