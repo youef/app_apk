@@ -191,15 +191,20 @@ final class Backend {
                 throw BackendError.invalidRefreshToken
             }
             if http.statusCode == 429 { throw BackendError.server("محاولات كثيرة. أعد المحاولة لاحقًا.") }
-            if http.statusCode == 400 || http.statusCode == 401 || http.statusCode == 403 {
+            if http.statusCode == 400 || http.statusCode == 401 || http.statusCode == 403 || http.statusCode == 404 {
                 let serverMessage: String
-                if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let message = (object["message"] as? String) ?? (object["msg"] as? String) {
-                    serverMessage = message
+                if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    let message = (object["message"] as? String) ?? (object["msg"] as? String)
+                    let hint = object["hint"] as? String
+                    let details = object["details"] as? String
+                    serverMessage = [message, details, hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                 } else {
-                    serverMessage = String(data: data, encoding: .utf8) ?? "رفض الخادم الطلب."
+                    serverMessage = String(data: data, encoding: .utf8) ?? "لم يرسل الخادم تفاصيل إضافية."
                 }
-                throw BackendError.server("رفض الخادم طلب المتابعة الجماعية (HTTP \(http.statusCode)): \(serverMessage)")
+                if http.statusCode == 404 {
+                    throw BackendError.server("مسار الخدمة أو دالة قاعدة البيانات غير متاحة (HTTP 404): \(serverMessage)")
+                }
+                throw BackendError.server("رفض الخادم الطلب (HTTP \(http.statusCode)): \(serverMessage)")
             }
             throw BackendError.server("تعذر الاتصال بالخادم (\(http.statusCode)).")
         }
