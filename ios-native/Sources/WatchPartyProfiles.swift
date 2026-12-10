@@ -339,120 +339,287 @@ struct WatchPartyHubView: View {
         return episodes.filter { seasonIDs.contains($0.season_id) && $0.playableURL != nil }
     }
 
+    private let partyBackground = Color(red: 0.035, green: 0.039, blue: 0.055)
+    private let partyCard = Color(red: 0.085, green: 0.092, blue: 0.12)
+    private let partyAccent = Color(red: 0.91, green: 0.075, blue: 0.17)
+    private let partyGold = Color(red: 0.91, green: 0.72, blue: 0.42)
+
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(spacing: 18) {
-                Text("تابعوا المشاهدة على أكثر من جهاز باستخدام الحساب المشترك نفسه. سجّل الدخول بنفس الحساب على الجهاز الآخر ثم أدخل رمز الجلسة؛ لا حاجة لإنشاء حساب جديد.")
-                    .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.leading)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("أنشئ غرفة خاصة").font(.headline)
-                    TextField("اسم الجلسة", text: $roomTitle).textFieldStyle(.roundedBorder)
-                    Picker("نوع المحتوى", selection: $selectedType) {
-                        Text("فيلم").tag("movie")
-                        Text("مسلسل").tag("series")
-                        Text("حلقة من مسلسل").tag("episode")
-                        Text("بث مباشر").tag("channel")
-                    }.pickerStyle(.segmented)
-                    Picker("اختر المحتوى", selection: $selectedItemID) {
-                        Text("اختر المحتوى").tag("")
-                        if selectedType == "episode" {
-                            ForEach(episodes.filter { $0.playableURL != nil }) { episode in Text(episode.title).tag(episode.id) }
-                        } else {
-                            ForEach(items.filter { item in
-                                switch selectedType {
-                                case "series": return seriesIDs.contains(item.id) && !seasons.filter { $0.series_id == item.id }.isEmpty
-                                case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
-                                default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
-                                }
-                            }) { item in Text(item.title).tag(item.id) }
-                        }
-                    }.pickerStyle(.menu)
-                    if selectedType == "series" && !selectedItemID.isEmpty {
-                        Picker("اختر الحلقة", selection: $selectedEpisodeID) {
-                            Text("اختر حلقة قابلة للتشغيل").tag("")
-                            ForEach(seriesEpisodes) { episode in Text(episode.title).tag(episode.id) }
-                        }.pickerStyle(.menu)
-                    }
-                    Button { Task { await createRoom() } } label: { Label("إنشاء جلسة ومشاركة الرمز", systemImage: "person.3.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
-                    if let code = createdCode {
-                        Text("رمز الدعوة: \(code)").font(.title2.bold()).textSelection(.enabled)
-                        HStack {
-                            Button("نسخ الرمز") { UIPasteboard.general.string = code }
-                            Button("مشاركة الدعوة") {
-                                                                                                shareText = "انضم إلى جلسة \(roomTitle) في العز TV:\nalezz://watch-party/join?code=\(code)\nرمز الدعوة: \(code)"
-                                showShareSheet = true
-                            }.buttonStyle(.borderedProminent)
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("جلساتي").font(.headline)
-                        Spacer()
-                        Button { Task { await loadMyRooms() } } label: { Image(systemName: "arrow.clockwise") }
-                            .accessibilityLabel("تحديث جلساتي")
-                    }
-                    if myRooms.isEmpty {
-                        Text("لا توجد جلسات مرتبطة بحسابك بعد. ستظهر هنا لتعود إليها حتى بعد إغلاق التطبيق.")
-                            .font(.caption).foregroundColor(.secondary)
-                    } else {
-                        ForEach(myRooms) { saved in
-                            HStack(spacing: 10) {
-                                Image(systemName: saved.status == "active" ? "play.rectangle.fill" : "checkmark.circle")
-                                    .font(.title2).foregroundColor(saved.status == "active" ? .green : .secondary)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(saved.title).font(.subheadline.weight(.bold)).lineLimit(1)
-                                    Text("\(saved.item_title) · \(saved.member_count) مشاهد")
-                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
-                                    Text(saved.status == "active" ? "جلسة مفتوحة" : "جلسة منتهية")
-                                        .font(.caption2).foregroundColor(saved.status == "active" ? .green : .secondary)
-                                }
+            ZStack {
+                partyBackground.ignoresSafeArea()
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 20) {
+                        VStack(alignment: .trailing, spacing: 14) {
+                            HStack {
                                 Spacer()
-                                if saved.status == "active" {
-                                    Button("عودة") { Task { await resume(saved) } }
-                                        .buttonStyle(.borderedProminent)
-                                    if saved.is_host {
-                                        Button {
-                                            Task { await shareInvite(for: saved) }
-                                        } label: { Image(systemName: "square.and.arrow.up") }
-                                            .buttonStyle(.bordered)
-                                            .accessibilityLabel("مشاركة رابط الجلسة")
+                                Image(systemName: "person.3.sequence.fill")
+                                    .font(.system(size: 23, weight: .bold))
+                                    .foregroundColor(partyGold)
+                                    .frame(width: 54, height: 54)
+                                    .background(partyGold.opacity(0.12), in: RoundedRectangle(cornerRadius: 17))
+                            }
+                            Text("اللحظة أحلى مع جماعتك")
+                                .font(.system(size: 27, weight: .black, design: .rounded))
+                                .foregroundColor(.white)
+                                .multilineTextAlignment(.trailing)
+                            Text("شاهدوا معاً، تفاعلوا مباشرة، وابقوا متزامنين مهما اختلفت أجهزتكم.")
+                                .font(.subheadline)
+                                .foregroundColor(.white.opacity(0.64))
+                                .multilineTextAlignment(.trailing)
+                            HStack(spacing: 8) {
+                                partyFeature("مزامنة المشاهدة", icon: "arrow.left.arrow.right")
+                                partyFeature("دردشة مباشرة", icon: "bubble.left.and.bubble.right")
+                                partyFeature("دعوات خاصة", icon: "lock.fill")
+                            }
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .background(
+                            LinearGradient(colors: [Color(red: 0.22, green: 0.055, blue: 0.09), partyCard, partyCard],
+                                           startPoint: .topTrailing, endPoint: .bottomLeading),
+                            in: RoundedRectangle(cornerRadius: 26)
+                        )
+                        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.08), lineWidth: 1))
+
+                        VStack(alignment: .trailing, spacing: 16) {
+                            partySectionHeading("ابدأ جلسة جديدة", subtitle: "اختر المحتوى وادعُ من تريد", icon: "sparkles")
+                            VStack(alignment: .trailing, spacing: 13) {
+                                partyFieldLabel("اسم الجلسة")
+                                TextField("مثال: سهرة نهاية الأسبوع", text: $roomTitle)
+                                    .multilineTextAlignment(.trailing)
+                                    .padding(14)
+                                    .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 13))
+                                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                                    .foregroundColor(.white)
+                                partyFieldLabel("نوع المشاهدة")
+                                Picker("نوع المحتوى", selection: $selectedType) {
+                                    Text("فيلم").tag("movie")
+                                    Text("مسلسل").tag("series")
+                                    Text("حلقة").tag("episode")
+                                    Text("مباشر").tag("channel")
+                                }
+                                .pickerStyle(.segmented)
+                                .colorScheme(.dark)
+                                partyFieldLabel("المحتوى")
+                                Picker("اختر المحتوى", selection: $selectedItemID) {
+                                    Text("اختر المحتوى").tag("")
+                                    if selectedType == "episode" {
+                                        ForEach(episodes.filter { $0.playableURL != nil }) { episode in Text(episode.title).tag(episode.id) }
+                                    } else {
+                                        ForEach(items.filter { item in
+                                            switch selectedType {
+                                            case "series": return seriesIDs.contains(item.id) && !seasons.filter { $0.series_id == item.id }.isEmpty
+                                            case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
+                                            default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
+                                            }
+                                        }) { item in Text(item.title).tag(item.id) }
                                     }
                                 }
+                                .pickerStyle(.menu)
+                                .tint(partyGold)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.horizontal, 12).padding(.vertical, 9)
+                                .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 13))
+                                if selectedType == "series" && !selectedItemID.isEmpty {
+                                    partyFieldLabel("الحلقة التي ستبدأون بها")
+                                    Picker("اختر الحلقة", selection: $selectedEpisodeID) {
+                                        Text("اختر حلقة قابلة للتشغيل").tag("")
+                                        ForEach(seriesEpisodes) { episode in Text(episode.title).tag(episode.id) }
+                                    }
+                                    .pickerStyle(.menu).tint(partyGold)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .padding(.horizontal, 12).padding(.vertical, 9)
+                                    .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 13))
+                                }
+                                Button { Task { await createRoom() } } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "plus.circle.fill")
+                                        Text(busy ? "جارٍ تجهيز الجلسة…" : "إنشاء الجلسة")
+                                        Spacer()
+                                        Image(systemName: "arrow.left")
+                                    }
+                                    .font(.headline.weight(.bold))
+                                    .foregroundColor(.white)
+                                    .padding(16)
+                                    .background(LinearGradient(colors: [partyAccent, Color(red: 0.66, green: 0.025, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 15))
+                                }
+                                .disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
+                                .opacity(selectedItemID.isEmpty || (selectedType == "series" && selectedEpisodeID.isEmpty) ? 0.48 : 1)
                             }
-                            .padding(10)
-                            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+                        }
+                        .partyPanel(partyCard)
+
+                        if let code = createdCode {
+                            VStack(alignment: .trailing, spacing: 12) {
+                                partySectionHeading("دعوتك جاهزة", subtitle: "شارك الرمز وابدأوا المشاهدة", icon: "ticket.fill")
+                                Text(code)
+                                    .font(.system(size: 30, weight: .black, design: .rounded).monospaced())
+                                    .tracking(5)
+                                    .foregroundColor(partyGold)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 17)
+                                    .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 15))
+                                    .textSelection(.enabled)
+                                HStack(spacing: 10) {
+                                    Button { UIPasteboard.general.string = code } label: {
+                                        Label("نسخ الرمز", systemImage: "doc.on.doc")
+                                            .frame(maxWidth: .infinity).padding(13)
+                                            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                                    }
+                                    Button {
+                                        shareText = "انضم إلى جلسة \\(roomTitle) في العز TV:\\nalezz://watch-party/join?code=\\(code)\\nرمز الدعوة: \\(code)"
+                                        showShareSheet = true
+                                    } label: {
+                                        Label("مشاركة الدعوة", systemImage: "square.and.arrow.up")
+                                            .frame(maxWidth: .infinity).padding(13)
+                                            .background(partyAccent, in: RoundedRectangle(cornerRadius: 12))
+                                    }
+                                }
+                                .font(.subheadline.weight(.bold)).foregroundColor(.white)
+                            }
+                            .partyPanel(partyCard)
+                        }
+
+                        VStack(alignment: .trailing, spacing: 13) {
+                            HStack {
+                                Button { Task { await loadMyRooms() } } label: {
+                                    Image(systemName: "arrow.clockwise").foregroundColor(partyGold)
+                                        .padding(10).background(Color.white.opacity(0.07), in: Circle())
+                                }
+                                Spacer()
+                                partySectionHeading("جلساتي", subtitle: "ارجع إلى جلساتك النشطة", icon: "rectangle.stack.fill")
+                            }
+                            if myRooms.isEmpty {
+                                VStack(spacing: 9) {
+                                    Image(systemName: "tv").font(.system(size: 30)).foregroundColor(partyGold.opacity(0.8))
+                                    Text("لا توجد جلسات بعد").font(.headline).foregroundColor(.white)
+                                    Text("عند إنشاء جلسة أو الانضمام إليها ستجدها هنا.")
+                                        .font(.caption).foregroundColor(.white.opacity(0.55))
+                                }
+                                .frame(maxWidth: .infinity).padding(.vertical, 22)
+                            } else {
+                                ForEach(myRooms) { saved in
+                                    HStack(spacing: 12) {
+                                        if saved.status == "active" {
+                                            Button { Task { await resume(saved) } } label: {
+                                                Text("عودة").font(.caption.bold()).foregroundColor(.white)
+                                                    .padding(.horizontal, 15).padding(.vertical, 10)
+                                                    .background(partyAccent, in: Capsule())
+                                            }
+                                        }
+                                        if saved.is_host && saved.status == "active" {
+                                            Button { Task { await shareInvite(for: saved) } } label: {
+                                                Image(systemName: "square.and.arrow.up").foregroundColor(partyGold)
+                                                    .padding(10).background(Color.white.opacity(0.07), in: Circle())
+                                            }
+                                        }
+                                        Spacer(minLength: 4)
+                                        VStack(alignment: .trailing, spacing: 5) {
+                                            Text(saved.title).font(.subheadline.bold()).foregroundColor(.white).lineLimit(1)
+                                            Text(saved.item_title).font(.caption).foregroundColor(.white.opacity(0.62)).lineLimit(1)
+                                            HStack(spacing: 6) {
+                                                Circle().fill(saved.status == "active" ? Color.green : Color.gray).frame(width: 6, height: 6)
+                                                Text(saved.status == "active" ? "نشطة · \\(saved.member_count) مشاهد" : "منتهية")
+                                                    .font(.caption2).foregroundColor(saved.status == "active" ? .green : .white.opacity(0.45))
+                                            }
+                                        }
+                                        Image(systemName: saved.status == "active" ? "play.rectangle.fill" : "checkmark.circle")
+                                            .font(.title2).foregroundColor(saved.status == "active" ? partyGold : .white.opacity(0.35))
+                                    }
+                                    .padding(13)
+                                    .background(Color.black.opacity(0.20), in: RoundedRectangle(cornerRadius: 15))
+                                }
+                            }
+                        }
+                        .partyPanel(partyCard)
+
+                        VStack(alignment: .trailing, spacing: 13) {
+                            partySectionHeading("لديك رمز دعوة؟", subtitle: "انضم إلى أصدقائك في ثوانٍ", icon: "key.fill")
+                            Text("أدخل رمز الجلسة الذي وصلك من المضيف.")
+                                .font(.caption).foregroundColor(.white.opacity(0.58))
+                            HStack(spacing: 10) {
+                                Button { Task { await joinRoom() } } label: {
+                                    Text(busy ? "جارٍ الانضمام…" : "انضم الآن")
+                                        .font(.subheadline.bold()).foregroundColor(.white)
+                                        .padding(.horizontal, 18).padding(.vertical, 13)
+                                        .background(partyAccent, in: RoundedRectangle(cornerRadius: 12))
+                                }
+                                .disabled(inviteCode.count < 6 || busy)
+                                TextField("رمز الدعوة", text: $inviteCode)
+                                    .textInputAutocapitalization(.characters)
+                                    .autocorrectionDisabled()
+                                    .multilineTextAlignment(.center)
+                                    .font(.system(.title3, design: .monospaced).weight(.bold))
+                                    .tracking(3)
+                                    .padding(12)
+                                    .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                                    .foregroundColor(.white)
+                            }
+                        }
+                        .partyPanel(partyCard)
+                        if let error {
+                            Label(error, systemImage: "exclamationmark.circle.fill")
+                                .font(.caption).foregroundColor(Color(red: 1, green: 0.48, blue: 0.48))
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(13).background(partyAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
                         }
                     }
+                    .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 30)
                 }
-                Divider()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("افتح الجلسة على جهاز آخر").font(.headline)
-                    Text("على الجهاز الآخر افتح العز TV وسجّل الدخول بنفس بيانات الحساب المشترك، ثم أدخل الرمز أدناه. لا يلزم حساب أو اشتراك منفصل.")
-                        .font(.footnote).foregroundColor(.secondary)
-                    TextField("أدخل رمز الجلسة", text: $inviteCode).textInputAutocapitalization(.characters).autocorrectionDisabled().textFieldStyle(.roundedBorder)
-                    Button("انضمام") { Task { await joinRoom() } }.buttonStyle(.bordered).disabled(inviteCode.count < 6 || busy)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("المتابعة الجماعية").font(.headline.weight(.bold)).foregroundColor(.white)
                 }
-                if let error { Text(error).font(.caption).foregroundColor(.red) }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("إغلاق") { dismiss() }.foregroundColor(partyGold)
+                }
             }
-                .padding()
-            }
-            .navigationTitle("المتابعة الجماعية")
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .task {
                 await loadMyRooms()
-                if let code = initialInviteCode {
-                    inviteCode = code
-                    await joinRoom()
-                }
+                if let code = initialInviteCode { inviteCode = code; await joinRoom() }
             }
             .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
-            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, inviteCode: activeInviteCode, items: items, episodes: episodes) }
+            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) {
+                WatchPartyRoomView(session: session, roomID: $0.id, inviteCode: activeInviteCode, items: items, episodes: episodes)
+            }
             .onChange(of: roomID) { value in if value == nil { Task { await loadMyRooms() } } }
             .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
+        }
+        .navigationViewStyle(.stack)
+        .environment(\\.layoutDirection, .rightToLeft)
+    }
+
+    private func partyFeature(_ title: String, icon: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+            Text(title).lineLimit(1)
+        }
+        .font(.system(size: 9, weight: .bold))
+        .foregroundColor(.white.opacity(0.82))
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .background(Color.white.opacity(0.08), in: Capsule())
+    }
+
+    private func partyFieldLabel(_ value: String) -> some View {
+        Text(value).font(.caption.weight(.bold)).foregroundColor(partyGold)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func partySectionHeading(_ title: String, subtitle: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(title).font(.headline.weight(.black)).foregroundColor(.white)
+                Text(subtitle).font(.caption).foregroundColor(.white.opacity(0.52))
+            }
+            Spacer()
+            Image(systemName: icon).font(.system(size: 16, weight: .bold)).foregroundColor(partyGold)
+                .frame(width: 38, height: 38).background(partyGold.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
         }
     }
     private func createRoom() async {
@@ -541,141 +708,193 @@ struct WatchPartyRoomView: View {
         return date.map { $0 <= Date() } ?? false
     }
 
+    private let roomBackground = Color(red: 0.025, green: 0.028, blue: 0.04)
+    private let roomPanel = Color(red: 0.075, green: 0.083, blue: 0.105)
+    private let roomAccent = Color(red: 0.91, green: 0.055, blue: 0.16)
+    private let roomGold = Color(red: 0.91, green: 0.72, blue: 0.42)
+
     var body: some View {
-        VStack(spacing: 0) {
-            if let room {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(room.title).font(.headline).lineLimit(1)
-                            Text(room.item_title).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+        ZStack {
+            roomBackground.ignoresSafeArea()
+            VStack(spacing: 0) {
+                if let room {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 15) {
+                            HStack(spacing: 12) {
+                                Button { Task { await leaveRoom() } } label: {
+                                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                                        .font(.system(size: 15, weight: .bold)).foregroundColor(.white.opacity(0.8))
+                                        .frame(width: 40, height: 40).background(Color.white.opacity(0.07), in: Circle())
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    Text(room.title).font(.headline.weight(.black)).foregroundColor(.white).lineLimit(1)
+                                    HStack(spacing: 6) {
+                                        Circle().fill(room.status == "active" && !roomHasExpired(room.expires_at) ? Color.green : Color.gray).frame(width: 7, height: 7)
+                                        Text(room.status == "active" && !roomHasExpired(room.expires_at) ? (room.is_playing ? "المشاهدة متزامنة الآن" : "الجلسة متوقفة مؤقتاً") : "انتهت الجلسة")
+                                            .font(.caption2.weight(.semibold)).foregroundColor(room.is_playing ? .green : .white.opacity(0.55))
+                                    }
+                                }
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .font(.system(size: 18, weight: .bold)).foregroundColor(roomGold)
+                                    .frame(width: 44, height: 44).background(roomGold.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            HStack(spacing: 8) {
+                                roomInfoChip(icon: "film", title: room.item_title)
+                                roomInfoChip(icon: "person.2.fill", title: "\\(onlineCount) متصل")
+                            }
+                            ZStack(alignment: .topTrailing) {
+                                Group {
+                                    if let player {
+                                        VideoPlayer(player: player)
+                                    } else {
+                                        ZStack {
+                                            LinearGradient(colors: [Color.black, Color(red: 0.12, green: 0.035, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                            VStack(spacing: 10) {
+                                                ProgressView().tint(roomGold)
+                                                Text("نجهّز شاشة المشاهدة الجماعية").font(.caption).foregroundColor(.white.opacity(0.65))
+                                            }
+                                        }
+                                    }
+                                }
+                                .aspectRatio(16 / 9, contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.09), lineWidth: 1))
+                                .allowsHitTesting(!isHost || canControlPlayback)
+                                Button { showFullscreen = true } label: {
+                                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                        .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                                        .padding(11).background(.black.opacity(0.7), in: Circle())
+                                }.padding(11).accessibilityLabel("تكبير الفيديو")
+                            }
+                            HStack(spacing: 9) {
+                                Button { showPeople = true } label: {
+                                    HStack(spacing: 7) {
+                                        Image(systemName: "person.2.fill")
+                                        Text("\\(onlineCount) متصل الآن")
+                                    }
+                                    .font(.caption.bold()).foregroundColor(.white)
+                                    .padding(.horizontal, 13).padding(.vertical, 11)
+                                    .background(Color.white.opacity(0.08), in: Capsule())
+                                }
+                                Spacer()
+                                if isHost && room.status == "active" {
+                                    Button { Task { await shareRoomInvite() } } label: {
+                                        Image(systemName: "square.and.arrow.up").foregroundColor(roomGold)
+                                            .frame(width: 39, height: 39).background(roomGold.opacity(0.12), in: Circle())
+                                    }.accessibilityLabel("مشاركة رابط الجلسة")
+                                    Button(role: .destructive) { confirmEnd = true } label: {
+                                        Image(systemName: "stop.fill").foregroundColor(.white)
+                                            .frame(width: 39, height: 39).background(roomAccent, in: Circle())
+                                    }.accessibilityLabel("إنهاء الجلسة")
+                                }
+                            }
                             if isHost && playbackControlChecked && !canControlPlayback {
-                                Text("التحكم بالمشاهدة من جهاز آخر لهذا الحساب")
-                                    .font(.caption2).foregroundColor(.orange)
+                                Label("التحكم بالمشاهدة متاح حالياً من جهاز آخر لهذا الحساب", systemImage: "info.circle")
+                                    .font(.caption2).foregroundColor(.orange).frame(maxWidth: .infinity, alignment: .trailing)
                             }
+                            if room.status == "active" {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "location.circle")
+                                    Text("مشاركة المدينة اختيارية وتظهر لمشاركي هذه الجلسة فقط.")
+                                }
+                                .font(.caption2).foregroundColor(.white.opacity(0.45))
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                        }
+                        .padding(15)
+                    }
+                    .frame(maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 12) {
+                        ProgressView().tint(roomGold)
+                        Text("جارٍ استعادة جلسة المشاهدة…").font(.subheadline).foregroundColor(.white.opacity(0.65))
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                    HStack(spacing: 8) {
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text("دردشة المجموعة").font(.headline.weight(.black)).foregroundColor(.white)
+                            Text("\\(messages.count) رسالة · تحديث تلقائي").font(.caption2).foregroundColor(.white.opacity(0.48))
                         }
                         Spacer()
-                        Label(room.status == "active" && !roomHasExpired(room.expires_at) ? (room.is_playing ? "يُعرض الآن" : "متوقف") : "انتهت الجلسة",
-                              systemImage: room.status == "active" && !roomHasExpired(room.expires_at) ? "dot.radiowaves.left.and.right" : "checkmark.circle")
-                            .font(.caption.bold())
-                            .foregroundColor(room.status == "active" && !roomHasExpired(room.expires_at) ? .green : .secondary)
-                    }
-                    ZStack(alignment: .topTrailing) {
-                        Group {
-                            if let player {
-                                VideoPlayer(player: player)
-                            } else {
-                                ZStack {
-                                    Color.black
-                                    ProgressView("جارٍ تجهيز المشاهدة…").tint(.white).foregroundColor(.white)
-                                }
-                            }
-                        }
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .frame(maxWidth: .infinity)
-                        .allowsHitTesting(!isHost || canControlPlayback)
-                        .clipShape(RoundedRectangle(cornerRadius: 15))
-                        Button { showFullscreen = true } label: {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(.white)
-                                .padding(10)
-                                .background(.black.opacity(0.65), in: Circle())
-                        }
-                        .padding(10)
-                        .accessibilityLabel("تكبير الفيديو")
-                    }
-                    HStack(spacing: 12) {
                         Button { showPeople = true } label: {
-                            Label("\(onlineCount) من \(people.count) مشاهد", systemImage: "person.2.fill")
-                                .font(.caption.bold())
+                            Image(systemName: "person.2").foregroundColor(roomGold)
+                                .frame(width: 38, height: 38).background(roomGold.opacity(0.10), in: Circle())
                         }
-                        .buttonStyle(.bordered)
-                        Spacer()
-                        if isHost && room.status == "active" {
-                            Button {
-                                Task { await shareRoomInvite() }
-                            } label: { Image(systemName: "square.and.arrow.up") }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel("مشاركة رابط الجلسة")
-                            Button(role: .destructive) { confirmEnd = true } label: {
-                                Label("إنهاء", systemImage: "stop.circle")
-                            }.buttonStyle(.bordered)
-                        }
-                        Button { Task { await leaveRoom() } } label: {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel("مغادرة مؤقتة")
                     }
-                    if room.status == "active" {
-                        Text("الموقع اختياري: إذا سمحت بالوصول للموقع، ستظهر مدينتك للمشاركين في هذه الجلسة فقط.")
-                            .font(.caption2).foregroundColor(.secondary)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 12)
-                .padding(.bottom, 9)
-            } else {
-                ProgressView("جارٍ استعادة الجلسة…").frame(maxWidth: .infinity).padding()
-            }
+                    .padding(.horizontal, 16).padding(.vertical, 11)
 
-            Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("دردشة المجموعة").font(.headline)
-                    Text("\(messages.count) رسالة").font(.caption2).foregroundColor(.secondary)
-                }
-                Spacer()
-                Label("تحديث تلقائي", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.caption2.weight(.semibold)).foregroundColor(.green)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 9)
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if messages.isEmpty {
-                            Text("ابدأوا الحديث أثناء المشاهدة")
-                                .font(.subheadline).foregroundColor(.secondary)
-                                .frame(maxWidth: .infinity).padding(.top, 28)
-                        }
-                        ForEach(messages) { message in
-                            let mine = message.sender_user_id == session.currentUserID
-                            let sender = people.first(where: { $0.user_id == message.sender_user_id })?.display_name ?? (mine ? "أنت" : "مشاهد")
-                            HStack {
-                                if mine { Spacer(minLength: 42) }
-                                VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-                                    Text(mine ? "أنت" : sender).font(.caption2.weight(.semibold)).foregroundColor(.secondary)
-                                    Text(message.body).font(.subheadline)
-                                        .foregroundColor(mine ? .white : Color.primary)
-                                        .padding(.horizontal, 12).padding(.vertical, 9)
-                                        .background(mine ? Color.red : Color.secondary.opacity(0.13))
-                                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
+                            LazyVStack(alignment: .leading, spacing: 11) {
+                                if messages.isEmpty {
+                                    VStack(spacing: 9) {
+                                        Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 28)).foregroundColor(roomGold.opacity(0.8))
+                                        Text("ابدأوا السهرة برسالة").font(.subheadline.bold()).foregroundColor(.white)
+                                        Text("شاركوا تعليقاتكم وانطباعاتكم أثناء المشاهدة").font(.caption).foregroundColor(.white.opacity(0.5))
+                                    }
+                                    .frame(maxWidth: .infinity).padding(.vertical, 22)
                                 }
-                                if !mine { Spacer(minLength: 42) }
-                            }.id(message.id)
+                                ForEach(messages) { message in
+                                    let mine = message.sender_user_id == session.currentUserID
+                                    let sender = people.first(where: { $0.user_id == message.sender_user_id })?.display_name ?? (mine ? "أنت" : "مشاهد")
+                                    HStack(alignment: .bottom, spacing: 8) {
+                                        if mine { Spacer(minLength: 48) }
+                                        if !mine {
+                                            Circle().fill(Color.white.opacity(0.09))
+                                                .frame(width: 29, height: 29)
+                                                .overlay(Text(String(sender.prefix(1))).font(.caption.bold()).foregroundColor(roomGold))
+                                        }
+                                        VStack(alignment: mine ? .trailing : .leading, spacing: 5) {
+                                            Text(mine ? "أنت" : sender).font(.caption2.weight(.bold)).foregroundColor(mine ? roomGold : .white.opacity(0.58))
+                                            Text(message.body).font(.subheadline).foregroundColor(.white)
+                                                .multilineTextAlignment(mine ? .trailing : .leading)
+                                                .padding(.horizontal, 13).padding(.vertical, 10)
+                                                .background(mine ? roomAccent : Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+                                        }
+                                        if !mine { Spacer(minLength: 48) }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .id(message.id)
+                                }
+                            }
+                            .padding(.horizontal, 15).padding(.bottom, 12)
                         }
-                    }.padding(.horizontal, 14).padding(.vertical, 10)
+                        .onChange(of: messages.count) { _ in
+                            if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
+                        }
+                    }
+                    .frame(minHeight: 115, maxHeight: 225)
+
+                    if let error {
+                        Text(error).font(.caption).foregroundColor(Color(red: 1, green: 0.48, blue: 0.48))
+                            .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 15).padding(.top, 5)
+                    }
+                    HStack(spacing: 10) {
+                        Button { Task { await send() } } label: {
+                            Image(systemName: "paperplane.fill").font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white).frame(width: 44, height: 44)
+                                .background(roomAccent, in: Circle())
+                        }
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy || room?.status != "active")
+                        .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+                        TextField("اكتب رسالتك للمجموعة…", text: $draft)
+                            .textFieldStyle(.plain).submitLabel(.send)
+                            .onSubmit { Task { await send() } }
+                            .multilineTextAlignment(.trailing).foregroundColor(.white)
+                            .padding(.horizontal, 15).padding(.vertical, 13)
+                            .background(Color.white.opacity(0.07), in: Capsule())
+                    }
+                    .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 12)
+                    .background(roomPanel)
                 }
-                .onChange(of: messages.count) { _ in
-                    if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
-                }
+                .frame(maxHeight: 390)
             }
-            if let error { Text(error).font(.caption).foregroundColor(.red).padding(.horizontal, 14) }
-            HStack(spacing: 10) {
-                TextField("اكتب رسالة للمجموعة…", text: $draft)
-                    .textFieldStyle(.roundedBorder).submitLabel(.send)
-                    .onSubmit { Task { await send() } }
-                Button { Task { await send() } } label: {
-                    Image(systemName: "paperplane.fill").foregroundColor(.white)
-                        .frame(width: 42, height: 42).background(Color.red, in: Circle())
-                }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy || room?.status != "active")
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Color(UIColor.secondarySystemBackground))
         }
-        .background(Color(UIColor.systemBackground))
         .task {
             cityLocator.requestCity()
             do {
@@ -688,36 +907,41 @@ struct WatchPartyRoomView: View {
             }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .background {
-                persistPlaybackBeforeBackground()
-            } else if phase == .active {
-                Task { await refresh() }
-            }
+            if phase == .background { persistPlaybackBeforeBackground() }
+            else if phase == .active { Task { await refresh() } }
         }
         .onDisappear { player?.pause() }
         .sheet(isPresented: $showPeople) {
             NavigationView {
-                List(people) { person in
-                    HStack(spacing: 12) {
-                        Image(systemName: person.is_host ? "crown.fill" : "person.crop.circle.fill")
-                            .foregroundColor(person.is_host ? .orange : .secondary).font(.title2)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Text(person.display_name).font(.subheadline.bold())
-                                if person.is_host { Text("المضيف").font(.caption2).foregroundColor(.orange) }
+                ZStack {
+                    roomBackground.ignoresSafeArea()
+                    List(people) { person in
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle().fill(person.is_host ? roomGold.opacity(0.16) : Color.white.opacity(0.08)).frame(width: 42, height: 42)
+                                Image(systemName: person.is_host ? "crown.fill" : "person.fill")
+                                    .foregroundColor(person.is_host ? roomGold : .white.opacity(0.7))
                             }
-                            Text(person.city ?? "المدينة غير متاحة")
-                                .font(.caption).foregroundColor(.secondary)
+                            VStack(alignment: .trailing, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(person.display_name).font(.subheadline.bold()).foregroundColor(.white)
+                                    if person.is_host { Text("المضيف").font(.caption2.bold()).foregroundColor(roomGold) }
+                                }
+                                Text(person.city ?? "المدينة غير متاحة").font(.caption).foregroundColor(.white.opacity(0.48))
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Circle().fill(person.is_present ? Color.green : Color.gray).frame(width: 8, height: 8)
+                                Text(person.is_present ? "متصل" : "غير متصل").font(.caption2).foregroundColor(person.is_present ? .green : .white.opacity(0.4))
+                            }
                         }
-                        Spacer()
-                        Circle().fill(person.is_present ? Color.green : Color.gray)
-                            .frame(width: 8, height: 8)
-                        Text(person.is_present ? "متصل" : "غير متصل")
-                            .font(.caption2).foregroundColor(.secondary)
-                    }.padding(.vertical, 3)
+                        .listRowBackground(roomPanel)
+                    }
+                    .scrollContentBackground(.hidden)
                 }
                 .navigationTitle("مشاهدو الجلسة")
-                .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { showPeople = false } } }
+                .toolbarColorScheme(.dark, for: .navigationBar)
+                .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { showPeople = false }.foregroundColor(roomGold) } }
             }
         }
         .fullScreenCover(isPresented: $showFullscreen) {
@@ -738,6 +962,16 @@ struct WatchPartyRoomView: View {
             Button("إنهاء نهائيًا", role: .destructive) { Task { await endRoom() } }
         } message: { Text("سيتم إغلاق الجلسة لجميع المشاركين ولن يتمكنوا من العودة إليها.") }
         .preferredColorScheme(.dark)
+    }
+
+    private func roomInfoChip(icon: String, title: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+            Text(title).lineLimit(1)
+        }
+        .font(.caption2.weight(.semibold)).foregroundColor(.white.opacity(0.75))
+        .padding(.horizontal, 11).padding(.vertical, 8)
+        .background(Color.white.opacity(0.07), in: Capsule())
     }
 
     private func playableURL(for room: WatchRoomRecord) -> URL? {
