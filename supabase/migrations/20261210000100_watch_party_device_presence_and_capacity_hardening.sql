@@ -333,6 +333,8 @@ begin
       from public.aseel_watch_rooms r
      where r.id = p_room_id and r.status = 'active' and r.expires_at > now();
     if v_version is null then raise exception 'watch room is no longer active'; end if;
+    -- Negative version means another host device currently owns the control lease.
+    return -(v_version + 1);
   end if;
   return v_version;
 end;
