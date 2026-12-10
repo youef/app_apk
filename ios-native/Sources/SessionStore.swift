@@ -17,6 +17,7 @@ final class SessionStore: ObservableObject {
     private var authUser: AuthUser?
     private var accessTokenExpiresAt = Date.distantPast
     private var refreshTask: Task<(AuthTokens, AuthUser), Error>?
+    private var sessionGeneration = 0
     var currentUserID: String { userID }
 
     private func store(_ tokens: AuthTokens, user: AuthUser) throws {
@@ -30,8 +31,10 @@ final class SessionStore: ObservableObject {
     }
 
     private func refreshOnce(using token: String) async throws -> (AuthTokens, AuthUser) {
+        let generation = sessionGeneration
         if let pending = refreshTask {
             let result = try await pending.value
+            guard generation == sessionGeneration else { throw BackendError.missingSession }
             // Another waiter may finish first; persist once before allowing a new refresh.
             if accessTokenExpiresAt <= Date().addingTimeInterval(60) {
                 try store(result.0, user: result.1)
@@ -42,6 +45,7 @@ final class SessionStore: ObservableObject {
         refreshTask = pending
         do {
             let result = try await pending.value
+            guard generation == sessionGeneration else { throw BackendError.missingSession }
             try store(result.0, user: result.1)
             refreshTask = nil
             return result
@@ -53,6 +57,8 @@ final class SessionStore: ObservableObject {
 
     func signIn(username: String, password: String) async {
         guard !isBusy else { return }
+        sessionGeneration += 1
+        refreshTask = nil
         isBusy = true
         message = nil
         defer { isBusy = false }
@@ -120,6 +126,7 @@ final class SessionStore: ObservableObject {
     }
 
     func signOut() {
+        sessionGeneration += 1
         vault.clear()
         accessToken = ""
         refreshToken = ""
