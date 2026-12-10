@@ -1019,7 +1019,9 @@ struct WatchPartyRoomView: View {
                         .frame(width: 38, height: 38).background(roomGold.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach([("movie", "فيلم", "film"), ("series", "مسلسل", "tv"), ("channel", "مباشر", "dot.radiowaves.left.and.right")], id: \.0) { type, title, icon in
+                    ForEach(["movie", "series", "channel"], id: \.self) { type in
+                        let title = type == "movie" ? "فيلم" : (type == "series" ? "مسلسل" : "مباشر")
+                        let icon = type == "movie" ? "film" : (type == "series" ? "tv" : "dot.radiowaves.left.and.right")
                         Button {
                             withAnimation(.easeInOut(duration: 0.18)) {
                                 selectedContentType = type
