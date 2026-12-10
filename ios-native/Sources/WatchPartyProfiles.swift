@@ -502,6 +502,7 @@ struct WatchPartyRoomView: View {
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var cityLocator = WatchPartyCityLocator()
     @State private var player: AVPlayer?
     @State private var room: WatchRoomRecord?
@@ -668,6 +669,9 @@ struct WatchPartyRoomView: View {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
+        .onChange(of: scenePhase) { phase in
+            if phase == .background { persistPlaybackBeforeBackground() }
+        }
         .onDisappear { player?.pause() }
         .sheet(isPresented: $showPeople) {
             NavigationView {
@@ -718,6 +722,35 @@ struct WatchPartyRoomView: View {
         if room.item_type == "episode" { return episodes.first(where: { $0.id == room.item_id })?.playableURL }
         return items.first(where: { $0.id == room.item_id })?.playableURL
     }
+    private func persistPlaybackBeforeBackground() {
+        guard isHost, let player else { return }
+        let seconds = player.currentTime().seconds
+        guard seconds.isFinite else { return }
+        let wasPlaying = player.timeControlStatus == .playing
+        let deviceID = Backend.shared.watchPartyDeviceID()
+        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "WatchPartyPlaybackSave") {}
+        Task {
+            defer {
+                if backgroundTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundTask)
+                }
+            }
+            do {
+                let token = try await session.validAccessToken()
+                try await Backend.shared.updateWatchRoom(
+                    roomID: roomID,
+                    positionMS: Int64(max(0, seconds) * 1000),
+                    playing: wasPlaying,
+                    rate: 1.0,
+                    deviceID: deviceID,
+                    accessToken: token
+                )
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
     private func refresh() async {
         do {
             let token = try await session.validAccessToken()
