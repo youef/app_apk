@@ -18,6 +18,7 @@ This document is a source-level work tracker. A checked item means the source ch
 - [x] Track access-token expiry and refresh before expiry.
 - [x] Share one in-flight refresh operation across concurrent requests.
 - [x] Preserve saved credentials after temporary network/server failures.
+- [x] Prevent an in-flight refresh from restoring a session after sign-out.
 - [x] Distinguish an invalid refresh token from invalid username/password.
 - [x] Fix restored-session device registration to use the refreshed access token.
 - [ ] Add a 401 retry-once policy to idempotent API calls only.
@@ -38,6 +39,7 @@ This document is a source-level work tracker. A checked item means the source ch
 - [x] Add server-side message throttling and server timestamps.
 - [x] End-room operation clears member/device presence and playback lease.
 - [x] Add non-rotating invite links; closing a room revokes all room invites.
+- [x] Add supporting indexes for watch-party foreign keys.
 - [x] Keep the user's session list scoped to rooms where that authenticated user is a member.
 - [x] Pause local playback on background; host publishes a paused room state.
 - [x] UI labels polling honestly as automatic refresh rather than realtime.
@@ -50,6 +52,7 @@ This document is a source-level work tracker. A checked item means the source ch
 ## Phase 3 — Supabase migration integrity (release blocker)
 
 - [x] Compare production migration history against branch files.
+- [x] Check migration filenames for duplicate version identifiers.
 - [x] Document the observed 68-production / 20-local mismatch.
 - [x] Ensure local migration version identifiers are unique.
 - [x] Define the non-recursive membership helper before initial RLS policies in the fresh-install migration.
@@ -75,6 +78,7 @@ This document is a source-level work tracker. A checked item means the source ch
 ## Phase 5 — Android and web security
 
 - [x] Use API-19-compatible AES-128 encryption with separate HMAC-SHA256 key material in the legacy Android session encryption change.
+- [x] Align Android decrypt offsets and key lengths with the AES-128/HMAC key split.
 - [ ] Review Android KeyStore key lifecycle, backup exclusion, and migration of existing encrypted sessions.
 - [ ] Review web customer-token persistence; move to server-managed HttpOnly cookies/BFF before claiming XSS-resistant session storage.
 - [ ] Add/verify CSP, safe DOM rendering, and strict origin/CSRF protections for customer-auth routes.
