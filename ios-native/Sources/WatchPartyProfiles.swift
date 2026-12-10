@@ -342,6 +342,7 @@ struct WatchPartyHubView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var myRooms: [WatchRoomSummary] = []
+    @State private var heroGlow = false
     @Environment(\.dismiss) private var dismiss
 
     private var seriesEpisodes: [CatalogEpisode] {
@@ -390,7 +391,12 @@ struct WatchPartyHubView: View {
                                            startPoint: .topTrailing, endPoint: .bottomLeading),
                             in: RoundedRectangle(cornerRadius: 26)
                         )
-                        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(heroGlow ? 0.15 : 0.07), lineWidth: 1))
+                        .shadow(color: partyAccent.opacity(heroGlow ? 0.22 : 0.08), radius: heroGlow ? 30 : 14, y: 9)
+                        .scaleEffect(heroGlow ? 1 : 0.995)
+                        .onAppear {
+                            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) { heroGlow = true }
+                        }
 
                         VStack(alignment: .trailing, spacing: 16) {
                             partySectionHeading("ابدأ جلسة جديدة", subtitle: "اختر المحتوى وادعُ من تريد", icon: "sparkles")
@@ -538,9 +544,15 @@ struct WatchPartyHubView: View {
                                             .font(.title2).foregroundColor(saved.status == "active" ? partyGold : .white.opacity(0.35))
                                     }
                                     .padding(13)
-                                    .background(Color.black.opacity(0.20), in: RoundedRectangle(cornerRadius: 15))
+                                    .background(
+                                        LinearGradient(colors: [Color.white.opacity(0.055), Color.black.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        in: RoundedRectangle(cornerRadius: 15)
+                                    )
+                                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.055), lineWidth: 1))
+                                    .transition(.move(edge: .top).combined(with: .opacity))
                                 }
                             }
+                            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: myRooms.count)
                         }
                         .partyPanel(partyCard)
 
@@ -594,6 +606,8 @@ struct WatchPartyHubView: View {
             }
             .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
+            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: createdCode)
+            .animation(.spring(response: 0.38, dampingFraction: 0.86), value: myRooms.count)
             .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) {
                 WatchPartyRoomView(session: session, roomID: $0.id, inviteCode: activeInviteCode, items: items, episodes: episodes)
             }
@@ -610,9 +624,10 @@ struct WatchPartyHubView: View {
             Text(title).lineLimit(1)
         }
         .font(.system(size: 9, weight: .bold))
-        .foregroundColor(.white.opacity(0.82))
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .background(Color.white.opacity(0.08), in: Capsule())
+        .foregroundColor(.white.opacity(0.9))
+        .padding(.leading, 10).padding(.trailing, 9).padding(.vertical, 7)
+        .background(Color.white.opacity(0.075), in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.07), lineWidth: 1))
     }
 
     private func partyFieldLabel(_ value: String) -> some View {
@@ -706,6 +721,7 @@ struct WatchPartyRoomView: View {
     @State private var confirmEnd = false
     @State private var showShareSheet = false
     @State private var shareText = ""
+    @State private var livePulse = false
 
     private var isHost: Bool { room?.host_user_id == session.currentUserID }
     private var onlineCount: Int { people.filter { $0.is_present }.count }
@@ -739,7 +755,11 @@ struct WatchPartyRoomView: View {
                                 VStack(alignment: .trailing, spacing: 4) {
                                     Text(room.title).font(.headline.weight(.black)).foregroundColor(.white).lineLimit(1)
                                     HStack(spacing: 6) {
-                                        Circle().fill(room.status == "active" && !roomHasExpired(room.expires_at) ? Color.green : Color.gray).frame(width: 7, height: 7)
+                                        Circle().fill(room.status == "active" && !roomHasExpired(room.expires_at) ? Color.green : Color.gray)
+                                            .frame(width: 7, height: 7)
+                                            .scaleEffect(livePulse && room.status == "active" ? 1.35 : 0.82)
+                                            .shadow(color: Color.green.opacity(livePulse && room.status == "active" ? 0.8 : 0.2), radius: 6)
+                                            .onAppear { withAnimation(.easeInOut(duration: 1.15).repeatForever(autoreverses: true)) { livePulse = true } }
                                         Text(room.status == "active" && !roomHasExpired(room.expires_at) ? (room.is_playing ? "المشاهدة متزامنة الآن" : "الجلسة متوقفة مؤقتاً") : "انتهت الجلسة")
                                             .font(.caption2.weight(.semibold)).foregroundColor(room.is_playing ? .green : .white.opacity(0.55))
                                     }
@@ -869,6 +889,7 @@ struct WatchPartyRoomView: View {
                                     }
                                     .frame(maxWidth: .infinity)
                                     .id(message.id)
+                                    .transition(.asymmetric(insertion: .move(edge: mine ? .trailing : .leading).combined(with: .opacity), removal: .opacity))
                                 }
                             }
                             .padding(.horizontal, 15).padding(.bottom, 12)
@@ -948,9 +969,9 @@ struct WatchPartyRoomView: View {
                     }
                 }
                 .navigationTitle("مشاهدو الجلسة")
-                .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { showPeople = false }.foregroundColor(roomGold) } }
             }
+            .preferredColorScheme(.dark)
         }
         .fullScreenCover(isPresented: $showFullscreen) {
             ZStack(alignment: .topTrailing) {
