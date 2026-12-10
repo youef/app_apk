@@ -923,7 +923,6 @@ if canControlPlayback {
                 }
             }
         }
-    }
 
     private var roomChatPanel: some View {
         VStack(spacing: 0) {
