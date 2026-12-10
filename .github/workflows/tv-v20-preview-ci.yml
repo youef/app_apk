@@ -1,16 +1,7 @@
 name: Al Ezz TV v20.2.1 — Ultimate Preview
 
 on:
-  push:
-    branches: [main, 'codex/ultimate-preview']
-    paths:
-      - '.github/workflows/tv-v20-preview-ci.yml'
-      - 'app/**'
-      - 'tests/**'
-      - 'web/**'
-      - 'python-cloud-studio/**'
-      - 'scripts/verify_apk.py'
-      - 'scripts/smoke_tv_install.py'
+  # Preview APK builds disabled during full repair; do not dispatch until sign-off.
   workflow_dispatch:
 
 permissions:
