@@ -1,13 +1,9 @@
 name: Build unsigned iOS IPA
 
 on:
+  # Intentionally manual-only during the repair program.
+  # No build, simulator compile, or IPA packaging on pushes.
   workflow_dispatch:
-  push:
-    branches:
-      - ios-native-swiftui-v1
-    paths:
-      - "ios-native/**"
-      - ".github/workflows/ios-native-ipa.yml"
 
 concurrency:
   group: ios-native-ipa-${{ github.ref }}
