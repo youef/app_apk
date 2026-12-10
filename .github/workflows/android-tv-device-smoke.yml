@@ -1,9 +1,7 @@
 name: Al Ezz TV — Android old/new emulator and remote keys
 on:
+  # Emulator/device APK builds disabled during full repair; do not dispatch until sign-off.
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/android-tv-device-smoke.yml'
 permissions:
   contents: read
 jobs:
