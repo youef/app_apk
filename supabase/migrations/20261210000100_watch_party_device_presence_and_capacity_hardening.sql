@@ -30,7 +30,7 @@ from public.aseel_watch_room_members
 on conflict (room_id, user_id, device_id) do nothing;
 
 alter table public.aseel_watch_room_devices enable row level security;
-revoke all on table public.aseel_watch_room_devices from public, anon, authenticated;
+revoke all on table public.aseel_watch_room_devices from public, anon, authenticated, service_role;
 
 alter table public.aseel_watch_rooms
   add column if not exists playback_controller_device_id text,
