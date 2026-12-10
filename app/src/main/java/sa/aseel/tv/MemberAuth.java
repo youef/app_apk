@@ -2,12 +2,29 @@ package sa.aseel.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.security.KeyPairGeneratorSpec;
+import android.util.Base64;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.math.BigInteger;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.security.cert.Certificate;
+import java.security.interfaces.RSAPublicKey;
+import java.security.PrivateKey;
+import java.util.Calendar;
 import java.util.Locale;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import javax.security.auth.x500.X500Principal;
 import java.util.TimeZone;
 import java.text.SimpleDateFormat;
 import java.text.ParsePosition;
@@ -22,13 +39,119 @@ public final class MemberAuth {
     private static final String PREFERENCES="alezz_tv_member_auth_v1";
     private static final String AUTH_ROOT=AppConfig.API_ROOT.replace("/rest/v1/","/auth/v1/");
     private static final String ALIAS_DOMAIN="members.alezz.invalid";
+    private static final String KEY_ALIAS="com.alezz.tv.member-auth-key-v1";
 
     private MemberAuth(){}
     private static SharedPreferences preferences(Context context){
         return context.getApplicationContext().getSharedPreferences(PREFERENCES,Context.MODE_PRIVATE);
     }
+
+    /** Android 4.4-compatible hybrid encryption: RSA-wrapped AES/HMAC keys in AndroidKeyStore. */
+    private static KeyStore keyStore()throws Exception{
+        KeyStore store=KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        return store;
+    }
+    private static void ensureKeyPair(Context context)throws Exception{
+        KeyStore store=keyStore();
+        if(store.containsAlias(KEY_ALIAS))return;
+        Calendar start=Calendar.getInstance();
+        Calendar end=(Calendar)start.clone();
+        end.add(Calendar.YEAR,25);
+        KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA","AndroidKeyStore");
+        KeyPairGeneratorSpec spec=new KeyPairGeneratorSpec.Builder(context.getApplicationContext())
+            .setAlias(KEY_ALIAS)
+            .setSubject(new X500Principal("CN=AlEzzTV Member Session"))
+            .setSerialNumber(BigInteger.ONE)
+            .setStartDate(start.getTime())
+            .setEndDate(end.getTime())
+            .build();
+        generator.initialize(spec);
+        generator.generateKeyPair();
+    }
+    private static String[] encryptSecret(Context context,String value)throws Exception{
+        ensureKeyPair(context);
+        byte[] keys=new byte[64];
+        new SecureRandom().nextBytes(keys);
+        byte[] iv=new byte[16];
+        new SecureRandom().nextBytes(iv);
+        Cipher aes=Cipher.getInstance("AES/CBC/PKCS5Padding");
+        aes.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(keys,0,32,"AES"),new IvParameterSpec(iv));
+        byte[] encrypted=aes.doFinal(value.getBytes("UTF-8"));
+        Mac mac=Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(keys,32,32,"HmacSHA256"));
+        mac.update(iv);
+        byte[] signature=mac.doFinal(encrypted);
+        byte[] payload=new byte[iv.length+encrypted.length+signature.length];
+        System.arraycopy(iv,0,payload,0,iv.length);
+        System.arraycopy(encrypted,0,payload,iv.length,encrypted.length);
+        System.arraycopy(signature,0,payload,iv.length+encrypted.length,signature.length);
+        Certificate certificate=keyStore().getCertificate(KEY_ALIAS);
+        if(certificate==null)throw new SecurityException("Session encryption key unavailable");
+        Cipher rsa=Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        rsa.init(Cipher.ENCRYPT_MODE,certificate.getPublicKey());
+        byte[] wrapped=rsa.doFinal(keys);
+        return new String[]{Base64.encodeToString(payload,Base64.NO_WRAP),
+            Base64.encodeToString(wrapped,Base64.NO_WRAP)};
+    }
+    private static String decryptSecret(Context context,String payloadText,String wrappedText)throws Exception{
+        KeyStore store=keyStore();
+        PrivateKey privateKey=(PrivateKey)store.getKey(KEY_ALIAS,null);
+        if(privateKey==null)throw new SecurityException("Session key missing");
+        byte[] payload=Base64.decode(payloadText,Base64.NO_WRAP);
+        byte[] wrapped=Base64.decode(wrappedText,Base64.NO_WRAP);
+        Cipher rsa=Cipher.getInstance("RSA/ECB/PKCS1Padding");
+        rsa.init(Cipher.DECRYPT_MODE,privateKey);
+        byte[] keys=rsa.doFinal(wrapped);
+        if(keys.length!=64||payload.length<64)throw new SecurityException("Invalid encrypted session");
+        int encryptedLength=payload.length-16-32;
+        byte[] iv=new byte[16],encrypted=new byte[encryptedLength],signature=new byte[32];
+        System.arraycopy(payload,0,iv,0,16);
+        System.arraycopy(payload,16,encrypted,0,encryptedLength);
+        System.arraycopy(payload,16+encryptedLength,signature,0,32);
+        Mac mac=Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(keys,32,32,"HmacSHA256"));
+        mac.update(iv);
+        if(!MessageDigest.isEqual(signature,mac.doFinal(encrypted)))
+            throw new SecurityException("Encrypted session integrity check failed");
+        Cipher aes=Cipher.getInstance("AES/CBC/PKCS5Padding");
+        aes.init(Cipher.DECRYPT_MODE,new SecretKeySpec(keys,0,32,"AES"),new IvParameterSpec(iv));
+        return new String(aes.doFinal(encrypted),"UTF-8");
+    }
+    private static String secret(Context context,String name){
+        SharedPreferences pref=preferences(context);
+        String encrypted=pref.getString(name+"_enc","");
+        String wrapped=pref.getString(name+"_key","");
+        if(!encrypted.isEmpty()&&!wrapped.isEmpty()){
+            try{return decryptSecret(context,encrypted,wrapped);}catch(Exception invalid){return "";}
+        }
+        // One-time migration from the old private SharedPreferences format.
+        String legacy=pref.getString(name,"");
+        if(!legacy.isEmpty()){
+            try{
+                String[] pair=encryptSecret(context,legacy);
+                pref.edit().putString(name+"_enc",pair[0]).putString(name+"_key",pair[1])
+                    .remove(name).commit();
+            }catch(Exception ignored){}
+        }
+        return legacy;
+    }
+    private static void saveSecrets(Context context,String access,String refresh)throws Exception{
+        String[] encryptedAccess=encryptSecret(context,access);
+        String[] encryptedRefresh=encryptSecret(context,refresh);
+        boolean stored=preferences(context).edit()
+            .putString("access_token_enc",encryptedAccess[0])
+            .putString("access_token_key",encryptedAccess[1])
+            .putString("refresh_token_enc",encryptedRefresh[0])
+            .putString("refresh_token_key",encryptedRefresh[1])
+            .remove("access_token").remove("refresh_token").commit();
+        if(!stored)throw new java.io.IOException("تعذر حفظ رموز الدخول المشفرة.");
+    }
+    private static void deleteEncryptionKey(){
+        try{KeyStore store=keyStore();store.deleteEntry(KEY_ALIAS);}catch(Exception ignored){}
+    }
     public static boolean hasSession(Context context){
-        return !preferences(context).getString("refresh_token","").isEmpty();
+        return !secret(context,"refresh_token").isEmpty();
     }
     public static String userId(Context context){
         return preferences(context).getString("user_id","");
@@ -41,7 +164,7 @@ public final class MemberAuth {
         return name.isEmpty()?"حسب الباقة المحددة من الإدارة":name;
     }
     public static String accessToken(Context context){
-        return preferences(context).getString("access_token","");
+        return secret(context,"access_token");
     }
 
     private static String readLimited(InputStream input)throws Exception{
@@ -237,6 +360,7 @@ public final class MemberAuth {
         String plan=metadata==null?"":metadata.optString("alezz_plan_name","");
         if(plan.isEmpty()&&metadata!=null)plan=metadata.optString("alezz_plan","");
         if(plan.length()>48)plan=plan.substring(0,48);
+        saveSecrets(context,access,refresh);
         boolean stored=preferences(context).edit()
             .putString("subscription_plan_name",plan)
             .putLong("subscription_expires_ms",subscriptionDeadline(user))
@@ -244,8 +368,6 @@ public final class MemberAuth {
             .putLong("session_started_ms",sessionStarted)
             .putString("user_id",user.optString("id"))
             .putString("username",username)
-            .putString("access_token",access)
-            .putString("refresh_token",refresh)
             .commit();
         if(!stored)throw new AuthenticationException("تعذر حفظ جلسة الدخول محليًا.");
     }
@@ -268,7 +390,7 @@ public final class MemberAuth {
         }
     }
     public static synchronized void resume(Context context)throws Exception{
-        String refresh=preferences(context).getString("refresh_token","");
+        String refresh=secret(context,"refresh_token");
         if(refresh.isEmpty())throw new AuthenticationException("يلزم تسجيل الدخول.");
         JSONObject body=new JSONObject();body.put("refresh_token",refresh);
         try{
@@ -306,6 +428,7 @@ public final class MemberAuth {
     }
     public static void logoutLocal(Context context){
         preferences(context).edit().clear().commit();
+        deleteEncryptionKey();
     }
     public static void logout(Context context){
         String token=accessToken(context);
