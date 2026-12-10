@@ -77,10 +77,11 @@ enum JSONValue: Decodable {
 }
 
 enum BackendError: LocalizedError {
-    case invalidCredentials, inactive, expired, missingSession, badResponse, server(String)
+    case invalidCredentials, invalidRefreshToken, inactive, expired, missingSession, badResponse, server(String)
     var errorDescription: String? {
         switch self {
         case .invalidCredentials: return "اسم المستخدم أو كلمة المرور غير صحيحة."
+        case .invalidRefreshToken: return "انتهت جلسة الدخول أو أُلغيت. سجّل الدخول مجددًا."
         case .inactive: return "هذا الحساب غير نشط. تواصل مع إدارة العز."
         case .expired: return "انتهت صلاحية الاشتراك. تواصل مع الإدارة لتجديده."
         case .missingSession: return "يلزم تسجيل الدخول من جديد."
@@ -185,6 +186,9 @@ final class Backend {
             // RPC and database authorization errors must not be mislabeled as login failures.
             if path.hasPrefix("auth/v1/token?grant_type=password") && (http.statusCode == 400 || http.statusCode == 401) {
                 throw BackendError.invalidCredentials
+            }
+            if path.hasPrefix("auth/v1/token?grant_type=refresh_token") && (http.statusCode == 400 || http.statusCode == 401) {
+                throw BackendError.invalidRefreshToken
             }
             if http.statusCode == 429 { throw BackendError.server("محاولات كثيرة. أعد المحاولة لاحقًا.") }
             if http.statusCode == 400 || http.statusCode == 401 || http.statusCode == 403 {
