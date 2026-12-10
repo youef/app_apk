@@ -16,7 +16,7 @@ create index if not exists aseel_watch_room_invites_room_idx
   where revoked_at is null;
 
 alter table public.aseel_watch_room_invites enable row level security;
-revoke all on table public.aseel_watch_room_invites from public, anon, authenticated;
+revoke all on table public.aseel_watch_room_invites from public, anon, authenticated, service_role;
 
 -- Issuing a new share link no longer invalidates links already sent to other people.
 create or replace function public.aseel_watch_room_issue_invite(p_room_id uuid)
