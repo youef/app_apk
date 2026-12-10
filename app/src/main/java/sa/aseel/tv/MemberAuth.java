@@ -135,6 +135,13 @@ public final class MemberAuth {
         }
         return legacy;
     }
+    private static void saveSecret(Context context,String name,String value)throws Exception{
+        String[] pair=encryptSecret(context,value);
+        boolean stored=preferences(context).edit()
+            .putString(name+"_enc",pair[0]).putString(name+"_key",pair[1])
+            .remove(name).commit();
+        if(!stored)throw new java.io.IOException("تعذر حفظ رمز الدخول المشفر.");
+    }
     private static void saveSecrets(Context context,String access,String refresh)throws Exception{
         String[] encryptedAccess=encryptSecret(context,access);
         String[] encryptedRefresh=encryptSecret(context,refresh);
@@ -395,9 +402,8 @@ public final class MemberAuth {
         try{
             JSONObject reply=request(context,"token?grant_type=refresh_token",body,null);
             String rotated=reply.optString("refresh_token","");
-            if(rotated.length()>=12&&!rotated.equals(refresh)&&!preferences(context).edit()
-                .putString("refresh_token",rotated).commit())
-                throw new java.io.IOException("تعذّر حفظ جلسة الدخول المحدّثة.");
+            if(rotated.length()>=12&&!rotated.equals(refresh))
+                saveSecret(context,"refresh_token",rotated);
             save(context,reply,username(context),
                 preferences(context).getLong("session_started_ms",0L));
             registerDevice(context);
