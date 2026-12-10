@@ -289,6 +289,20 @@ begin
 end;
 $$;
 
+-- Signaling inserts are also disabled once a room ends or expires.
+drop policy if exists watch_room_signals_send on public.aseel_watch_room_signals;
+create policy watch_room_signals_send
+  on public.aseel_watch_room_signals
+  for insert to authenticated
+  with check (
+    sender_user_id = auth.uid()
+    and public.aseel_is_watch_room_member(room_id, auth.uid())
+    and exists (
+      select 1 from public.aseel_watch_rooms r
+      where r.id = room_id and r.status = 'active' and r.expires_at > now()
+    )
+  );
+
 -- One host device owns playback control at a time; the lease expires if that device disappears.
 create or replace function public.aseel_update_watch_room_state(
   p_room_id uuid,
