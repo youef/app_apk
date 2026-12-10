@@ -17,7 +17,9 @@ final class AutoUpdateService: ObservableObject {
     @Published private(set) var message: String?
     @Published private(set) var hasUpdate = false
 
-    private let releasesURL = URL(string: "https://api.github.com/repos/youef/app_apk/releases/latest")!
+    // GitHub's global latest release may belong to Android or the web portal.
+    // Only compare against releases explicitly tagged for the native iOS app.
+    private let releasesURL = URL(string: "https://api.github.com/repos/youef/app_apk/releases?per_page=100")!
 
     var currentVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -38,16 +40,19 @@ final class AutoUpdateService: ObservableObject {
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 throw URLError(.badServerResponse)
             }
-            let latest = try JSONDecoder().decode(Release.self, from: data)
-            guard !latest.draft, !latest.prerelease else {
-                message = "لا توجد نسخة مستقرة منشورة حالياً."
+            let releases = try JSONDecoder().decode([Release].self, from: data)
+            guard let latest = releases
+                .filter({ !$0.draft && !$0.prerelease && $0.tag_name.hasPrefix("ios-build-") })
+                .max(by: { (Self.buildNumber(from: $0.tag_name) ?? 0) < (Self.buildNumber(from: $1.tag_name) ?? 0) }),
+                  let latestBuild = Self.buildNumber(from: latest.tag_name) else {
+                release = nil
                 hasUpdate = false
+                message = "لا توجد نسخة مستقرة مخصصة لتطبيق iOS حالياً."
                 return
             }
             release = latest
-            let latestBuild = Self.buildNumber(from: latest.tag_name)
             let installedBuild = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0") ?? 0
-            hasUpdate = latestBuild.map { $0 > installedBuild } ?? (latest.tag_name != currentVersion)
+            hasUpdate = latestBuild > installedBuild
             message = hasUpdate ? "تتوفر نسخة أحدث: \(latest.name ?? latest.tag_name)" : "أنت تستخدم أحدث نسخة."
         } catch {
             message = "تعذر التحقق الآن. تأكد من اتصال الإنترنت وحاول مرة أخرى."
@@ -55,7 +60,7 @@ final class AutoUpdateService: ObservableObject {
     }
 
     private static func buildNumber(from tag: String) -> Int? {
-        guard let last = tag.split(separator: "-").last else { return nil }
-        return Int(last)
+        guard tag.hasPrefix("ios-build-") else { return nil }
+        return Int(tag.dropFirst("ios-build-".count))
     }
 }
