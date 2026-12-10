@@ -109,12 +109,12 @@ public final class MemberAuth {
         System.arraycopy(payload,16,encrypted,0,encryptedLength);
         System.arraycopy(payload,16+encryptedLength,signature,0,32);
         Mac mac=Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(keys,32,32,"HmacSHA256"));
+        mac.init(new SecretKeySpec(keys,16,32,"HmacSHA256"));
         mac.update(iv);
         if(!MessageDigest.isEqual(signature,mac.doFinal(encrypted)))
             throw new SecurityException("Encrypted session integrity check failed");
         Cipher aes=Cipher.getInstance("AES/CBC/PKCS5Padding");
-        aes.init(Cipher.DECRYPT_MODE,new SecretKeySpec(keys,0,32,"AES"),new IvParameterSpec(iv));
+        aes.init(Cipher.DECRYPT_MODE,new SecretKeySpec(keys,0,16,"AES"),new IvParameterSpec(iv));
         return new String(aes.doFinal(encrypted),"UTF-8");
     }
     private static String secret(Context context,String name){
