@@ -304,7 +304,7 @@ struct ViewerProfilesView: View {
             .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
         }
         .navigationViewStyle(.stack)
-        .environment(\\.layoutDirection, .rightToLeft).preferredColorScheme(.dark)
+        .environment(\.layoutDirection, .rightToLeft).preferredColorScheme(.dark)
     }
 
     private var heroSection: some View {
