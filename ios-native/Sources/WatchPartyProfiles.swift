@@ -683,7 +683,11 @@ struct WatchPartyRoomView: View {
             }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .background { persistPlaybackBeforeBackground() }
+            if phase == .background {
+                persistPlaybackBeforeBackground()
+            } else if phase == .active {
+                Task { await refresh() }
+            }
         }
         .onDisappear { player?.pause() }
         .sheet(isPresented: $showPeople) {
