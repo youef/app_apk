@@ -994,67 +994,118 @@ struct WatchPartyRoomView: View {
         }
     }
 
+    private var roomSelectableItems: [CatalogItem] {
+        items.filter { item in
+            switch selectedContentType {
+            case "series": return seriesIDs.contains(item.id) && seasons.contains { $0.series_id == item.id }
+            case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
+            default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
+            }
+        }
+    }
+    private var roomSelectedItem: CatalogItem? { items.first { $0.id == selectedContentID } }
+
     @ViewBuilder
     private var roomContentPicker: some View {
         if canManagePlayback {
-            VStack(alignment: .trailing, spacing: 11) {
+            VStack(alignment: .trailing, spacing: 14) {
                 HStack {
-                    Text("تغيير محتوى الجلسة").font(.subheadline.weight(.bold)).foregroundColor(.white)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("اختيار المحتوى").font(.subheadline.weight(.black)).foregroundColor(.white)
+                        Text("التغيير سيظهر لجميع الموجودين في الغرفة").font(.caption2).foregroundColor(.white.opacity(0.48))
+                    }
                     Spacer()
                     Image(systemName: "rectangle.stack.fill").foregroundColor(roomGold)
+                        .frame(width: 38, height: 38).background(roomGold.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
                 }
-                Picker("النوع", selection: Binding(
-                    get: { selectedContentType },
-                    set: { selectedContentType = $0; selectedContentID = ""; selectedEpisodeID = "" }
-                )) {
-                    Text("فيلم").tag("movie")
-                    Text("مسلسل").tag("series")
-                    Text("بث مباشر").tag("channel")
-                }
-                .pickerStyle(.segmented)
-                Picker("المحتوى", selection: Binding(
-                    get: { selectedContentID },
-                    set: { selectedContentID = $0; selectedEpisodeID = "" }
-                )) {
-                    Text(selectedContentType == "series" ? "اختر مسلسلًا" : "اختر المحتوى").tag("")
-                    ForEach(items.filter { item in
-                        switch selectedContentType {
-                        case "series": return seriesIDs.contains(item.id)
-                        case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
-                        default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach([("movie", "فيلم", "film"), ("series", "مسلسل", "tv"), ("channel", "مباشر", "dot.radiowaves.left.and.right")], id: \.0) { type, title, icon in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                selectedContentType = type
+                                selectedContentID = ""
+                                selectedEpisodeID = ""
+                            }
+                        } label: {
+                            VStack(spacing: 7) {
+                                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                                Text(title).font(.caption.weight(.bold))
+                            }
+                            .foregroundColor(selectedContentType == type ? .white : .white.opacity(0.58))
+                            .frame(maxWidth: .infinity).frame(height: 61)
+                            .background(selectedContentType == type ? roomAccent.opacity(0.82) : Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 13))
+                            .overlay(RoundedRectangle(cornerRadius: 13).stroke(selectedContentType == type ? roomAccent : Color.white.opacity(0.07), lineWidth: 1))
                         }
-                    }) { item in
-                        Text(item.title).tag(item.id)
+                        .buttonStyle(.plain)
                     }
                 }
-                .pickerStyle(.menu)
-                if selectedContentType == "series" {
-                    Picker("الحلقة", selection: $selectedEpisodeID) {
-                        Text("اختر حلقة قابلة للتشغيل").tag("")
-                        ForEach(selectedSeriesEpisodes) { episode in
-                            Text("الحلقة \(episode.number) · \(episode.title)").tag(episode.id)
-                        }
+                Menu {
+                    ForEach(roomSelectableItems) { item in
+                        Button(item.title) { selectedContentID = item.id; selectedEpisodeID = "" }
                     }
-                    .pickerStyle(.menu)
-                }
-                Button {
-                    Task { await changeRoomContent() }
                 } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundColor(roomGold)
+                        Spacer()
+                        Text(roomSelectedItem?.title ?? "اختر من مكتبة المحتوى")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(roomSelectedItem == nil ? .white.opacity(0.48) : .white)
+                            .lineLimit(1)
+                        Image(systemName: "film").foregroundColor(roomGold)
+                    }
+                    .padding(.horizontal, 13).frame(height: 49)
+                    .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                }
+                if selectedContentType == "series" && !selectedContentID.isEmpty {
+                    Menu {
+                        ForEach(selectedSeriesEpisodes) { episode in
+                            Button("الحلقة \(episode.number) · \(episode.title)") { selectedEpisodeID = episode.id }
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundColor(roomGold)
+                            Spacer()
+                            Text(selectedSeriesEpisodes.first(where: { $0.id == selectedEpisodeID }).map { "الحلقة \($0.number) · \($0.title)" } ?? "اختر حلقة قابلة للتشغيل")
+                                .font(.subheadline.weight(.medium)).foregroundColor(.white.opacity(selectedEpisodeID.isEmpty ? 0.48 : 0.95)).lineLimit(1)
+                            Image(systemName: "play.circle").foregroundColor(roomGold)
+                        }
+                        .padding(.horizontal, 13).frame(height: 49)
+                        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+                    }
+                }
+                if let item = roomSelectedItem {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("المحتوى المختار").font(.caption2.weight(.bold)).foregroundColor(roomGold)
+                            Text(item.title).font(.caption.weight(.semibold)).foregroundColor(.white).lineLimit(2)
+                        }
+                        Spacer()
+                        AsyncImage(url: item.artwork) { phase in
+                            if let image = phase.image { image.resizable().scaledToFill() }
+                            else { ZStack { Color.white.opacity(0.06); Image(systemName: "play.rectangle").foregroundColor(roomGold) } }
+                        }
+                        .frame(width: 54, height: 58).clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .padding(9).background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 13))
+                }
+                Button { Task { await changeRoomContent() } } label: {
                     HStack(spacing: 8) {
                         if contentChangeBusy { ProgressView().tint(.white) }
                         else { Image(systemName: "arrow.triangle.2.circlepath") }
-                        Text("تطبيق المحتوى على جميع المشاهدين")
+                        Text(contentChangeBusy ? "جارٍ تحديث الغرفة…" : "تحديث المحتوى لجميع المشاهدين")
                     }
-                    .font(.subheadline.weight(.bold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-                    .background(roomAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .font(.subheadline.weight(.bold)).foregroundColor(.white)
+                    .frame(maxWidth: .infinity).frame(height: 49)
+                    .background(roomAccent, in: RoundedRectangle(cornerRadius: 13))
                 }
+                .buttonStyle(.plain)
                 .disabled(contentChangeBusy || selectedContentID.isEmpty ||
                           (selectedContentType == "series" && !selectedSeriesEpisodes.contains(where: { $0.id == selectedEpisodeID })))
+                .opacity(contentChangeBusy || selectedContentID.isEmpty ||
+                          (selectedContentType == "series" && !selectedSeriesEpisodes.contains(where: { $0.id == selectedEpisodeID })) ? 0.45 : 1)
             }
-            .padding(14)
+            .padding(15)
             .partyPanel(roomPanel)
         }
     }
