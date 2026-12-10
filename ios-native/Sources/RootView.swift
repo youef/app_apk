@@ -175,7 +175,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if session.isSignedIn { mainScreen } else { LoginView() }
+            if session.isSignedIn { mainScreen } else { LoginView(onShowDownloads: { showDownloads = true }) }
         }
         .background(Cinema.bg.ignoresSafeArea())
         .onOpenURL { url in
@@ -273,6 +273,7 @@ struct RootView: View {
         HStack(spacing: 12) {
             AlezzBrandMark(size: 46)
             Spacer()
+            headerButton("arrow.down.circle.fill", label: "التنزيلات المحفوظة") { showDownloads = true }
             headerButton("magnifyingglass", label: "بحث") { selectedTab = 5 }
             headerButton("person.crop.circle", label: "الملف الشخصي") { showProfile = true }
             headerButton("slider.horizontal.3", label: "الإعدادات") { showSettings = true }
@@ -772,9 +773,11 @@ private extension CatalogItem {
 }
 
 struct LoginView: View {
+    let onShowDownloads: () -> Void
     @EnvironmentObject private var session: SessionStore
     @State private var username = ""
     @State private var password = ""
+    @State private var savedDownloadsCount = 0
 
     var body: some View {
         ZStack {
@@ -830,11 +833,33 @@ struct LoginView: View {
                         Text(message).font(.footnote.weight(.medium)).foregroundStyle(.orange)
                             .multilineTextAlignment(.center).padding(.top, 14)
                     }
+                    Button(action: onShowDownloads) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.system(size: 23, weight: .semibold))
+                                .foregroundStyle(Cinema.gold)
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("التنزيلات المحفوظة")
+                                    .font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                                Text(savedDownloadsCount > 0
+                                     ? "\(savedDownloadsCount) ملف متاح على هذا الجهاز دون إنترنت"
+                                     : "افتح مكتبتك المحفوظة حتى عند انقطاع الإنترنت")
+                                    .font(.caption).foregroundStyle(Cinema.muted)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
+                        }
+                        .padding(15).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cinema.stroke, lineWidth: 1))
+                    }
+                    .buttonStyle(AlezzPressStyle())
+                    .padding(.top, 22)
+
                     HStack(spacing: 7) {
                         Image(systemName: "lock.shield.fill").foregroundStyle(Cinema.gold)
                         Text("دخول آمن • حسابات العز المعتمدة").foregroundStyle(Cinema.muted)
                     }
-                    .font(.caption2).padding(.top, 28)
+                    .font(.caption2).padding(.top, 20)
                     Spacer(minLength: 60)
                 }
                 .padding(.horizontal, 24)
@@ -843,6 +868,7 @@ struct LoginView: View {
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
+        .onAppear { savedDownloadsCount = AlezzDownloads.records().count }
     }
 }
 
