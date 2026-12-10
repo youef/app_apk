@@ -782,6 +782,12 @@ struct WatchPartyRoomView: View {
     private var isHost: Bool { room?.host_user_id == session.currentUserID }
     private var onlineCount: Int { people.filter { $0.is_present }.count }
 
+    private func participantInitials(_ name: String) -> String {
+        let parts = name.split(whereSeparator: { $0.isWhitespace })
+        let initials = parts.prefix(2).compactMap { $0.first }
+        return initials.isEmpty ? "?" : String(initials)
+    }
+
     private func roomHasExpired(_ raw: String) -> Bool {
         let precise = ISO8601DateFormatter()
         precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -1020,30 +1026,103 @@ struct WatchPartyRoomView: View {
             NavigationView {
                 ZStack {
                     roomBackground.ignoresSafeArea()
-                    List(people) { person in
-                        HStack(spacing: 12) {
-                            ZStack {
-                                Circle().fill(person.is_host ? roomGold.opacity(0.16) : Color.white.opacity(0.08)).frame(width: 42, height: 42)
-                                Image(systemName: person.is_host ? "crown.fill" : "person.fill")
-                                    .foregroundColor(person.is_host ? roomGold : .white.opacity(0.7))
-                            }
-                            VStack(alignment: .trailing, spacing: 4) {
-                                HStack(spacing: 6) {
-                                    Text(person.display_name).font(.subheadline.bold()).foregroundColor(.white)
-                                    if person.is_host { Text("المضيف").font(.caption2.bold()).foregroundColor(roomGold) }
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .trailing, spacing: 18) {
+                            VStack(alignment: .trailing, spacing: 12) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("\(onlineCount) / \(people.count)")
+                                            .font(.system(size: 27, weight: .black, design: .rounded))
+                                            .foregroundColor(.white).contentTransition(.numericText())
+                                        Text("متصلون الآن").font(.caption).foregroundColor(.white.opacity(0.55))
+                                    }
+                                    Spacer()
+                                    ZStack {
+                                        Circle().fill(roomGold.opacity(0.13)).frame(width: 54, height: 54)
+                                        Image(systemName: "person.2.fill").font(.system(size: 21, weight: .bold)).foregroundColor(roomGold)
+                                    }
                                 }
-                                Text(person.city ?? "المدينة غير متاحة").font(.caption).foregroundColor(.white.opacity(0.48))
+                                GeometryReader { proxy in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.white.opacity(0.08))
+                                        Capsule().fill(LinearGradient(colors: [roomGold, roomAccent], startPoint: .leading, endPoint: .trailing))
+                                            .frame(width: proxy.size.width * (people.isEmpty ? 0 : CGFloat(onlineCount) / CGFloat(people.count)))
+                                    }
+                                }.frame(height: 6)
+                                HStack(spacing: 14) {
+                                    Label("متصل \(onlineCount)", systemImage: "circle.fill").foregroundColor(.green)
+                                    Label("غير متصل \(people.count - onlineCount)", systemImage: "circle.fill").foregroundColor(.white.opacity(0.45))
+                                    Spacer()
+                                }.font(.caption2.weight(.semibold))
                             }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Circle().fill(person.is_present ? Color.green : Color.gray).frame(width: 8, height: 8)
-                                Text(person.is_present ? "متصل" : "غير متصل").font(.caption2).foregroundColor(person.is_present ? .green : .white.opacity(0.4))
+                            .partyPanel(roomPanel)
+
+                            if people.isEmpty {
+                                VStack(spacing: 12) {
+                                    Image(systemName: "person.3.sequence.fill").font(.system(size: 34)).foregroundColor(roomGold)
+                                    Text("بانتظار المشاركين").font(.headline).foregroundColor(.white)
+                                    Text("سيظهر الأصدقاء هنا عند انضمامهم إلى الجلسة.")
+                                        .font(.caption).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
+                                }
+                                .frame(maxWidth: .infinity).padding(.vertical, 34).partyPanel(roomPanel)
+                            } else {
+                                HStack {
+                                    Text("قائمة المشاركين").font(.headline.weight(.bold)).foregroundColor(.white)
+                                    Spacer()
+                                    Text("\(people.count) أعضاء").font(.caption).foregroundColor(.white.opacity(0.48))
+                                }
+                                ForEach(people) { person in
+                                    HStack(spacing: 12) {
+                                        VStack(alignment: .trailing, spacing: 5) {
+                                            HStack(spacing: 7) {
+                                                Text(person.display_name).font(.subheadline.weight(.bold)).foregroundColor(.white)
+                                                if person.is_host {
+                                                    Label("المضيف", systemImage: "crown.fill")
+                                                        .font(.system(size: 10, weight: .bold)).foregroundColor(roomGold)
+                                                        .padding(.horizontal, 8).padding(.vertical, 4)
+                                                        .background(roomGold.opacity(0.12), in: Capsule())
+                                                }
+                                            }
+                                            HStack(spacing: 5) {
+                                                Image(systemName: person.is_present ? "checkmark.circle.fill" : "moon.zzz.fill")
+                                                Text(person.is_present ? "متصل الآن" : "غير متصل")
+                                                if let city = person.city, !city.isEmpty {
+                                                    Text("·")
+                                                    Text(city).lineLimit(1)
+                                                }
+                                            }
+                                            .font(.caption2).foregroundColor(person.is_present ? .green : .white.opacity(0.45))
+                                        }
+                                        Spacer(minLength: 8)
+                                        ZStack(alignment: .bottomTrailing) {
+                                            Circle().fill(person.is_host ? roomGold.opacity(0.16) : Color.white.opacity(0.08))
+                                                .frame(width: 48, height: 48)
+                                            Text(participantInitials(person.display_name))
+                                                .font(.system(size: 15, weight: .black, design: .rounded))
+                                                .foregroundColor(person.is_host ? roomGold : .white.opacity(0.85))
+                                                .frame(width: 48, height: 48)
+                                            Circle().fill(person.is_present ? Color.green : Color.gray)
+                                                .frame(width: 11, height: 11)
+                                                .overlay(Circle().stroke(roomPanel, lineWidth: 2))
+                                        }
+                                        .accessibilityLabel("\(person.display_name)، \(person.is_present ? "متصل" : "غير متصل")")
+                                    }
+                                    .padding(14).background(roomPanel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(person.is_host ? roomGold.opacity(0.28) : Color.white.opacity(0.055), lineWidth: 1))
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityLabel("\(person.display_name)، \(person.is_host ? "المضيف، " : "")\(person.is_present ? "متصل" : "غير متصل")")
+                                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                                }
                             }
+                            Text("تعكس الحالة مؤشر الحضور المرسل من الجهاز، وقد تتأخر لحظات قبل تحديثها.")
+                                .font(.caption2).foregroundColor(.white.opacity(0.38))
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                         }
-                        .listRowBackground(roomPanel)
+                        .padding(16)
                     }
                 }
                 .navigationTitle("مشاهدو الجلسة")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { showPeople = false }.foregroundColor(roomGold) } }
             }
             .preferredColorScheme(.dark)
