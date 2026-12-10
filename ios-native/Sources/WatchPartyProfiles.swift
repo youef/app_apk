@@ -100,11 +100,12 @@ struct CreatedWatchRoom: Decodable {
 
 extension Backend {
     func recordPlaybackIssue(userID: String, itemType: String, itemID: String, errorCode: String, errorMessage: String, positionMS: Int64, accessToken: String) async throws {
+        let deviceModel = await MainActor.run { UIDevice.current.model }
         let payload: [String: Any] = [
             "user_id": userID, "item_type": itemType, "item_id": itemID,
             "error_code": errorCode, "error_message": errorMessage,
             "player_engine": "AVPlayer", "platform": "ios",
-            "device_model": UIDevice.current.model,
+            "device_model": deviceModel,
             "app_version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
             "playback_position_ms": max(0, positionMS)
         ]
