@@ -120,6 +120,16 @@ enum AlezzDownloads {
         return loadRecords().sorted { $0.downloadedAt > $1.downloadedAt }
     }
 
+    static func storageUsageBytes() -> Int64 {
+        directoryFileBytes()
+    }
+
+    static func availableDeviceBytes() -> Int64? {
+        guard let values = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
+              let free = values[.systemFreeSize] as? NSNumber else { return nil }
+        return free.int64Value
+    }
+
     static func delete(_ record: AlezzDownloadRecord) {
         let file = directory.appendingPathComponent(record.localFileName)
         try? FileManager.default.removeItem(at: file)
