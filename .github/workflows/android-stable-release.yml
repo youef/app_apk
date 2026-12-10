@@ -2,13 +2,7 @@ name: Al Ezz TV — Stable signed release and in-app updates
 # Native source changes create a signed optional update automatically.
 # Media/catalogue edits update live from Supabase and do not rebuild APKs.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - '.github/workflows/android-stable-release.yml'
+  # Signed APK release disabled during full repair; do not dispatch until sign-off.
   workflow_dispatch:
     inputs:
       version_name:
