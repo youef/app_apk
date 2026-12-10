@@ -160,13 +160,25 @@ async def customer_auth(request: Request):
                 return _result(429, {"error": "محاولات كثيرة. حاول لاحقًا"})
             attempts.append(attempt_stamp)
             FAILURES[key] = attempts
-        data = await run_in_threadpool(_check_login, username, password)
+        try:
+            data = await run_in_threadpool(_check_login, username, password)
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            # A backend outage or malformed upstream response is not a bad
+            # password attempt; release this reservation before returning 503.
+            with LOCK:
+                current = [stamp for stamp in FAILURES.get(key, [])
+                           if stamp != attempt_stamp]
+                if current:
+                    FAILURES[key] = current
+                else:
+                    FAILURES.pop(key, None)
+            raise
         if data:
             with LOCK:
                 # Remove only this successful request's reservation; preserve
                 # failures or in-flight attempts made concurrently.
-                current = FAILURES.get(key, [])
-                current = [stamp for stamp in current if stamp != attempt_stamp]
+                current = [stamp for stamp in FAILURES.get(key, [])
+                           if stamp != attempt_stamp]
                 if current:
                     FAILURES[key] = current
                 else:
