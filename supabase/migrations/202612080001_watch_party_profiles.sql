@@ -118,14 +118,14 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $member_check$
   select auth.uid() is not null
      and p_user_id = auth.uid()
      and exists (
        select 1 from public.aseel_watch_room_members m
        where m.room_id = p_room_id and m.user_id = auth.uid()
      );
-$;
+$member_check$;
 revoke all on function public.aseel_is_watch_room_member(uuid, uuid) from public, anon;
 grant execute on function public.aseel_is_watch_room_member(uuid, uuid) to authenticated;
 
