@@ -350,6 +350,12 @@ struct WatchPartyHubView: View {
         return episodes.filter { seasonIDs.contains($0.season_id) && $0.playableURL != nil }
     }
 
+    private var selectedContentTitle: String? {
+        if selectedType == "episode" { return episodes.first(where: { $0.id == selectedItemID })?.title }
+        if selectedType == "series" { return episodes.first(where: { $0.id == selectedEpisodeID })?.title }
+        return items.first(where: { $0.id == selectedItemID })?.title
+    }
+
     private let partyBackground = Color(red: 0.035, green: 0.039, blue: 0.055)
     private let partyCard = Color(red: 0.085, green: 0.092, blue: 0.12)
     private let partyAccent = Color(red: 0.91, green: 0.075, blue: 0.17)
@@ -447,6 +453,25 @@ struct WatchPartyHubView: View {
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                     .padding(.horizontal, 12).padding(.vertical, 9)
                                     .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 13))
+                                }
+                                if let contentTitle = selectedContentTitle {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: selectedType == "channel" ? "dot.radiowaves.left.and.right" : (selectedType == "movie" ? "film.fill" : "play.rectangle.fill"))
+                                            .font(.system(size: 18, weight: .bold))
+                                            .foregroundColor(partyGold)
+                                            .frame(width: 46, height: 46)
+                                            .background(partyGold.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+                                        VStack(alignment: .trailing, spacing: 4) {
+                                            Text("اختيارك للجلسة").font(.caption2.weight(.bold)).foregroundColor(partyGold)
+                                            Text(contentTitle).font(.subheadline.weight(.bold)).foregroundColor(.white).lineLimit(2)
+                                        }
+                                        Spacer(minLength: 8)
+                                        Image(systemName: "checkmark.seal.fill").foregroundColor(.green)
+                                    }
+                                    .padding(12)
+                                    .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 15))
+                                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(partyGold.opacity(0.18), lineWidth: 1))
+                                    .transition(.move(edge: .top).combined(with: .opacity))
                                 }
                                 Button { Task { await createRoom() } } label: {
                                     HStack(spacing: 10) {
@@ -605,8 +630,18 @@ struct WatchPartyHubView: View {
                 await loadMyRooms()
                 if let code = initialInviteCode { inviteCode = code; await joinRoom() }
             }
-            .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
-            .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
+            .onChange(of: selectedItemID) { _ in
+                selectedEpisodeID = ""
+                error = nil
+            }
+            .onChange(of: selectedType) { _ in
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                    selectedItemID = ""
+                    selectedEpisodeID = ""
+                }
+                error = nil
+            }
+            .animation(.spring(response: 0.38, dampingFraction: 0.84), value: selectedContentTitle)
             .animation(.spring(response: 0.38, dampingFraction: 0.86), value: createdCode)
             .animation(.spring(response: 0.38, dampingFraction: 0.86), value: myRooms.count)
             .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) {
@@ -652,8 +687,13 @@ struct WatchPartyHubView: View {
         }
     }
     private func createRoom() async {
+        guard !busy else { return }
         busy = true; defer { busy = false }
-        guard !selectedItemID.isEmpty else { return }
+        error = nil
+        guard !selectedItemID.isEmpty else {
+            error = "اختر المحتوى الذي تريدون مشاهدته أولاً."
+            return
+        }
         do {
             let token = try await session.validAccessToken()
             let episodeID = selectedType == "series" ? selectedEpisodeID : selectedItemID
@@ -668,9 +708,20 @@ struct WatchPartyHubView: View {
         } catch { self.error = error.localizedDescription }
     }
     private func joinRoom() async {
+        guard !busy else { return }
         busy = true; defer { busy = false }
-        do { let token = try await session.validAccessToken(); let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(); roomID = try await Backend.shared.joinWatchRoom(code: code, accessToken: token); activeInviteCode = code; await loadMyRooms() }
-        catch { self.error = error.localizedDescription }
+        error = nil
+        let normalizedCode = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard normalizedCode.count >= 6 else {
+            error = "تأكد من إدخال رمز دعوة صحيح."
+            return
+        }
+        do {
+            let token = try await session.validAccessToken()
+            roomID = try await Backend.shared.joinWatchRoom(code: normalizedCode, accessToken: token)
+            activeInviteCode = normalizedCode
+            await loadMyRooms()
+        } catch { self.error = error.localizedDescription }
     }
     private func loadMyRooms() async {
         do { let token = try await session.validAccessToken(); myRooms = try await Backend.shared.myWatchRooms(accessToken: token) }
