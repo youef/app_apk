@@ -113,7 +113,7 @@ enum AlezzDownloads {
         save(updatedRecords)
 
         // Remove files whose records were replaced, but never remove the newly saved destination.
-        let retainedFileNames = Set(updatedRecords.map(\\.localFileName))
+        let retainedFileNames = Set(updatedRecords.map(\.localFileName))
         for oldRecord in previousRecords where !retainedFileNames.contains(oldRecord.localFileName) {
             if isSafeLocalFileName(oldRecord.localFileName) {
                 try? FileManager.default.removeItem(at: directory.appendingPathComponent(oldRecord.localFileName))
