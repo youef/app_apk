@@ -142,6 +142,9 @@ async def customer_auth(request: Request):
             return _result(400, {"error": "أدخل اسم المستخدم وكلمة المرور"})
         key = (request.client.host if request.client else "unknown", username)
         now = time.monotonic()
+        # Reserve the attempt while holding the lock, before the remote auth
+        # request. Otherwise concurrent requests can all pass the same limit.
+        attempt_stamp = now
         with LOCK:
             # Bound memory even if an attacker rotates usernames continuously.
             for old_key, old_attempts in list(FAILURES.items()):
@@ -155,13 +158,20 @@ async def customer_auth(request: Request):
             attempts = FAILURES.get(key, [])
             if len(attempts) >= 10:
                 return _result(429, {"error": "محاولات كثيرة. حاول لاحقًا"})
+            attempts.append(attempt_stamp)
+            FAILURES[key] = attempts
         data = await run_in_threadpool(_check_login, username, password)
         if data:
             with LOCK:
-                FAILURES.pop(key, None)
+                # Remove only this successful request's reservation; preserve
+                # failures or in-flight attempts made concurrently.
+                current = FAILURES.get(key, [])
+                current = [stamp for stamp in current if stamp != attempt_stamp]
+                if current:
+                    FAILURES[key] = current
+                else:
+                    FAILURES.pop(key, None)
             return _result(200, data)
-        with LOCK:
-            FAILURES[key].append(time.monotonic())
         return _result(401, {"error": "اسم المستخدم أو كلمة المرور غير صحيحة"})
     except (requests.RequestException, ValueError, KeyError, TypeError):
         return _result(503, {"error": "خدمة الحسابات غير متاحة حاليًا"})
