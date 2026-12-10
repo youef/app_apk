@@ -1283,6 +1283,7 @@ struct DetailView: View {
     @State private var downloadingEpisodeIDs: Set<String> = []
     @State private var isDownloadingSeason = false
     @State private var seasonDownloadStatus: String?
+    @State private var seasonDownloadTask: Task<Void, Never>?
 
     var body: some View {
         NavigationView {
@@ -1479,9 +1480,10 @@ struct DetailView: View {
                         isDownloadingSeason = true
                         seasonDownloadStatus = nil
                         downloadMessage = nil
-                        Task {
+                        seasonDownloadTask = Task {
                             var failures: [String] = []
                             for (index, episode) in pendingEpisodes.enumerated() {
+                                if Task.isCancelled { break }
                                 guard let url = episode.playableURL else { continue }
                                 downloadingEpisodeIDs.insert(episode.id)
                                 seasonDownloadStatus = "تنزيل الحلقة \(index + 1) من \(pendingEpisodes.count)"
@@ -1489,14 +1491,23 @@ struct DetailView: View {
                                     _ = try await AlezzDownloads.download(url, title: episode.title,
                                         collectionTitle: item.title, kind: "حلقة", id: episode.id)
                                 } catch {
-                                    failures.append("\(episode.title): \(error.localizedDescription)")
+                                    if !Task.isCancelled {
+                                        failures.append("\(episode.title): \(error.localizedDescription)")
+                                    }
                                 }
                                 downloadingEpisodeIDs.remove(episode.id)
+                                if Task.isCancelled { break }
                             }
+                            let wasCancelled = Task.isCancelled
                             isDownloadingSeason = false
-                            seasonDownloadStatus = failures.isEmpty
-                                ? "اكتمل تنزيل الموسم."
-                                : "اكتمل مع تعذر تنزيل \(failures.count) حلقة."
+                            seasonDownloadTask = nil
+                            if wasCancelled {
+                                seasonDownloadStatus = "تم إيقاف قائمة التنزيل. الحلقات المكتملة محفوظة؛ أعد تشغيلها لإكمال الباقي."
+                            } else {
+                                seasonDownloadStatus = failures.isEmpty
+                                    ? "اكتمل تنزيل الموسم."
+                                    : "اكتمل مع تعذر تنزيل \(failures.count) حلقة."
+                            }
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -1511,6 +1522,18 @@ struct DetailView: View {
                     }
                     .buttonStyle(AlezzPressStyle())
                     .disabled(isDownloadingSeason || pendingEpisodes.isEmpty)
+                }
+                if isDownloadingSeason {
+                    Button {
+                        seasonDownloadTask?.cancel()
+                    } label: {
+                        Label("إيقاف", systemImage: "stop.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 10).padding(.vertical, 9)
+                            .background(Cinema.bg, in: Capsule())
+                    }
+                    .buttonStyle(AlezzPressStyle())
                 }
                 Spacer(minLength: 0)
                 sectionTitle("الحلقات", subtitle: "اختر الموسم وابدأ المشاهدة")
