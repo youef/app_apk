@@ -512,6 +512,9 @@ struct WatchPartyRoomView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var lastRoomVersion: Int64 = -1
+    @State private var lastMessagesRefresh = Date.distantPast
+    @State private var lastPeopleRefresh = Date.distantPast
+    @State private var lastHeartbeatRefresh = Date.distantPast
     @State private var showPeople = false
     @State private var showFullscreen = false
     @State private var confirmEnd = false
@@ -754,19 +757,28 @@ struct WatchPartyRoomView: View {
     private func refresh() async {
         do {
             let token = try await session.validAccessToken()
+            let now = Date()
             async let fetchedRoom = Backend.shared.watchRoom(id: roomID, accessToken: token)
-            async let fetchedMessages = Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
-            async let fetchedPeople = Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
             let latestRoom = try await fetchedRoom
             room = latestRoom
-            messages = try await fetchedMessages
-            people = try await fetchedPeople
+
+            if now.timeIntervalSince(lastMessagesRefresh) >= 10 {
+                messages = try await Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
+                lastMessagesRefresh = now
+            }
+            if now.timeIntervalSince(lastPeopleRefresh) >= 15 {
+                people = try await Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
+                lastPeopleRefresh = now
+            }
             if latestRoom.status != "active" || roomHasExpired(latestRoom.expires_at) {
                 player?.pause()
                 error = "انتهت صلاحية جلسة المشاهدة."
                 return
             }
-            try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
+            if now.timeIntervalSince(lastHeartbeatRefresh) >= 25 {
+                try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
+                lastHeartbeatRefresh = now
+            }
             if player == nil, let url = playableURL(for: latestRoom) {
                 let newPlayer = AVPlayer(url: url)
                 player = newPlayer
