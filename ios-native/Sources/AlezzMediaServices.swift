@@ -146,7 +146,19 @@ enum AlezzDownloads {
     private static func loadRecords() -> [AlezzDownloadRecord] {
         guard let data = UserDefaults.standard.data(forKey: recordsKey),
               let records = try? JSONDecoder().decode([AlezzDownloadRecord].self, from: data) else { return [] }
-        return records
+        var changed = false
+        let sanitized = records.map { record -> AlezzDownloadRecord in
+            guard let url = URL(string: record.remoteURL) else { return record }
+            let safeURL = sanitizedURLString(url)
+            guard safeURL != record.remoteURL else { return record }
+            changed = true
+            return AlezzDownloadRecord(id: record.id, title: record.title,
+                collectionTitle: record.collectionTitle, kind: record.kind,
+                localFileName: record.localFileName, remoteURL: safeURL,
+                downloadedAt: record.downloadedAt, expiresAt: record.expiresAt)
+        }
+        if changed { save(sanitized) }
+        return sanitized
     }
 
     private static func save(_ records: [AlezzDownloadRecord]) {
