@@ -21,10 +21,6 @@ final class AutoUpdateService: ObservableObject {
     // Only compare against releases explicitly tagged for the native iOS app.
     private let releasesURL = URL(string: "https://api.github.com/repos/youef/app_apk/releases?per_page=100")!
 
-    var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-    }
-
     func check() async {
         guard !isChecking else { return }
         isChecking = true
