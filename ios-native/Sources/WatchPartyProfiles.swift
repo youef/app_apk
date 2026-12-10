@@ -168,8 +168,8 @@ extension Backend {
         let payload = try JSONSerialization.data(withJSONObject: ["room_id":roomID,"sender_user_id":userID,"body":body])
         _ = try await request(path: "rest/v1/aseel_watch_room_messages", method: "POST", token: accessToken, body: payload, extraHeaders: ["Prefer":"return=minimal"])
     }
-    func updateWatchRoom(roomID: String, positionMS: Int64, playing: Bool, rate: Double, accessToken: String) async throws {
-        let payload = try JSONSerialization.data(withJSONObject: ["p_room_id":roomID,"p_position_ms":positionMS,"p_is_playing":playing,"p_playback_rate":rate])
+    func updateWatchRoom(roomID: String, positionMS: Int64, playing: Bool, rate: Double, deviceID: String, accessToken: String) async throws {
+        let payload = try JSONSerialization.data(withJSONObject: ["p_room_id":roomID,"p_position_ms":positionMS,"p_is_playing":playing,"p_playback_rate":rate,"p_device_id":deviceID])
         _ = try await request(path: "rest/v1/rpc/aseel_update_watch_room_state", method: "POST", token: accessToken, body: payload)
     }
 
@@ -182,17 +182,18 @@ extension Backend {
         let data = try await request(path: "rest/v1/rpc/aseel_watch_room_people", method: "POST", token: accessToken, body: body)
         return try JSONDecoder().decode([WatchRoomPerson].self, from: data)
     }
-    func watchRoomHeartbeat(id: String, city: String?, accessToken: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id, "p_city": city as Any? ?? NSNull()])
+    func watchRoomHeartbeat(id: String, city: String?, deviceID: String, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id, "p_city": city as Any? ?? NSNull(), "p_device_id": deviceID])
         _ = try await request(path: "rest/v1/rpc/aseel_watch_room_heartbeat", method: "POST", token: accessToken, body: body)
     }
-    func leaveWatchRoom(id: String, accessToken: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
+    func leaveWatchRoom(id: String, deviceID: String, accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id, "p_device_id": deviceID])
         _ = try await request(path: "rest/v1/rpc/aseel_watch_room_leave", method: "POST", token: accessToken, body: body)
     }
-    func resumeWatchRoom(id: String, accessToken: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
-        _ = try await request(path: "rest/v1/rpc/aseel_watch_room_resume", method: "POST", token: accessToken, body: body)
+    func resumeWatchRoom(id: String, deviceID: String, accessToken: String) async throws {
+        // Resume the current device's presence without marking other devices offline.
+        let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id, "p_city": NSNull(), "p_device_id": deviceID])
+        _ = try await request(path: "rest/v1/rpc/aseel_watch_room_heartbeat", method: "POST", token: accessToken, body: body)
     }
     func closeWatchRoom(id: String, accessToken: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["p_room_id": id])
@@ -475,7 +476,7 @@ struct WatchPartyHubView: View {
         busy = true; defer { busy = false }
         do {
             let token = try await session.validAccessToken()
-            try await Backend.shared.resumeWatchRoom(id: saved.id, accessToken: token)
+            try await Backend.shared.resumeWatchRoom(id: saved.id, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
             activeInviteCode = ""
             roomID = saved.id
             await loadMyRooms()
@@ -653,7 +654,7 @@ struct WatchPartyRoomView: View {
             cityLocator.requestCity()
             do {
                 let token = try await session.validAccessToken()
-                try await Backend.shared.resumeWatchRoom(id: roomID, accessToken: token)
+                try await Backend.shared.resumeWatchRoom(id: roomID, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
             } catch { self.error = error.localizedDescription }
             while !Task.isCancelled {
                 await refresh()
@@ -721,7 +722,7 @@ struct WatchPartyRoomView: View {
             messages = try await fetchedMessages
             people = try await fetchedPeople
             if latestRoom.status != "active" { player?.pause(); return }
-            try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, accessToken: token)
+            try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
             if player == nil, let url = playableURL(for: latestRoom) {
                 let newPlayer = AVPlayer(url: url)
                 player = newPlayer
@@ -739,7 +740,7 @@ struct WatchPartyRoomView: View {
                 if position.isFinite {
                     try await Backend.shared.updateWatchRoom(roomID: roomID,
                         positionMS: Int64(max(0, position) * 1000),
-                        playing: player.timeControlStatus == .playing, rate: 1.0, accessToken: token)
+                        playing: player.timeControlStatus == .playing, rate: 1.0, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
                 }
             } else if latestRoom.state_version != lastRoomVersion {
                 lastRoomVersion = latestRoom.state_version
@@ -773,7 +774,7 @@ struct WatchPartyRoomView: View {
                         rate: 1.0, accessToken: token)
                 }
             }
-            try await Backend.shared.leaveWatchRoom(id: roomID, accessToken: token)
+            try await Backend.shared.leaveWatchRoom(id: roomID, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
             player?.pause()
             dismiss()
         } catch { self.error = error.localizedDescription }
