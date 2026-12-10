@@ -219,6 +219,47 @@ begin
 end;
 $$;
 
+-- Return only active rooms in which the authenticated account is already a member.
+-- This prevents the "my sessions" page from exposing other users' open rooms.
+create or replace function public.aseel_watch_my_rooms()
+returns table (
+  id uuid,
+  host_user_id uuid,
+  title text,
+  item_type text,
+  item_id text,
+  item_title text,
+  playback_position_ms bigint,
+  is_playing boolean,
+  playback_rate numeric,
+  state_version bigint,
+  status text,
+  expires_at timestamptz,
+  is_host boolean,
+  member_count integer
+)
+language sql
+stable
+security definer
+set search_path = public
+as $my_rooms$
+  select r.id, r.host_user_id, r.title, r.item_type, r.item_id, r.item_title,
+         r.playback_position_ms, r.is_playing, r.playback_rate, r.state_version,
+         r.status, r.expires_at, m.is_host,
+         (select count(*)::integer from public.aseel_watch_room_members count_members
+           where count_members.room_id = r.id)
+    from public.aseel_watch_rooms r
+    join public.aseel_watch_room_members m on m.room_id = r.id
+   where auth.uid() is not null
+     and m.user_id = auth.uid()
+     and r.status = 'active'
+     and r.expires_at > now()
+   order by r.created_at desc;
+$my_rooms$;
+
+revoke all on function public.aseel_watch_my_rooms() from public, anon;
+grant execute on function public.aseel_watch_my_rooms() to authenticated;
+
 -- Ending a room immediately marks every device offline and releases the host lease.
 create or replace function public.aseel_watch_room_close(p_room_id uuid)
 returns void
