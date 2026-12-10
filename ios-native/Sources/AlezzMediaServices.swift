@@ -101,12 +101,24 @@ enum AlezzDownloads {
                 ofItemAtPath: destination.path
             )
         }
-        var records = loadRecords().filter { $0.localFileName != destination.lastPathComponent }
+        let previousRecords = loadRecords()
+        let recordID = id ?? UUID().uuidString
+        let recordsToKeep = previousRecords.filter {
+            $0.localFileName != destination.lastPathComponent && (id == nil || $0.id != recordID)
+        }
         let now = Date()
-        records.append(AlezzDownloadRecord(id: id ?? UUID().uuidString, title: title,
+        let updatedRecords = recordsToKeep + [AlezzDownloadRecord(id: recordID, title: title,
             collectionTitle: collectionTitle, kind: kind, localFileName: destination.lastPathComponent,
-            remoteURL: sanitizedURLString(remoteURL), downloadedAt: now, expiresAt: now.addingTimeInterval(lifetime)))
-        save(records)
+            remoteURL: sanitizedURLString(remoteURL), downloadedAt: now, expiresAt: now.addingTimeInterval(lifetime))]
+        save(updatedRecords)
+
+        // Remove files whose records were replaced, but never remove the newly saved destination.
+        let retainedFileNames = Set(updatedRecords.map(\\.localFileName))
+        for oldRecord in previousRecords where !retainedFileNames.contains(oldRecord.localFileName) {
+            if isSafeLocalFileName(oldRecord.localFileName) {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(oldRecord.localFileName))
+            }
+        }
         return destination
     }
 
