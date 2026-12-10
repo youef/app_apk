@@ -459,6 +459,7 @@ struct WatchPartyHubView: View {
                                     .foregroundColor(.white)
                                     .padding(16)
                                     .background(LinearGradient(colors: [partyAccent, Color(red: 0.66, green: 0.025, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 15))
+                                    .shadow(color: partyAccent.opacity(0.28), radius: 13, y: 6)
                                 }
                                 .disabled(selectedItemID.isEmpty || busy || (selectedType == "series" && selectedEpisodeID.isEmpty))
                                 .opacity(selectedItemID.isEmpty || (selectedType == "series" && selectedEpisodeID.isEmpty) ? 0.48 : 1)
@@ -621,6 +622,10 @@ struct WatchPartyHubView: View {
     private func partyFeature(_ title: String, icon: String) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
+                .font(.system(size: 9, weight: .black))
+                .foregroundColor(partyGold)
+                .frame(width: 18, height: 18)
+                .background(partyGold.opacity(0.13), in: Circle())
             Text(title).lineLimit(1)
         }
         .font(.system(size: 9, weight: .bold))
@@ -1045,11 +1050,13 @@ struct WatchPartyRoomView: View {
             room = latestRoom
 
             if now.timeIntervalSince(lastMessagesRefresh) >= 10 {
-                messages = try await Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
+                let latestMessages = try await Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
+                withAnimation(.easeOut(duration: 0.22)) { messages = latestMessages }
                 lastMessagesRefresh = now
             }
             if now.timeIntervalSince(lastPeopleRefresh) >= 15 {
-                people = try await Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
+                let latestPeople = try await Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { people = latestPeople }
                 lastPeopleRefresh = now
             }
             error = nil
