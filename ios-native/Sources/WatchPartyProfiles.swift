@@ -168,9 +168,11 @@ extension Backend {
         let payload = try JSONSerialization.data(withJSONObject: ["room_id":roomID,"sender_user_id":userID,"body":body])
         _ = try await request(path: "rest/v1/aseel_watch_room_messages", method: "POST", token: accessToken, body: payload, extraHeaders: ["Prefer":"return=minimal"])
     }
-    func updateWatchRoom(roomID: String, positionMS: Int64, playing: Bool, rate: Double, deviceID: String, accessToken: String) async throws {
+    func updateWatchRoom(roomID: String, positionMS: Int64, playing: Bool, rate: Double, deviceID: String, accessToken: String) async throws -> Bool {
         let payload = try JSONSerialization.data(withJSONObject: ["p_room_id":roomID,"p_position_ms":positionMS,"p_is_playing":playing,"p_playback_rate":rate,"p_device_id":deviceID])
-        _ = try await request(path: "rest/v1/rpc/aseel_update_watch_room_state", method: "POST", token: accessToken, body: payload)
+        let data = try await request(path: "rest/v1/rpc/aseel_update_watch_room_state", method: "POST", token: accessToken, body: payload)
+        let version = try JSONDecoder().decode(Int64.self, from: data)
+        return version >= 0
     }
 
     func myWatchRooms(accessToken: String) async throws -> [WatchRoomSummary] {
@@ -512,6 +514,8 @@ struct WatchPartyRoomView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var lastRoomVersion: Int64 = -1
+    @State private var canControlPlayback = false
+    @State private var playbackControlChecked = false
     @State private var lastMessagesRefresh = Date.distantPast
     @State private var lastPeopleRefresh = Date.distantPast
     @State private var lastHeartbeatRefresh = Date.distantPast
@@ -539,6 +543,10 @@ struct WatchPartyRoomView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(room.title).font(.headline).lineLimit(1)
                             Text(room.item_title).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                            if isHost && playbackControlChecked && !canControlPlayback {
+                                Text("التحكم بالمشاهدة من جهاز آخر لهذا الحساب")
+                                    .font(.caption2).foregroundColor(.orange)
+                            }
                         }
                         Spacer()
                         Label(room.status == "active" && !roomHasExpired(room.expires_at) ? (room.is_playing ? "يُعرض الآن" : "متوقف") : "انتهت الجلسة",
@@ -559,6 +567,7 @@ struct WatchPartyRoomView: View {
                         }
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(maxWidth: .infinity)
+                        .allowsHitTesting(!isHost || canControlPlayback)
                         .clipShape(RoundedRectangle(cornerRadius: 15))
                         Button { showFullscreen = true } label: {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -740,7 +749,7 @@ struct WatchPartyRoomView: View {
             }
             do {
                 let token = try await session.validAccessToken()
-                try await Backend.shared.updateWatchRoom(
+                _ = try await Backend.shared.updateWatchRoom(
                     roomID: roomID,
                     positionMS: Int64(max(0, seconds) * 1000),
                     playing: wasPlaying,
@@ -794,9 +803,20 @@ struct WatchPartyRoomView: View {
             if latestRoom.host_user_id == session.currentUserID {
                 let position = player.currentTime().seconds
                 if position.isFinite {
-                    try await Backend.shared.updateWatchRoom(roomID: roomID,
+                    let controls = try await Backend.shared.updateWatchRoom(roomID: roomID,
                         positionMS: Int64(max(0, position) * 1000),
                         playing: player.timeControlStatus == .playing, rate: 1.0, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
+                    canControlPlayback = controls
+                    playbackControlChecked = true
+                    if !controls && latestRoom.state_version != lastRoomVersion {
+                        lastRoomVersion = latestRoom.state_version
+                        let target = Double(latestRoom.playback_position_ms) / 1000.0
+                        let current = player.currentTime().seconds
+                        if !current.isFinite || abs(current - target) > 2 {
+                            await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                        }
+                        if latestRoom.is_playing { player.play() } else { player.pause() }
+                    }
                 }
             } else if latestRoom.state_version != lastRoomVersion {
                 lastRoomVersion = latestRoom.state_version
@@ -825,7 +845,7 @@ struct WatchPartyRoomView: View {
             if isHost, let player {
                 let seconds = player.currentTime().seconds
                 if seconds.isFinite {
-                    try await Backend.shared.updateWatchRoom(roomID: roomID,
+                    _ = try await Backend.shared.updateWatchRoom(roomID: roomID,
                         positionMS: Int64(max(0, seconds) * 1000), playing: false,
                         rate: 1.0, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
                 }
