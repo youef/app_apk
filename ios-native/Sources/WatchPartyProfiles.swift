@@ -723,13 +723,19 @@ struct WatchPartyRoomView: View {
                     Spacer()
                     Image(systemName: "rectangle.stack.fill").foregroundColor(roomGold)
                 }
-                Picker("النوع", selection: $selectedContentType) {
+                Picker("النوع", selection: Binding(
+                    get: { selectedContentType },
+                    set: { selectedContentType = $0; selectedContentID = ""; selectedEpisodeID = "" }
+                )) {
                     Text("فيلم").tag("movie")
                     Text("مسلسل").tag("series")
                     Text("بث مباشر").tag("channel")
                 }
                 .pickerStyle(.segmented)
-                Picker("المحتوى", selection: $selectedContentID) {
+                Picker("المحتوى", selection: Binding(
+                    get: { selectedContentID },
+                    set: { selectedContentID = $0; selectedEpisodeID = "" }
+                )) {
                     Text(selectedContentType == "series" ? "اختر مسلسلًا" : "اختر المحتوى").tag("")
                     ForEach(items.filter { item in
                         switch selectedContentType {
@@ -766,13 +772,8 @@ struct WatchPartyRoomView: View {
                     .background(roomAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .disabled(contentChangeBusy || selectedContentID.isEmpty ||
-                          (selectedContentType == "series" && (selectedEpisodeID.isEmpty || selectedSeriesEpisodes.isEmpty)))
+                          (selectedContentType == "series" && !selectedSeriesEpisodes.contains(where: { $0.id == selectedEpisodeID })))
             }
-            .onChange(of: selectedContentType) { _ in
-                selectedContentID = ""
-                selectedEpisodeID = ""
-            }
-            .onChange(of: selectedContentID) { _ in selectedEpisodeID = "" }
             .padding(14)
             .partyPanel(roomPanel)
         }
@@ -1314,7 +1315,7 @@ if canControlPlayback {
         let itemID: String
         let itemTitle: String
         if selectedContentType == "series" {
-            guard let episode = episodes.first(where: { $0.id == selectedEpisodeID }),
+            guard let episode = selectedSeriesEpisodes.first(where: { $0.id == selectedEpisodeID }),
                   episode.playableURL != nil else {
                 error = "اختر حلقة متاحة للتشغيل."
                 return
