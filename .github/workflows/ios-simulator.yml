@@ -1,11 +1,6 @@
 name: Al Ezz TV - iPhone V4 Complete ZIP and Simulator
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'ios/**'
-      - 'tests/ios-v4-iphone-smoke.cjs'
-      - '.github/workflows/ios-simulator.yml'
+  # Build disabled during full repair; do not dispatch until sign-off.
   workflow_dispatch:
 
 permissions:
