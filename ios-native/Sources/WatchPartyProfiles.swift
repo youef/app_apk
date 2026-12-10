@@ -478,7 +478,7 @@ struct WatchPartyHubView: View {
             .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
-            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, inviteCode: activeInviteCode, items: items, episodes: episodes) }
+            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in WatchPartyRoomView(session: session, roomID: value.id, inviteCode: activeInviteCode, items: items, episodes: episodes, seasons: seasons, seriesIDs: seriesIDs, channelIDs: channelIDs) }
             .onChange(of: roomID) { value in if value == nil { Task { await loadMyRooms() } } }
             .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
         }
@@ -504,9 +504,18 @@ struct WatchPartyHubView: View {
         do { let token = try await session.validAccessToken(); let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(); roomID = try await Backend.shared.joinWatchRoom(code: code, accessToken: token); activeInviteCode = code; await loadMyRooms() }
         catch { self.error = error.localizedDescription }
     }
+    private func roomHasExpired(_ raw: String) -> Bool {
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = precise.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        return date.map { $0 <= Date() } ?? true
+    }
     private func loadMyRooms() async {
-        do { let token = try await session.validAccessToken(); myRooms = try await Backend.shared.myWatchRooms(accessToken: token) }
-        catch { self.error = error.localizedDescription }
+        do {
+            let token = try await session.validAccessToken()
+            myRooms = try await Backend.shared.myWatchRooms(accessToken: token)
+                .filter { $0.status == "active" && !roomHasExpired($0.expires_at) }
+        } catch { self.error = error.localizedDescription }
     }
     private func resume(_ saved: WatchRoomSummary) async {
         busy = true; defer { busy = false }
@@ -537,6 +546,9 @@ struct WatchPartyRoomView: View {
     let inviteCode: String
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
+    let seasons: [CatalogSeason]
+    let seriesIDs: Set<String>
+    let channelIDs: Set<String>
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var cityLocator = WatchPartyCityLocator()
@@ -561,6 +573,16 @@ struct WatchPartyRoomView: View {
     @State private var livePulse = false
     @State private var moderatorActionUserID: String?
     @State private var highlightedReaction: String?
+    @State private var selectedContentType = "movie"
+    @State private var selectedContentID = ""
+    @State private var selectedEpisodeID = ""
+    @State private var contentChangeBusy = false
+
+    private var selectedSeriesEpisodes: [CatalogEpisode] {
+        let seasonIDs = Set(seasons.filter { $0.series_id == selectedContentID }.map(\.id))
+        return episodes.filter { seasonIDs.contains($0.season_id) && $0.playableURL != nil }
+            .sorted { $0.number < $1.number }
+    }
 
     private var isHost: Bool { room?.host_user_id == session.currentUserID }
     private var isModerator: Bool { people.contains { $0.user_id == session.currentUserID && $0.is_moderator } }
@@ -626,6 +648,7 @@ struct WatchPartyRoomView: View {
                 VStack(spacing: 15) {
                     roomHeader
                     roomInfoChips
+                    roomContentPicker
                     roomVideoSection
                     roomPlaybackControls
                     roomActionButtons
@@ -682,11 +705,78 @@ struct WatchPartyRoomView: View {
         }
     }
 
+    private var roomContentPicker: some View {
+        if canManagePlayback {
+            VStack(alignment: .trailing, spacing: 11) {
+                HStack {
+                    Text("تغيير محتوى الجلسة").font(.subheadline.weight(.bold)).foregroundColor(.white)
+                    Spacer()
+                    Image(systemName: "rectangle.stack.fill").foregroundColor(roomGold)
+                }
+                Picker("النوع", selection: $selectedContentType) {
+                    Text("فيلم").tag("movie")
+                    Text("مسلسل").tag("series")
+                    Text("بث مباشر").tag("channel")
+                }
+                .pickerStyle(.segmented)
+                Picker("المحتوى", selection: $selectedContentID) {
+                    Text(selectedContentType == "series" ? "اختر مسلسلًا" : "اختر المحتوى").tag("")
+                    ForEach(items.filter { item in
+                        switch selectedContentType {
+                        case "series": return seriesIDs.contains(item.id)
+                        case "channel": return channelIDs.contains(item.id) && item.playableURL != nil
+                        default: return !seriesIDs.contains(item.id) && !channelIDs.contains(item.id) && item.playableURL != nil
+                        }
+                    }) { item in
+                        Text(item.title).tag(item.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                if selectedContentType == "series" {
+                    Picker("الحلقة", selection: $selectedEpisodeID) {
+                        Text("اختر حلقة قابلة للتشغيل").tag("")
+                        ForEach(selectedSeriesEpisodes) { episode in
+                            Text("الحلقة \(episode.number) · \(episode.title)").tag(episode.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+                Button {
+                    Task { await changeRoomContent() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if contentChangeBusy { ProgressView().tint(.white) }
+                        else { Image(systemName: "arrow.triangle.2.circlepath") }
+                        Text("تطبيق المحتوى على جميع المشاهدين")
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(roomAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .disabled(contentChangeBusy || selectedContentID.isEmpty ||
+                          (selectedContentType == "series" && (selectedEpisodeID.isEmpty || selectedSeriesEpisodes.isEmpty)))
+            }
+            .padding(14)
+            .partyPanel(roomPanel)
+        }
+    }
+
     private var roomVideoSection: some View {
                     ZStack(alignment: .topTrailing) {
                         Group {
                             if let player {
                                 VideoPlayer(player: player)
+                            } else if let room, playableURL(for: room) == nil {
+                                ZStack {
+                                    LinearGradient(colors: [Color.black, Color(red: 0.12, green: 0.035, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                    VStack(spacing: 10) {
+                                        Image(systemName: "film.slash").font(.system(size: 27)).foregroundColor(roomGold)
+                                        Text("المحتوى غير متاح للتشغيل حاليًا").font(.subheadline.weight(.semibold)).foregroundColor(.white)
+                                        Text("اختر محتوى آخر من القائمة أعلاه.").font(.caption).foregroundColor(.white.opacity(0.58))
+                                    }
+                                }
                             } else {
                                 ZStack {
                                     LinearGradient(colors: [Color.black, Color(red: 0.12, green: 0.035, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -1183,6 +1273,61 @@ if canControlPlayback {
             }
         } catch { self.error = error.localizedDescription }
     }
+    private func changeRoomContent() async {
+        guard canManagePlayback, !contentChangeBusy else { return }
+        let itemType: String
+        let itemID: String
+        let itemTitle: String
+        if selectedContentType == "series" {
+            guard let episode = episodes.first(where: { $0.id == selectedEpisodeID }),
+                  episode.playableURL != nil else {
+                error = "اختر حلقة متاحة للتشغيل."
+                return
+            }
+            itemType = "episode"
+            itemID = episode.id
+            itemTitle = episode.title
+        } else {
+            guard let item = items.first(where: { $0.id == selectedContentID }),
+                  item.playableURL != nil else {
+                error = "المحتوى المحدد لا يحتوي على رابط تشغيل صالح."
+                return
+            }
+            itemType = selectedContentType
+            itemID = item.id
+            itemTitle = item.title
+        }
+
+        contentChangeBusy = true
+        defer { contentChangeBusy = false }
+        do {
+            let token = try await session.validAccessToken()
+            _ = try await Backend.shared.setWatchRoomContent(
+                roomID: roomID, itemType: itemType, itemID: itemID,
+                itemTitle: itemTitle, accessToken: token
+            )
+            let updatedRoom = try await Backend.shared.watchRoom(id: roomID, accessToken: token)
+            player?.pause()
+            player = nil
+            room = updatedRoom
+            lastRoomVersion = updatedRoom.state_version
+            if let url = playableURL(for: updatedRoom) {
+                let newPlayer = AVPlayer(url: url)
+                player = newPlayer
+                newPlayer.play()
+                _ = try await Backend.shared.updateWatchRoom(
+                    roomID: roomID, positionMS: 0, playing: true, rate: 1.0,
+                    deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token
+                )
+            }
+            lastMessagesRefresh = .distantPast
+            error = nil
+            await refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func togglePlayback() async {
         guard canControlPlayback, let player else { return }
         let position = player.currentTime().seconds
@@ -1280,6 +1425,9 @@ if canControlPlayback {
         return DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short)
     }
     private func leaveRoom() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
         do {
             let token = try await session.validAccessToken()
             if isHost, let player {
@@ -1293,7 +1441,11 @@ if canControlPlayback {
             try await Backend.shared.leaveWatchRoom(id: roomID, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
             player?.pause()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            // The local back action must remain usable even if presence cleanup is temporarily unavailable.
+            player?.pause()
+            dismiss()
+        }
     }
     private func endRoom() async {
         do {
