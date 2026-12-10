@@ -30,11 +30,19 @@ final class SessionStore: ObservableObject {
     }
 
     private func refreshOnce(using token: String) async throws -> (AuthTokens, AuthUser) {
-        if let pending = refreshTask { return try await pending.value }
+        if let pending = refreshTask {
+            let result = try await pending.value
+            // Another waiter may finish first; persist once before allowing a new refresh.
+            if accessTokenExpiresAt <= Date().addingTimeInterval(60) {
+                try store(result.0, user: result.1)
+            }
+            return result
+        }
         let pending = Task { try await Backend.shared.refresh(refreshToken: token) }
         refreshTask = pending
         do {
             let result = try await pending.value
+            try store(result.0, user: result.1)
             refreshTask = nil
             return result
         } catch {
@@ -62,8 +70,7 @@ final class SessionStore: ObservableObject {
         guard let saved = vault.read("refresh"), !saved.isEmpty else { return }
         refreshToken = saved
         do {
-            let (tokens, user) = try await refreshOnce(using: saved)
-            try store(tokens, user: user)
+            let (_, user) = try await refreshOnce(using: saved)
             username = user.app_metadata?["preferred_username"]?.string ?? ""
             isSignedIn = true
             try? await Backend.shared.registerCurrentDevice(userID: user.id, accessToken: tokens.access_token)
@@ -71,6 +78,10 @@ final class SessionStore: ObservableObject {
         } catch BackendError.invalidRefreshToken {
             signOut()
             message = BackendError.missingSession.localizedDescription
+        } catch BackendError.inactive {
+            message = BackendError.inactive.localizedDescription
+        } catch BackendError.expired {
+            message = BackendError.expired.localizedDescription
         } catch {
             // A temporary network/server failure must not erase a valid stored session.
             message = "تعذر استعادة الجلسة بسبب الاتصال. ستبقى بيانات الدخول محفوظة؛ أعد المحاولة."
@@ -84,8 +95,7 @@ final class SessionStore: ObservableObject {
         guard let saved = (refreshToken.isEmpty ? nil : refreshToken) ?? vault.read("refresh"),
               !saved.isEmpty else { throw BackendError.missingSession }
         do {
-            let (tokens, user) = try await refreshOnce(using: saved)
-            try store(tokens, user: user)
+            _ = try await refreshOnce(using: saved)
             return accessToken
         } catch BackendError.invalidRefreshToken {
             signOut()
