@@ -236,7 +236,7 @@ returns table (
   status text,
   expires_at timestamptz,
   is_host boolean,
-  member_count integer
+  member_count bigint
 )
 language sql
 stable
@@ -246,7 +246,7 @@ as $my_rooms$
   select r.id, r.host_user_id, r.title, r.item_type, r.item_id, r.item_title,
          r.playback_position_ms, r.is_playing, r.playback_rate, r.state_version,
          r.status, r.expires_at, m.is_host,
-         (select count(*)::integer from public.aseel_watch_room_members count_members
+         (select count(*) from public.aseel_watch_room_members count_members
            where count_members.room_id = r.id)
     from public.aseel_watch_rooms r
     join public.aseel_watch_room_members m on m.room_id = r.id
