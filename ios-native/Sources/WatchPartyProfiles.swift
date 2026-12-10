@@ -58,9 +58,25 @@ struct WatchRoomPerson: Decodable, Identifiable {
     let display_name: String
     let city: String?
     let is_host: Bool
+    let is_moderator: Bool
     let is_present: Bool
     let last_seen_at: String
     var id: String { user_id }
+
+    private enum CodingKeys: String, CodingKey {
+        case user_id, display_name, city, is_host, is_moderator, is_present, last_seen_at
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        user_id = try values.decode(String.self, forKey: .user_id)
+        display_name = try values.decode(String.self, forKey: .display_name)
+        city = try values.decodeIfPresent(String.self, forKey: .city)
+        is_host = try values.decode(Bool.self, forKey: .is_host)
+        is_moderator = try values.decodeIfPresent(Bool.self, forKey: .is_moderator) ?? false
+        is_present = try values.decode(Bool.self, forKey: .is_present)
+        last_seen_at = try values.decode(String.self, forKey: .last_seen_at)
+    }
 }
 
 @MainActor
@@ -184,6 +200,13 @@ extension Backend {
         let data = try await request(path: "rest/v1/rpc/aseel_update_watch_room_state", method: "POST", token: accessToken, body: payload)
         let version = try JSONDecoder().decode(Int64.self, from: data)
         return version >= 0
+    }
+
+    func setWatchRoomModerator(roomID: String, userID: String, isModerator: Bool, accessToken: String) async throws {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "p_room_id": roomID, "p_user_id": userID, "p_is_moderator": isModerator
+        ])
+        _ = try await request(path: "rest/v1/rpc/aseel_watch_room_set_moderator", method: "POST", token: accessToken, body: payload)
     }
 
     func myWatchRooms(accessToken: String) async throws -> [WatchRoomSummary] {
@@ -778,8 +801,11 @@ struct WatchPartyRoomView: View {
     @State private var showShareSheet = false
     @State private var shareText = ""
     @State private var livePulse = false
+    @State private var moderatorActionUserID: String?
 
     private var isHost: Bool { room?.host_user_id == session.currentUserID }
+    private var isModerator: Bool { people.contains { $0.user_id == session.currentUserID && $0.is_moderator } }
+    private var canManagePlayback: Bool { isHost || isModerator }
     private var onlineCount: Int { people.filter { $0.is_present }.count }
 
     private func participantInitials(_ name: String) -> String {
@@ -852,12 +878,41 @@ struct WatchPartyRoomView: View {
                                 .frame(maxWidth: .infinity)
                                 .clipShape(RoundedRectangle(cornerRadius: 20))
                                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.09), lineWidth: 1))
-                                .allowsHitTesting(!isHost || canControlPlayback)
+                                .allowsHitTesting(false)
                                 Button { showFullscreen = true } label: {
                                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                                         .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
                                         .padding(11).background(.black.opacity(0.7), in: Circle())
                                 }.padding(11).accessibilityLabel("تكبير الفيديو")
+                            }
+                            if canControlPlayback {
+                                HStack(spacing: 22) {
+                                    Button { Task { await skipPlayback(by: 10) } } label: {
+                                        Image(systemName: "goforward.10").font(.system(size: 19, weight: .bold))
+                                            .foregroundColor(.white).frame(width: 42, height: 42)
+                                            .background(Color.white.opacity(0.09), in: Circle())
+                                    }
+                                    Button { Task { await togglePlayback() } } label: {
+                                        Image(systemName: player?.timeControlStatus == .playing ? "pause.fill" : "play.fill")
+                                            .font(.system(size: 19, weight: .bold)).foregroundColor(.white)
+                                            .frame(width: 50, height: 50).background(roomAccent, in: Circle())
+                                    }
+                                    Button { Task { await skipPlayback(by: -10) } } label: {
+                                        Image(systemName: "gobackward.10").font(.system(size: 19, weight: .bold))
+                                            .foregroundColor(.white).frame(width: 42, height: 42)
+                                            .background(Color.white.opacity(0.09), in: Circle())
+                                    }
+                                    Spacer()
+                                    Label(isHost ? "تحكم المضيف" : "تحكم المشرف", systemImage: isHost ? "crown.fill" : "shield.lefthalf.filled")
+                                        .font(.caption2.weight(.bold)).foregroundColor(roomGold)
+                                }
+                                .padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(roomPanel, in: RoundedRectangle(cornerRadius: 16))
+                                .disabled(room?.status != "active")
+                            } else {
+                                Label("يتحكم المضيف أو المشرف في تشغيل المشاهدة", systemImage: "lock.fill")
+                                    .font(.caption2.weight(.medium)).foregroundColor(.white.opacity(0.48))
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
                             }
                             HStack(spacing: 9) {
                                 Button { showPeople = true } label: {
@@ -881,9 +936,9 @@ struct WatchPartyRoomView: View {
                                     }.accessibilityLabel("إنهاء الجلسة")
                                 }
                             }
-                            if isHost && playbackControlChecked && !canControlPlayback {
-                                Label("التحكم بالمشاهدة متاح حالياً من جهاز آخر لهذا الحساب", systemImage: "info.circle")
-                                    .font(.caption2).foregroundColor(.orange).frame(maxWidth: .infinity, alignment: .trailing)
+                            if playbackControlChecked && !canControlPlayback {
+                                Label("المشاهدة في وضع المتابعة فقط؛ صلاحية التحكم للمضيف والمشرفين", systemImage: "info.circle")
+                                    .font(.caption2).foregroundColor(.white.opacity(0.5)).frame(maxWidth: .infinity, alignment: .trailing)
                             }
                             if room.status == "active" {
                                 HStack(spacing: 8) {
@@ -1014,7 +1069,7 @@ struct WatchPartyRoomView: View {
             } catch { self.error = error.localizedDescription }
             while !Task.isCancelled {
                 await refresh()
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
         .onChange(of: scenePhase) { phase in
@@ -1081,6 +1136,11 @@ struct WatchPartyRoomView: View {
                                                         .font(.system(size: 10, weight: .bold)).foregroundColor(roomGold)
                                                         .padding(.horizontal, 8).padding(.vertical, 4)
                                                         .background(roomGold.opacity(0.12), in: Capsule())
+                                                } else if person.is_moderator {
+                                                    Label("مشرف", systemImage: "shield.lefthalf.filled")
+                                                        .font(.system(size: 10, weight: .bold)).foregroundColor(.cyan)
+                                                        .padding(.horizontal, 8).padding(.vertical, 4)
+                                                        .background(Color.cyan.opacity(0.10), in: Capsule())
                                                 }
                                             }
                                             HStack(spacing: 5) {
@@ -1092,6 +1152,24 @@ struct WatchPartyRoomView: View {
                                                 }
                                             }
                                             .font(.caption2).foregroundColor(person.is_present ? .green : .white.opacity(0.45))
+                                            if isHost && !person.is_host {
+                                                Button {
+                                                    Task { await setModerator(person, enabled: !person.is_moderator) }
+                                                } label: {
+                                                    HStack(spacing: 5) {
+                                                        if moderatorActionUserID == person.user_id {
+                                                            ProgressView().tint(.white)
+                                                        } else {
+                                                            Image(systemName: person.is_moderator ? "person.badge.minus" : "shield.lefthalf.filled")
+                                                        }
+                                                        Text(person.is_moderator ? "إزالة الإشراف" : "تعيين مشرف")
+                                                    }
+                                                    .font(.caption2.weight(.bold)).foregroundColor(person.is_moderator ? .orange : .cyan)
+                                                    .padding(.horizontal, 10).padding(.vertical, 7)
+                                                    .background((person.is_moderator ? Color.orange : Color.cyan).opacity(0.10), in: Capsule())
+                                                }
+                                                .disabled(moderatorActionUserID != nil)
+                                            }
                                         }
                                         Spacer(minLength: 8)
                                         ZStack(alignment: .bottomTrailing) {
@@ -1162,7 +1240,7 @@ struct WatchPartyRoomView: View {
         return items.first(where: { $0.id == room.item_id })?.playableURL
     }
     private func persistPlaybackBeforeBackground() {
-        guard isHost, let player else { return }
+        guard canManagePlayback, let player else { return }
         let seconds = player.currentTime().seconds
         guard seconds.isFinite else { return }
         let wasPlaying = player.timeControlStatus == .playing
@@ -1230,35 +1308,80 @@ struct WatchPartyRoomView: View {
                 if latestRoom.is_playing { newPlayer.play() }
             }
             guard let player else { return }
-            if latestRoom.host_user_id == session.currentUserID {
-                let position = player.currentTime().seconds
-                if position.isFinite {
-                    let controls = try await Backend.shared.updateWatchRoom(roomID: roomID,
-                        positionMS: Int64(max(0, position) * 1000),
-                        playing: player.timeControlStatus == .playing, rate: 1.0, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
-                    canControlPlayback = controls
-                    playbackControlChecked = true
-                    if !controls && latestRoom.state_version != lastRoomVersion {
-                        lastRoomVersion = latestRoom.state_version
-                        let target = Double(latestRoom.playback_position_ms) / 1000.0
-                        let current = player.currentTime().seconds
-                        if !current.isFinite || abs(current - target) > 2 {
-                            await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
-                        }
-                        if latestRoom.is_playing { player.play() } else { player.pause() }
-                    }
-                }
-            } else if latestRoom.state_version != lastRoomVersion {
+            let mayControl = latestRoom.host_user_id == session.currentUserID ||
+                people.contains { $0.user_id == session.currentUserID && $0.is_moderator }
+            canControlPlayback = mayControl
+            playbackControlChecked = true
+
+            // Playback changes are published only by an explicit host/moderator
+            // command. Every participant polls the authoritative room version
+            // and applies that command to their local player.
+            if latestRoom.state_version != lastRoomVersion {
                 lastRoomVersion = latestRoom.state_version
-                let target = Double(latestRoom.playback_position_ms) / 1000.0
+                let target = Double(max(0, latestRoom.playback_position_ms)) / 1000.0
                 let current = player.currentTime().seconds
-                if !current.isFinite || abs(current - target) > 2 {
+                if !current.isFinite || abs(current - target) > 1.0 {
                     await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
                 }
                 if latestRoom.is_playing { player.play() } else { player.pause() }
             }
         } catch { self.error = error.localizedDescription }
     }
+    private func togglePlayback() async {
+        guard canControlPlayback, let player else { return }
+        let position = player.currentTime().seconds
+        guard position.isFinite else { return }
+        await publishPlaybackCommand(position: max(0, position), playing: player.timeControlStatus != .playing)
+    }
+
+    private func skipPlayback(by seconds: Double) async {
+        guard canControlPlayback, let player else { return }
+        let current = player.currentTime().seconds
+        guard current.isFinite else { return }
+        await publishPlaybackCommand(position: max(0, current + seconds), playing: player.timeControlStatus == .playing)
+    }
+
+    private func publishPlaybackCommand(position: Double, playing: Bool) async {
+        guard canControlPlayback, room?.status == "active" else { return }
+        guard let player else { return }
+        let target = max(0, position)
+        await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+        if playing { player.play() } else { player.pause() }
+        do {
+            let token = try await session.validAccessToken()
+            let accepted = try await Backend.shared.updateWatchRoom(
+                roomID: roomID,
+                positionMS: Int64(target * 1000),
+                playing: playing,
+                rate: 1.0,
+                deviceID: Backend.shared.watchPartyDeviceID(),
+                accessToken: token
+            )
+            guard accepted else { throw BackendError.server("تعذر اعتماد أمر المزامنة.") }
+            await refresh()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func setModerator(_ person: WatchRoomPerson, enabled: Bool) async {
+        guard isHost, !person.is_host, moderatorActionUserID == nil else { return }
+        moderatorActionUserID = person.user_id
+        defer { moderatorActionUserID = nil }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.setWatchRoomModerator(
+                roomID: roomID, userID: person.user_id, isModerator: enabled, accessToken: token
+            )
+            let updated = try await Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { people = updated }
+            lastPeopleRefresh = Date()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func send() async {
         guard !busy else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
