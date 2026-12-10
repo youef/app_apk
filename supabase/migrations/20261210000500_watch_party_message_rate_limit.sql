@@ -44,6 +44,8 @@ begin
 
   new.body := left(trim(new.body), 1200);
   if length(new.body) = 0 then raise exception 'message cannot be empty'; end if;
+  -- Ignore client-supplied timestamps so the rolling limit cannot be bypassed.
+  new.created_at := now();
   return new;
 end;
 $$;
