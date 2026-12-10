@@ -1617,8 +1617,8 @@ private struct EpisodePlayback: Identifiable {
 }
 
 private enum WatchProgress {
-    static func key(_ id: String) -> String {
-        let profileID = UserDefaults.standard.string(forKey: "alezz_active_profile_id") ?? ""
+    static func key(_ id: String, profileID explicitProfileID: String? = nil) -> String {
+        let profileID = explicitProfileID ?? (UserDefaults.standard.string(forKey: "alezz_active_profile_id") ?? "")
         return profileID.isEmpty ? "alezz_watch_seconds_\(id)" : "alezz_watch_seconds_\(profileID)_\(id)"
     }
     static func seconds(for id: String) -> Double { UserDefaults.standard.double(forKey: key(id)) }
@@ -1655,6 +1655,9 @@ struct NativePlayerView: View {
     @State private var currentSeconds: Double = 0
     @State private var durationSeconds: Double = 0
     @State private var isPlaying = false
+    @State private var playbackRate: Float = 1.0
+    @State private var sleepTimerTask: Task<Void, Never>?
+    @State private var sleepTimerLabel: String?
     @State private var lastInteraction = Date()
     @State private var currentTitle = ""
     @State private var currentID = ""
@@ -1688,7 +1691,7 @@ struct NativePlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoController(url: url, contentID: contentID, player: $player, isBuffering: $isBuffering).ignoresSafeArea()
+            VideoController(url: url, contentID: contentID, profileID: watchHistoryProfileID, player: $player, isBuffering: $isBuffering).ignoresSafeArea()
             if isBuffering {
                 VStack(spacing: 10) {
                     ProgressView().tint(.white).scaleEffect(1.3)
@@ -1827,6 +1830,7 @@ struct NativePlayerView: View {
         }
         .sheet(isPresented: $showQueue) { queueSheet }
         .sheet(isPresented: $showIntroSettings) { introSettings }
+        .onDisappear { saveProgress(); sleepTimerTask?.cancel() }
         .statusBarHidden(true)
         .preferredColorScheme(.dark)
     }
@@ -1891,6 +1895,21 @@ struct NativePlayerView: View {
                 }
                 HStack(spacing: 10) {
                     if !isLive {
+                        Menu {
+                            Button("السرعة 0.5×") { setPlaybackRate(0.5) }
+                            Button("السرعة 0.75×") { setPlaybackRate(0.75) }
+                            Button("السرعة العادية 1×") { setPlaybackRate(1.0) }
+                            Button("السرعة 1.25×") { setPlaybackRate(1.25) }
+                            Button("السرعة 1.5×") { setPlaybackRate(1.5) }
+                            Button("السرعة 2×") { setPlaybackRate(2.0) }
+                        } label: { Label("السرعة \(playbackRate, specifier: "%.2g")×", systemImage: "speedometer") }
+                        Menu {
+                            Button("إيقاف المؤقت") { cancelSleepTimer() }
+                            Button("إيقاف بعد 15 دقيقة") { scheduleSleepTimer(minutes: 15) }
+                            Button("إيقاف بعد 30 دقيقة") { scheduleSleepTimer(minutes: 30) }
+                            Button("إيقاف بعد 45 دقيقة") { scheduleSleepTimer(minutes: 45) }
+                            Button("إيقاف بعد ساعة") { scheduleSleepTimer(minutes: 60) }
+                        } label: { Label(sleepTimerLabel ?? "مؤقت النوم", systemImage: "moon.zzz") }
                         Menu {
                             Button("تلقائي (تكيّفي)") { player?.currentItem?.preferredPeakBitRate = 0 }
                             Button("منخفض") { player?.currentItem?.preferredPeakBitRate = 900_000 }
@@ -1968,7 +1987,33 @@ struct NativePlayerView: View {
     }
     private func togglePlayback() {
         guard let player else { return }
-        if player.timeControlStatus == .playing { player.pause() } else { player.playImmediately(atRate: 1) }
+        if player.timeControlStatus == .playing { player.pause() } else { player.playImmediately(atRate: playbackRate) }
+        revealControls()
+    }
+    private func setPlaybackRate(_ rate: Float) {
+        playbackRate = rate
+        if player?.timeControlStatus == .playing { player?.rate = rate }
+        revealControls()
+    }
+    private func scheduleSleepTimer(minutes: Int) {
+        sleepTimerTask?.cancel()
+        sleepTimerLabel = "الإيقاف بعد \(minutes) د"
+        sleepTimerTask = Task {
+            try? await Task.sleep(nanoseconds: UInt64(minutes) * 60 * 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                player?.pause()
+                saveProgress()
+                sleepTimerLabel = nil
+                sleepTimerTask = nil
+                revealControls()
+            }
+        }
+    }
+    private func cancelSleepTimer() {
+        sleepTimerTask?.cancel()
+        sleepTimerTask = nil
+        sleepTimerLabel = nil
         revealControls()
     }
     private func seek(by seconds: Double) { seek(to: currentSeconds + seconds) }
@@ -1999,7 +2044,7 @@ struct NativePlayerView: View {
         player.replaceCurrentItem(with: item)
         let saved = UserDefaults.standard.double(forKey: WatchProgress.key(currentID))
         if saved > 5 { player.seek(to: CMTime(seconds: saved, preferredTimescale: 600)) }
-        player.playImmediately(atRate: 1)
+        player.playImmediately(atRate: playbackRate)
         revealControls()
     }
     private func retryPlayback(reason: String) {
@@ -2035,7 +2080,7 @@ struct NativePlayerView: View {
 
     private func saveProgress() {
         guard !isLive, currentSeconds.isFinite, currentSeconds > 0, !currentID.isEmpty else { return }
-        UserDefaults.standard.set(currentSeconds, forKey: WatchProgress.key(currentID))
+        UserDefaults.standard.set(currentSeconds, forKey: WatchProgress.key(currentID, profileID: watchHistoryProfileID))
     }
     private func mediaOptions(_ characteristic: AVMediaCharacteristic) -> [AVMediaSelectionOption] {
         guard let item = player?.currentItem,
@@ -2057,6 +2102,7 @@ struct NativePlayerView: View {
 struct VideoController: UIViewControllerRepresentable {
     let url: URL
     let contentID: String
+    var profileID: String? = nil
     @Binding var player: AVPlayer?
     @Binding var isBuffering: Bool
 
@@ -2099,7 +2145,7 @@ struct VideoController: UIViewControllerRepresentable {
             ])
         }
 
-        let saved = UserDefaults.standard.double(forKey: WatchProgress.key(contentID))
+        let saved = UserDefaults.standard.double(forKey: WatchProgress.key(contentID, profileID: profileID))
         if saved > 5 && !["m3u8", "mpd"].contains(url.pathExtension.lowercased()) {
             avPlayer.seek(to: CMTime(seconds: saved, preferredTimescale: 600))
         }
