@@ -70,15 +70,15 @@ public final class MemberAuth {
     }
     private static String[] encryptSecret(Context context,String value)throws Exception{
         ensureKeyPair(context);
-        byte[] keys=new byte[64];
+        byte[] keys=new byte[48];
         new SecureRandom().nextBytes(keys);
         byte[] iv=new byte[16];
         new SecureRandom().nextBytes(iv);
         Cipher aes=Cipher.getInstance("AES/CBC/PKCS5Padding");
-        aes.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(keys,0,32,"AES"),new IvParameterSpec(iv));
+        aes.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(keys,0,16,"AES"),new IvParameterSpec(iv));
         byte[] encrypted=aes.doFinal(value.getBytes("UTF-8"));
         Mac mac=Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(keys,32,32,"HmacSHA256"));
+        mac.init(new SecretKeySpec(keys,16,32,"HmacSHA256"));
         mac.update(iv);
         byte[] signature=mac.doFinal(encrypted);
         byte[] payload=new byte[iv.length+encrypted.length+signature.length];
@@ -102,7 +102,7 @@ public final class MemberAuth {
         Cipher rsa=Cipher.getInstance("RSA/ECB/PKCS1Padding");
         rsa.init(Cipher.DECRYPT_MODE,privateKey);
         byte[] keys=rsa.doFinal(wrapped);
-        if(keys.length!=64||payload.length<64)throw new SecurityException("Invalid encrypted session");
+        if(keys.length!=48||payload.length<64)throw new SecurityException("Invalid encrypted session");
         int encryptedLength=payload.length-16-32;
         byte[] iv=new byte[16],encrypted=new byte[encryptedLength],signature=new byte[32];
         System.arraycopy(payload,0,iv,0,16);
