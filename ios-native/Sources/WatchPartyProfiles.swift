@@ -1033,7 +1033,7 @@ struct WatchPartyRoomView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text("\(onlineCount) / \(people.count)")
                                             .font(.system(size: 27, weight: .black, design: .rounded))
-                                            .foregroundColor(.white).contentTransition(.numericText())
+                                            .foregroundColor(.white)
                                         Text("متصلون الآن").font(.caption).foregroundColor(.white.opacity(0.55))
                                     }
                                     Spacer()
