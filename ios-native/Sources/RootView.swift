@@ -1648,6 +1648,7 @@ struct NativePlayerView: View {
     var watchRoomSession: SessionStore? = nil
     @State private var lastRoomVersion: Int64 = -1
     @State private var lastHistoryWrite = Date.distantPast
+    @State private var lastLocalProgressWrite = Date.distantPast
     @State private var lastPlaybackReportAt = Date.distantPast
     var watchHistorySession: SessionStore? = nil
     var watchHistoryItemType: String = "movie"
@@ -1767,7 +1768,7 @@ struct NativePlayerView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)) { _ in retryPlayback(reason: "playback_stalled") }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)) { _ in retryPlayback(reason: "failed_to_play_to_end") }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in saveProgress() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in saveProgress(force: true) }
         .task {
             currentTitle = title
             currentID = contentID
@@ -1837,7 +1838,7 @@ struct NativePlayerView: View {
         }
         .sheet(isPresented: $showQueue) { queueSheet }
         .sheet(isPresented: $showIntroSettings) { introSettings }
-        .onDisappear { saveProgress(); sleepTimerTask?.cancel() }
+        .onDisappear { saveProgress(force: true); sleepTimerTask?.cancel() }
         .statusBarHidden(true)
         .preferredColorScheme(.dark)
     }
@@ -1845,7 +1846,7 @@ struct NativePlayerView: View {
     private var playerControls: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button { saveProgress(); dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
+                Button { saveProgress(force: true); dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(currentTitle.isEmpty ? title : currentTitle).font(.subheadline.bold()).lineLimit(1)
@@ -2033,7 +2034,7 @@ struct NativePlayerView: View {
     }
     private func playNext(_ nextURL: URL, title nextName: String?, id nextID: String?) {
         guard let player else { return }
-        saveProgress()
+        saveProgress(force: true)
         currentSeconds = 0; durationSeconds = 0; isBuffering = true; retryCount = 0; autoNextCancelled = false
         if let nextName { currentTitle = nextName }
         if let nextID { currentID = nextID }
@@ -2085,9 +2086,11 @@ struct NativePlayerView: View {
         }
     }
 
-    private func saveProgress() {
+    private func saveProgress(force: Bool = false) {
         guard !isLive, currentSeconds.isFinite, currentSeconds > 0, !currentID.isEmpty else { return }
+        guard force || Date().timeIntervalSince(lastLocalProgressWrite) >= 5 else { return }
         UserDefaults.standard.set(currentSeconds, forKey: WatchProgress.key(currentID, profileID: watchHistoryProfileID))
+        lastLocalProgressWrite = Date()
     }
     private func mediaOptions(_ characteristic: AVMediaCharacteristic) -> [AVMediaSelectionOption] {
         guard let item = player?.currentItem,
