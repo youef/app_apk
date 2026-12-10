@@ -601,7 +601,7 @@ struct WatchPartyHubView: View {
             .sheet(isPresented: $showShareSheet) { WatchPartyShareSheet(items: [shareText]) }
         }
         .navigationViewStyle(.stack)
-        .environment(\\.layoutDirection, .rightToLeft)
+        .environment(\\.layoutDirection, .rightToLeft).preferredColorScheme(.dark)
     }
 
     private func partyFeature(_ title: String, icon: String) -> some View {
