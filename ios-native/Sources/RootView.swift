@@ -2178,6 +2178,8 @@ struct DownloadsLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var downloads: [AlezzDownloadRecord] = []
     @State private var selectedDownload: DownloadedPlayback?
+    @State private var storageUsageBytes: Int64 = 0
+    @State private var availableDeviceBytes: Int64?
 
     private var groupedDownloads: [(String, [AlezzDownloadRecord])] {
         let grouped = Dictionary(grouping: downloads, by: { $0.collectionTitle ?? $0.title })
@@ -2197,6 +2199,33 @@ struct DownloadsLibraryView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 18)
+
+                    HStack(spacing: 12) {
+                        Label("المساحة المستخدمة", systemImage: "externaldrive.fill")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: storageUsageBytes, countStyle: .file))
+                            .font(.subheadline.weight(.bold)).monospacedDigit()
+                    }
+                    .font(.caption).foregroundStyle(Cinema.primaryText)
+                    .padding(14).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 15))
+                    .padding(.horizontal, 14)
+                    if let availableDeviceBytes {
+                        HStack {
+                            Text("المساحة المتاحة على الجهاز")
+                            Spacer()
+                            Text(ByteCountFormatter.string(fromByteCount: availableDeviceBytes, countStyle: .file))
+                                .fontWeight(.bold).monospacedDigit()
+                        }
+                        .font(.caption).foregroundStyle(Cinema.muted)
+                        .padding(.horizontal, 18)
+                    }
+                    if availableDeviceBytes.map({ $0 < 1_000_000_000 }) == true {
+                        Label("مساحة الجهاز منخفضة؛ احذف بعض التنزيلات لتوفير مساحة.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.bold)).foregroundStyle(.orange)
+                            .padding(12).frame(maxWidth: .infinity, alignment: .trailing)
+                            .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                            .padding(.horizontal, 14)
+                    }
 
                     if downloads.isEmpty {
                         VStack(spacing: 12) {
@@ -2296,5 +2325,7 @@ struct DownloadsLibraryView: View {
     private func reload() {
         AlezzDownloads.cleanupExpired()
         downloads = AlezzDownloads.records()
+        storageUsageBytes = AlezzDownloads.storageUsageBytes()
+        availableDeviceBytes = AlezzDownloads.availableDeviceBytes()
     }
 }
