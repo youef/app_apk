@@ -1622,6 +1622,12 @@ private enum WatchProgress {
         return profileID.isEmpty ? "alezz_watch_seconds_\(id)" : "alezz_watch_seconds_\(profileID)_\(id)"
     }
     static func seconds(for id: String) -> Double { UserDefaults.standard.double(forKey: key(id)) }
+    static func markCompleted(_ id: String) {
+        UserDefaults.standard.set(true, forKey: "alezz_watch_completed_\(key(id))")
+    }
+    static func isCompleted(_ id: String) -> Bool {
+        UserDefaults.standard.bool(forKey: "alezz_watch_completed_\(key(id))")
+    }
     static func fraction(for item: CatalogItem) -> CGFloat? {
         guard let minutes = item.duration_minutes, minutes > 0 else { return nil }
         let fraction = seconds(for: item.id) / (Double(minutes) * 60)
@@ -1755,6 +1761,7 @@ struct NativePlayerView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in
             guard let ended = note.object as? AVPlayerItem, ended === player?.currentItem else { return }
+            WatchProgress.markCompleted(currentID)
             if canAdvance, let target = activeNextURL { playNext(target, title: activeNextTitle, id: activeNextID) }
             else { isPlaying = false; revealControls() }
         }
@@ -2227,6 +2234,24 @@ struct DownloadsLibraryView: View {
                             .padding(.horizontal, 14)
                     }
 
+                    if downloads.contains(where: { WatchProgress.isCompleted($0.id) }) {
+                        HStack {
+                            Text("حذف المحتوى الذي اكتملت مشاهدته")
+                                .font(.caption.weight(.bold))
+                            Spacer()
+                            Button(role: .destructive) {
+                                let watched = downloads.filter { WatchProgress.isCompleted($0.id) }
+                                watched.forEach { AlezzDownloads.delete($0) }
+                                reload()
+                            } label: {
+                                Label("حذف المشاهَد", systemImage: "trash")
+                                    .font(.caption.weight(.bold))
+                            }
+                        }
+                        .padding(13).background(Cinema.surface, in: RoundedRectangle(cornerRadius: 14))
+                        .padding(.horizontal, 14)
+                    }
+
                     if downloads.isEmpty {
                         VStack(spacing: 12) {
                             Image(systemName: "arrow.down.to.line.compact").font(.system(size: 38)).foregroundStyle(Cinema.gold)
@@ -2279,6 +2304,10 @@ struct DownloadsLibraryView: View {
                                         }
                                         VStack(alignment: .trailing, spacing: 4) {
                                             Text(entry.title).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                                            if let fileBytes = AlezzDownloads.fileSizeBytes(for: entry) {
+                                                Text("الحجم: \(ByteCountFormatter.string(fromByteCount: fileBytes, countStyle: .file))")
+                                                    .font(.caption2).foregroundStyle(Cinema.muted)
+                                            }
                                             Text("ينتهي في \(DateFormatter.localizedString(from: entry.expiresAt, dateStyle: .medium, timeStyle: .none))")
                                                 .font(.caption2).foregroundStyle(Cinema.muted)
                                             Text("متبقي \(max(0, Calendar.current.dateComponents([.day], from: Date(), to: entry.expiresAt).day ?? 0)) يوم")
