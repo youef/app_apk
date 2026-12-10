@@ -802,6 +802,7 @@ struct WatchPartyRoomView: View {
     @State private var shareText = ""
     @State private var livePulse = false
     @State private var moderatorActionUserID: String?
+    @State private var highlightedReaction: String?
 
     private var isHost: Bool { room?.host_user_id == session.currentUserID }
     private var isModerator: Bool { people.contains { $0.user_id == session.currentUserID && $0.is_moderator } }
@@ -1026,10 +1027,17 @@ struct WatchPartyRoomView: View {
                         Text("تفاعل سريع").font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.42))
                         Spacer(minLength: 4)
                         ForEach(["❤️", "😂", "🔥", "👏", "😮"], id: \.self) { reaction in
-                            Button { Task { await sendQuickReaction(reaction) } } label: {
+                            Button {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.52)) { highlightedReaction = reaction }
+                                Task {
+                                    await sendQuickReaction(reaction)
+                                    withAnimation(.easeOut(duration: 0.2)) { highlightedReaction = nil }
+                                }
+                            } label: {
                                 Text(reaction).font(.system(size: 18))
                                     .frame(width: 37, height: 34)
-                                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11))
+                                    .background(highlightedReaction == reaction ? roomGold.opacity(0.20) : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11))
+                                    .scaleEffect(highlightedReaction == reaction ? 1.14 : 1)
                                     .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.055), lineWidth: 1))
                             }
                             .buttonStyle(.plain)
