@@ -123,7 +123,7 @@ returns void
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $leave_device$
 declare
   v_user_id uuid := auth.uid();
   v_device_id text := coalesce(nullif(trim(p_device_id), ''), 'legacy');
