@@ -5,7 +5,8 @@
   var SB = window.ALEZZ_CONFIG.supabaseUrl.replace(/\/+$/, "");
   var KEY = window.ALEZZ_CONFIG.publishableKey;
   var STORE_KEY = "alezz.customer.session.v1";
-  var session = null, verified = false, pending = null;
+  var session = null, verified = false, pending = null, refreshPending = null;
+  var generation = 0;
 
   function saved() {
     try { var x = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
@@ -26,49 +27,85 @@
     return fetch(url, {method:"POST",headers:headers,cache:"no-store",
       body:JSON.stringify(body || {})}).then(function(response) {
         return response.json().catch(function(){return {};}).then(function(data){
-          if(!response.ok) throw new Error(data.error || "تعذر إكمال العملية");
+          if(!response.ok) {
+            var error = new Error(data.error || "تعذر إكمال العملية");
+            error.status = response.status;
+            throw error;
+          }
           return data;
         });
       });
   }
   function refresh() {
+    if (refreshPending) return refreshPending;
     if (!session || !session.refresh_token) return Promise.reject(new Error("انتهت الجلسة"));
-    return fetch(SB + "/auth/v1/token?grant_type=refresh_token", {
+    var source = session, startedAt = generation;
+    refreshPending = fetch(SB + "/auth/v1/token?grant_type=refresh_token", {
       method:"POST",cache:"no-store",
       headers:{"Content-Type":"application/json","apikey":KEY},
-      body:JSON.stringify({refresh_token:session.refresh_token})
-    }).then(function(r){
-      if(!r.ok)throw new Error("انتهت جلسة الدخول");
-      return r.json();
-    }).then(function(r){
-      if(!r.access_token || !r.refresh_token)throw new Error("انتهت الجلسة");
-      save({access_token:r.access_token,refresh_token:r.refresh_token,
-        user_id:session.user_id,username:session.username,
-        expires_at:Date.now()+(Number(r.expires_in)||3600)*1000});
+      body:JSON.stringify({refresh_token:source.refresh_token})
+    }).then(function(response){
+      return response.json().catch(function(){return {};}).then(function(data){
+        if(!response.ok) {
+          var error = new Error(data.msg || data.message || "تعذر تجديد جلسة الدخول");
+          error.status = response.status;
+          throw error;
+        }
+        return data;
+      });
+    }).then(function(data){
+      if(!data.access_token || !data.refresh_token)throw new Error("استجابة تجديد الجلسة غير مكتملة");
+      // A refresh finishing after login/logout must never overwrite the new state.
+      if(startedAt !== generation || !session || session.refresh_token !== source.refresh_token) return;
+      save({access_token:data.access_token,refresh_token:data.refresh_token,
+        user_id:source.user_id,username:source.username,
+        expires_at:Date.now()+(Number(data.expires_in)||3600)*1000});
+    }).then(function(value){
+      refreshPending=null; return value;
+    },function(error){
+      refreshPending=null; throw error;
     });
+    return refreshPending;
   }
   function restore() {
     if (pending) return pending;
-    session = saved(); verified = false;
+    if (!session) session = saved();
+    verified = false;
     if (!session) return Promise.resolve(false);
+    var startedAt = generation;
     pending = Promise.resolve()
       .then(function(){
         if (Date.now() >= Number(session.expires_at || 0)-90000)return refresh();
       })
       .then(function(){
+        if(startedAt !== generation || !session) return false;
         return request(API+"session",{action:"session"},session.access_token);
       })
       .then(function(data){
-        if(!data.ok || data.user_id !== session.user_id)throw new Error("انتهت الجلسة");
+        if(data === false) return false;
+        if(!data.ok || data.user_id !== session.user_id) {
+          var error = new Error("انتهت الجلسة");
+          error.status = 401;
+          throw error;
+        }
         session.username=data.username;
         save(session);verified=true;return true;
       })
-      .catch(function(){verified=false;return false;})
-      .then(function(valid){pending=null;return valid;});
+      .catch(function(error){
+        verified=false;
+        // Only an explicit authentication rejection invalidates stored credentials.
+        // Network errors and 5xx responses retain the session for a later retry.
+        if(startedAt === generation && (error.status === 400 || error.status === 401 || error.status === 403)) clear();
+        return false;
+      })
+      .then(function(valid){
+        if(startedAt === generation) pending=null;
+        return valid;
+      });
     return pending;
   }
   function login(username,password) {
-    verified=false;
+    generation++; pending=null; refreshPending=null; verified=false; session=null;
     return request(API+"login",{username:username,password:password}).then(function(data){
       if (!data.access_token || !data.refresh_token || !data.user_id)throw new Error("تعذّر توثيق الحساب");
       save({access_token:data.access_token,refresh_token:data.refresh_token,
@@ -78,6 +115,7 @@
     });
   }
   function logout() {
+    generation++; pending=null; refreshPending=null;
     var token=session && session.access_token;
     clear();
     if(token)fetch(SB+"/auth/v1/logout",{
@@ -94,6 +132,8 @@
   };
   window.setInterval(function(){
     if(!verified)return;
-    restore().then(function(ok){if(!ok){clear();window.location.reload();}});
+    // restore() clears only on explicit 400/401/403; transient failures leave
+    // the saved session intact and are retried on the next interval.
+    restore();
   },15*60*1000);
 })();
