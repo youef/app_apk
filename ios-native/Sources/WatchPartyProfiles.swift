@@ -1305,7 +1305,7 @@ struct WatchPartyRoomView: View {
                 withAnimation(.easeOut(duration: 0.22)) { messages = latestMessages }
                 lastMessagesRefresh = now
             }
-            if now.timeIntervalSince(lastPeopleRefresh) >= 15 {
+            if now.timeIntervalSince(lastPeopleRefresh) >= 5 {
                 let latestPeople = try await Backend.shared.watchRoomPeople(id: roomID, accessToken: token)
                 withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { people = latestPeople }
                 lastPeopleRefresh = now
@@ -1369,8 +1369,6 @@ struct WatchPartyRoomView: View {
         guard canControlPlayback, room?.status == "active" else { return }
         guard let player else { return }
         let target = max(0, position)
-        await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
-        if playing { player.play() } else { player.pause() }
         do {
             let token = try await session.validAccessToken()
             let accepted = try await Backend.shared.updateWatchRoom(
@@ -1382,9 +1380,13 @@ struct WatchPartyRoomView: View {
                 accessToken: token
             )
             guard accepted else { throw BackendError.server("تعذر اعتماد أمر المزامنة.") }
+            await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+            if playing { player.play() } else { player.pause() }
             await refresh()
         } catch {
-            self.error = error.localizedDescription
+            let message = error.localizedDescription
+            await refresh()
+            self.error = message
         }
     }
 
