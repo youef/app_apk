@@ -134,14 +134,25 @@ async def customer_auth(request: Request):
             data = await run_in_threadpool(_check_session, token)
             return _result(200, data) if data else _result(401, {"error": "جلسة العميل منتهية"})
         body = await request.json()
+        if not isinstance(body, dict):
+            return _result(400, {"error": "صيغة الطلب غير صحيحة"})
         username = str(body.get("username", "")).strip().lower()
         password = str(body.get("password", ""))
         if not 3 <= len(username) <= 64 or re.search(r"\s", username) or not 1 <= len(password) <= 256:
             return _result(400, {"error": "أدخل اسم المستخدم وكلمة المرور"})
         key = (request.client.host if request.client else "unknown", username)
+        now = time.monotonic()
         with LOCK:
-            attempts = [t for t in FAILURES[key] if time.monotonic() - t < 300]
-            FAILURES[key] = attempts
+            # Bound memory even if an attacker rotates usernames continuously.
+            for old_key, old_attempts in list(FAILURES.items()):
+                recent = [stamp for stamp in old_attempts if now - stamp < 300]
+                if recent:
+                    FAILURES[old_key] = recent
+                else:
+                    FAILURES.pop(old_key, None)
+            if key not in FAILURES and len(FAILURES) >= 5000:
+                FAILURES.pop(next(iter(FAILURES)))
+            attempts = FAILURES.get(key, [])
             if len(attempts) >= 10:
                 return _result(429, {"error": "محاولات كثيرة. حاول لاحقًا"})
         data = await run_in_threadpool(_check_login, username, password)
