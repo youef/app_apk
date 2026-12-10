@@ -330,6 +330,8 @@ final class Backend {
         return SHA256.hash(data: Data(identifier.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
+    func watchPartyDeviceID() -> String { currentDeviceHash() }
+
     private func parseISODate(_ raw: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
