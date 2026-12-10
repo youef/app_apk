@@ -15,7 +15,33 @@ final class SessionStore: ObservableObject {
     private var refreshToken = ""
     private var userID = ""
     private var authUser: AuthUser?
+    private var accessTokenExpiresAt = Date.distantPast
+    private var refreshTask: Task<(AuthTokens, AuthUser), Error>?
     var currentUserID: String { userID }
+
+    private func store(_ tokens: AuthTokens, user: AuthUser) throws {
+        try vault.save(tokens.refresh_token, account: "refresh")
+        try vault.save(tokens.access_token, account: "access")
+        refreshToken = tokens.refresh_token
+        accessToken = tokens.access_token
+        accessTokenExpiresAt = Date().addingTimeInterval(TimeInterval(max(60, tokens.expires_in ?? 3600)))
+        userID = user.id
+        authUser = user
+    }
+
+    private func refreshOnce(using token: String) async throws -> (AuthTokens, AuthUser) {
+        if let pending = refreshTask { return try await pending.value }
+        let pending = Task { try await Backend.shared.refresh(refreshToken: token) }
+        refreshTask = pending
+        do {
+            let result = try await pending.value
+            refreshTask = nil
+            return result
+        } catch {
+            refreshTask = nil
+            throw error
+        }
+    }
 
     func signIn(username: String, password: String) async {
         guard !isBusy else { return }
@@ -24,13 +50,8 @@ final class SessionStore: ObservableObject {
         defer { isBusy = false }
         do {
             let (tokens, user) = try await Backend.shared.signIn(username: username, password: password)
-            try vault.save(tokens.refresh_token, account: "refresh")
-            try vault.save(tokens.access_token, account: "access")
+            try store(tokens, user: user)
             self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
-            accessToken = tokens.access_token
-            refreshToken = tokens.refresh_token
-            userID = user.id
-            authUser = user
             isSignedIn = true
             try? await Backend.shared.registerCurrentDevice(userID: user.id, accessToken: tokens.access_token)
             await refreshAccountOverview()
@@ -39,36 +60,37 @@ final class SessionStore: ObservableObject {
 
     func restoreSession() async {
         guard let saved = vault.read("refresh"), !saved.isEmpty else { return }
+        refreshToken = saved
         do {
-            let (tokens, user) = try await Backend.shared.refresh(refreshToken: saved)
-            try vault.save(tokens.refresh_token, account: "refresh")
-            try vault.save(tokens.access_token, account: "access")
-            refreshToken = tokens.refresh_token
-            accessToken = tokens.access_token
-            userID = user.id
-            authUser = user
+            let (tokens, user) = try await refreshOnce(using: saved)
+            try store(tokens, user: user)
             username = user.app_metadata?["preferred_username"]?.string ?? ""
             isSignedIn = true
             try? await Backend.shared.registerCurrentDevice(userID: user.id, accessToken: tokens.access_token)
             await refreshAccountOverview()
-        } catch {
+        } catch BackendError.invalidRefreshToken {
             signOut()
-            message = error.localizedDescription
+            message = BackendError.missingSession.localizedDescription
+        } catch {
+            // A temporary network/server failure must not erase a valid stored session.
+            message = "تعذر استعادة الجلسة بسبب الاتصال. ستبقى بيانات الدخول محفوظة؛ أعد المحاولة."
         }
     }
 
     func validAccessToken() async throws -> String {
-        if accessToken.isEmpty {
-            guard let saved = vault.read("refresh") else { throw BackendError.missingSession }
-            let (tokens, user) = try await Backend.shared.refresh(refreshToken: saved)
-            try vault.save(tokens.refresh_token, account: "refresh")
-            try vault.save(tokens.access_token, account: "access")
-            refreshToken = tokens.refresh_token
-            accessToken = tokens.access_token
-            userID = user.id
-            authUser = user
+        if !accessToken.isEmpty && accessTokenExpiresAt > Date().addingTimeInterval(60) {
+            return accessToken
         }
-        return accessToken
+        guard let saved = (refreshToken.isEmpty ? nil : refreshToken) ?? vault.read("refresh"),
+              !saved.isEmpty else { throw BackendError.missingSession }
+        do {
+            let (tokens, user) = try await refreshOnce(using: saved)
+            try store(tokens, user: user)
+            return accessToken
+        } catch BackendError.invalidRefreshToken {
+            signOut()
+            throw BackendError.missingSession
+        }
     }
 
     func refreshAccountOverview() async {
@@ -93,6 +115,8 @@ final class SessionStore: ObservableObject {
         refreshToken = ""
         userID = ""
         authUser = nil
+        accessTokenExpiresAt = .distantPast
+        refreshTask = nil
         username = ""
         accountOverview = nil
         isSignedIn = false
