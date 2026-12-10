@@ -47,6 +47,8 @@ struct AlezzDownloadRecord: Codable, Identifiable {
 enum AlezzDownloads {
     private static let recordsKey = "alezz_download_records_v2"
     private static let lifetime: TimeInterval = 30 * 24 * 60 * 60
+    private static let maximumFileBytes: Int64 = 2 * 1024 * 1024 * 1024
+    private static let maximumLibraryBytes: Int64 = 4 * 1024 * 1024 * 1024
 
     static func localURL(for remoteURL: URL) -> URL? {
         let name = fileStem(for: remoteURL)
@@ -71,17 +73,37 @@ enum AlezzDownloads {
         let destination = directory.appendingPathComponent(name).appendingPathExtension(ext)
         if !FileManager.default.fileExists(atPath: destination.path) {
             let (temporary, response) = try await URLSession.shared.download(from: remoteURL)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            guard response.url?.scheme?.lowercased() == "https" else {
+                throw DownloadError.insecureRedirect
+            }
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 throw DownloadError.serverRejected
             }
+            let attributes = try FileManager.default.attributesOfItem(atPath: temporary.path)
+            let fileBytes = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            guard fileBytes > 0 else { throw DownloadError.serverRejected }
+            guard fileBytes <= maximumFileBytes else { throw DownloadError.fileTooLarge }
+
+            let existingBytes = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
+            let libraryBytes = directoryFileBytes()
+            guard libraryBytes - existingBytes + fileBytes <= maximumLibraryBytes else {
+                throw DownloadError.libraryLimitReached
+            }
+
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: temporary, to: destination)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            values.fileProtection = .completeUntilFirstUserAuthentication
+            var protectedURL = destination
+            try? protectedURL.setResourceValues(values)
         }
         var records = loadRecords().filter { $0.localFileName != destination.lastPathComponent }
         let now = Date()
         records.append(AlezzDownloadRecord(id: id ?? UUID().uuidString, title: title,
             collectionTitle: collectionTitle, kind: kind, localFileName: destination.lastPathComponent,
-            remoteURL: remoteURL.absoluteString, downloadedAt: now, expiresAt: now.addingTimeInterval(lifetime)))
+            remoteURL: sanitizedURLString(remoteURL), downloadedAt: now, expiresAt: now.addingTimeInterval(lifetime)))
         save(records)
         return destination
     }
@@ -131,22 +153,50 @@ enum AlezzDownloads {
     }
 
     private static func fileStem(for remoteURL: URL) -> String {
-        SHA256.hash(data: Data(remoteURL.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        let stableIdentity = (remoteURL.host ?? "") + remoteURL.path
+        return SHA256.hash(data: Data(stableIdentity.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func sanitizedURLString(_ remoteURL: URL) -> String {
+        guard var components = URLComponents(url: remoteURL, resolvingAgainstBaseURL: false) else {
+            return "\(remoteURL.scheme ?? "https")://\(remoteURL.host ?? "")\(remoteURL.path)"
+        }
+        components.query = nil
+        components.fragment = nil
+        return components.string ?? "\(remoteURL.scheme ?? "https")://\(remoteURL.host ?? "")\(remoteURL.path)"
+    }
+
+    private static func directoryFileBytes() -> Int64 {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
+        )) ?? []
+        return urls.reduce(Int64(0)) { total, url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return total + Int64(size)
+        }
     }
 
     private static var directory: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("AlezzDownloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        values.fileProtection = .completeUntilFirstUserAuthentication
+        var protectedURL = url
+        try? protectedURL.setResourceValues(values)
         return url
     }
 
     enum DownloadError: LocalizedError {
-        case unsupportedStream, unsupportedFile, serverRejected
+        case unsupportedStream, unsupportedFile, serverRejected, fileTooLarge, libraryLimitReached, insecureRedirect
         var errorDescription: String? {
             switch self {
             case .unsupportedStream: return "هذا مصدر بث HLS أو DASH ولا يدعم التنزيل المباشر داخل التطبيق."
             case .unsupportedFile: return "صيغة هذا الرابط غير مدعومة للتنزيل."
             case .serverRejected: return "رفض خادم المحتوى طلب التنزيل."
+            case .fileTooLarge: return "حجم الملف يتجاوز الحد المسموح به للتنزيل."
+            case .libraryLimitReached: return "وصلت مساحة التنزيلات إلى الحد المسموح. احذف بعض الملفات ثم أعد المحاولة."
+            case .insecureRedirect: return "تم رفض التحويل إلى رابط تنزيل غير آمن."
             }
         }
     }
