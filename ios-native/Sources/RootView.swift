@@ -1899,7 +1899,7 @@ struct NativePlayerView: View {
                     let token = try await roomSession.validAccessToken()
                     let room = try await Backend.shared.watchRoom(id: roomID, accessToken: token)
                     if watchRoomHost {
-                        try await Backend.shared.updateWatchRoom(roomID: roomID, positionMS: Int64(max(0, currentSeconds) * 1000), playing: isPlaying, rate: 1.0, accessToken: token)
+                        try await Backend.shared.updateWatchRoom(roomID: roomID, positionMS: Int64(max(0, currentSeconds) * 1000), playing: isPlaying, rate: 1.0, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
                     } else if room.state_version != lastRoomVersion {
                         lastRoomVersion = room.state_version
                         let target = Double(room.playback_position_ms) / 1000.0
