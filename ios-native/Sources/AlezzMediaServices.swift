@@ -111,8 +111,16 @@ enum AlezzDownloads {
     }
 
     static func localURL(for record: AlezzDownloadRecord) -> URL? {
+        guard isSafeLocalFileName(record.localFileName) else { return nil }
         let url = directory.appendingPathComponent(record.localFileName)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    static func fileSizeBytes(for record: AlezzDownloadRecord) -> Int64? {
+        guard let url = localURL(for: record),
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else { return nil }
+        return size.int64Value
     }
 
     static func records() -> [AlezzDownloadRecord] {
@@ -131,8 +139,10 @@ enum AlezzDownloads {
     }
 
     static func delete(_ record: AlezzDownloadRecord) {
-        let file = directory.appendingPathComponent(record.localFileName)
-        try? FileManager.default.removeItem(at: file)
+        if isSafeLocalFileName(record.localFileName) {
+            let file = directory.appendingPathComponent(record.localFileName)
+            try? FileManager.default.removeItem(at: file)
+        }
         save(loadRecords().filter { $0.id != record.id })
     }
 
@@ -157,8 +167,13 @@ enum AlezzDownloads {
         guard let data = UserDefaults.standard.data(forKey: recordsKey),
               let records = try? JSONDecoder().decode([AlezzDownloadRecord].self, from: data) else { return [] }
         var changed = false
-        let sanitized = records.map { record -> AlezzDownloadRecord in
-            guard let url = URL(string: record.remoteURL) else { return record }
+        let sanitized = records.compactMap { record -> AlezzDownloadRecord? in
+            guard isSafeLocalFileName(record.localFileName),
+                  FileManager.default.fileExists(atPath: directory.appendingPathComponent(record.localFileName).path),
+                  let url = URL(string: record.remoteURL) else {
+                changed = true
+                return nil
+            }
             let safeURL = sanitizedURLString(url)
             guard safeURL != record.remoteURL else { return record }
             changed = true
@@ -174,6 +189,13 @@ enum AlezzDownloads {
     private static func save(_ records: [AlezzDownloadRecord]) {
         guard let data = try? JSONEncoder().encode(records) else { return }
         UserDefaults.standard.set(data, forKey: recordsKey)
+    }
+
+    private static func isSafeLocalFileName(_ name: String) -> Bool {
+        guard !name.isEmpty, name != ".", name != "..",
+              URL(fileURLWithPath: name).lastPathComponent == name,
+              !name.contains("/") && !name.contains("\\") else { return false }
+        return true
     }
 
     private static func fileStem(for remoteURL: URL) -> String {
