@@ -85,9 +85,8 @@ enum AlezzDownloads {
             guard fileBytes > 0 else { throw DownloadError.serverRejected }
             guard fileBytes <= maximumFileBytes else { throw DownloadError.fileTooLarge }
 
-            let existingBytes = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
             let libraryBytes = directoryFileBytes()
-            guard libraryBytes - existingBytes + fileBytes <= maximumLibraryBytes else {
+            guard libraryBytes + fileBytes <= maximumLibraryBytes else {
                 throw DownloadError.libraryLimitReached
             }
 
