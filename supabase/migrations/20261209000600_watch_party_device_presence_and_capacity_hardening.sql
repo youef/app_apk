@@ -142,8 +142,15 @@ begin
      ),
      last_seen_at = now()
    where m.room_id = p_room_id and m.user_id = v_user_id;
+
+  -- If this was the controlling host device, let another host device take over immediately.
+  update public.aseel_watch_rooms
+     set playback_controller_device_id = null,
+         playback_controller_lease_until = null
+   where id = p_room_id and host_user_id = v_user_id
+     and playback_controller_device_id = v_device_id;
 end;
-$$;
+$;
 
 create or replace function public.aseel_watch_room_leave(p_room_id uuid)
 returns void
