@@ -7,10 +7,10 @@ Application branch: `ios-native-swiftui-v1`
 ## Observed drift
 
 - Production migration history contains **68** applied versions.
-- The application branch contains **20** SQL migration files.
+- The application branch contains **21** SQL migration files.
 - Only **1** local migration version matches a production history version.
 - **67** production versions are absent from the branch's local migration filenames.
-- **19** local migration versions are not present in production history.
+- **20** local migration versions are not present in production history.
 
 This is not a cosmetic naming difference. The branch's files cannot currently reproduce the production database from an empty database, and the production migration history cannot be safely reconciled by blindly running `supabase db push`.
 
@@ -42,5 +42,6 @@ The repair migrations are deliberately versioned after the latest observed produ
 - `20261210000300_tighten_security_definer_execute_grants.sql` — restrict client execution of trigger-only/security-definer routines.
 - `20261210000400_enforce_four_viewer_profiles.sql` — align fresh-install profile limit with production.
 - `20261210000500_watch_party_message_rate_limit.sql` — server-side message throttling and active-room guard.
+- `20261210000600_watch_party_foreign_key_indexes.sql` — indexes for watch-party foreign keys flagged by the performance advisor.
 
 The base watch-party migration was also corrected to use a non-recursive membership helper. These are source files only. They have **not** been applied to production.
