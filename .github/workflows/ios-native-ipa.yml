@@ -1,8 +1,14 @@
-name: Build unsigned iOS IPA
+name: Build and publish iOS IPA
 
 on:
-  # Intentionally manual-only during the repair program.
-  # No build, simulator compile, or IPA packaging on pushes.
+  push:
+    branches:
+      - ios-native-swiftui-v1
+    paths:
+      - "ios-native/**"
+      - "ios/**"
+      - "web/alizz-tv-transparent.png"
+      - ".github/workflows/ios-native-ipa.yml"
   workflow_dispatch:
 
 concurrency:
