@@ -40,7 +40,7 @@
     if (refreshPending) return refreshPending;
     if (!session || !session.refresh_token) return Promise.reject(new Error("انتهت الجلسة"));
     var source = session, startedAt = generation;
-    refreshPending = fetch(SB + "/auth/v1/token?grant_type=refresh_token", {
+    var operation = fetch(SB + "/auth/v1/token?grant_type=refresh_token", {
       method:"POST",cache:"no-store",
       headers:{"Content-Type":"application/json","apikey":KEY},
       body:JSON.stringify({refresh_token:source.refresh_token})
@@ -60,12 +60,16 @@
       save({access_token:data.access_token,refresh_token:data.refresh_token,
         user_id:source.user_id,username:source.username,
         expires_at:Date.now()+(Number(data.expires_in)||3600)*1000});
-    }).then(function(value){
-      refreshPending=null; return value;
-    },function(error){
-      refreshPending=null; throw error;
     });
-    return refreshPending;
+    refreshPending = operation.then(function(value){
+      if(refreshPending === tracked) refreshPending=null;
+      return value;
+    },function(error){
+      if(refreshPending === tracked) refreshPending=null;
+      throw error;
+    });
+    var tracked = refreshPending;
+    return tracked;
   }
   function restore() {
     if (pending) return pending;
