@@ -15,12 +15,10 @@ import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.security.cert.Certificate;
-import java.security.interfaces.RSAPublicKey;
 import java.security.PrivateKey;
 import java.util.Calendar;
 import java.util.Locale;
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -33,7 +31,8 @@ import javax.net.ssl.HttpsURLConnection;
 /**
  * Native customer sign-in for Android API19+ using Supabase Auth's password
  * and refresh-token grants. No password or service-role key is ever stored.
- * Sessions are scoped to private, non-backed-up application preferences.
+ * Access and refresh tokens are encrypted with a device-bound AndroidKeyStore key;
+ * only ciphertext is stored in private, non-backed-up application preferences.
  */
 public final class MemberAuth {
     private static final String PREFERENCES="alezz_tv_member_auth_v1";
