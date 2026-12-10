@@ -191,9 +191,13 @@ begin
          coalesce(nullif(a.username, ''), 'مشاهد'),
          coalesce(d.city, m.city),
          m.is_host,
-         coalesce(d.is_present, (m.is_present and m.last_seen_at > now() - interval '75 seconds')),
+         (
+           coalesce(d.is_present, (m.is_present and m.last_seen_at > now() - interval '75 seconds'))
+           and r.status = 'active' and r.expires_at > now()
+         ),
          coalesce(d.last_seen_at, m.last_seen_at)
     from public.aseel_watch_room_members m
+    join public.aseel_watch_rooms r on r.id = m.room_id
     left join public.aseel_customer_accounts a on a.user_id = m.user_id
     left join lateral (
       select
@@ -207,6 +211,33 @@ begin
    order by m.is_host desc, m.joined_at asc;
 end;
 $$;
+
+-- Ending a room immediately marks every device offline and releases the host lease.
+create or replace function public.aseel_watch_room_close(p_room_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $
+begin
+  update public.aseel_watch_rooms
+     set status = 'ended',
+         is_playing = false,
+         state_version = state_version + 1,
+         playback_controller_device_id = null,
+         playback_controller_lease_until = null
+   where id = p_room_id and host_user_id = auth.uid() and status = 'active';
+  if not found then raise exception 'only the host can end an active room'; end if;
+
+  update public.aseel_watch_room_members
+     set is_present = false, last_seen_at = now()
+   where room_id = p_room_id;
+
+  update public.aseel_watch_room_devices
+     set is_present = false, last_seen_at = now()
+   where room_id = p_room_id;
+end;
+$;
 
 -- Serialize the capacity check by locking the room row before counting/inserting.
 create or replace function public.aseel_join_watch_room(p_invite_code text)
