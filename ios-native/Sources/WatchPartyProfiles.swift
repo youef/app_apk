@@ -159,8 +159,10 @@ extension Backend {
         return room
     }
     func watchRoomMessages(id: String, accessToken: String) async throws -> [WatchRoomMessage] {
-        let data = try await request(path: "rest/v1/aseel_watch_room_messages?room_id=eq.\(id)&select=id,room_id,sender_user_id,body,created_at&order=created_at.asc&limit=100", token: accessToken)
-        return try JSONDecoder().decode([WatchRoomMessage].self, from: data)
+        // Fetch the newest page, then reverse it so the chat remains chronological.
+        let data = try await request(path: "rest/v1/aseel_watch_room_messages?room_id=eq.\(id)&select=id,room_id,sender_user_id,body,created_at&order=created_at.desc&limit=100", token: accessToken)
+        let newestFirst = try JSONDecoder().decode([WatchRoomMessage].self, from: data)
+        return Array(newestFirst.reversed())
     }
     func sendWatchRoomMessage(roomID: String, userID: String, body: String, accessToken: String) async throws {
         let payload = try JSONSerialization.data(withJSONObject: ["room_id":roomID,"sender_user_id":userID,"body":body])
@@ -723,6 +725,11 @@ struct WatchPartyRoomView: View {
             if player == nil, let url = playableURL(for: latestRoom) {
                 let newPlayer = AVPlayer(url: url)
                 player = newPlayer
+                // Restore the persisted room position before resuming playback.
+                let savedPosition = Double(max(0, latestRoom.playback_position_ms)) / 1000.0
+                if savedPosition.isFinite && savedPosition > 0 {
+                    await newPlayer.seek(to: CMTime(seconds: savedPosition, preferredTimescale: 600))
+                }
                 lastRoomVersion = latestRoom.state_version
                 if latestRoom.is_playing { newPlayer.play() }
             }
