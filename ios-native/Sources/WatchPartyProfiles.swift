@@ -1022,6 +1022,23 @@ struct WatchPartyRoomView: View {
                     }
                     .frame(minHeight: 115, maxHeight: 225)
 
+                    HStack(spacing: 7) {
+                        Text("تفاعل سريع").font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.42))
+                        Spacer(minLength: 4)
+                        ForEach(["❤️", "😂", "🔥", "👏", "😮"], id: \.self) { reaction in
+                            Button { Task { await sendQuickReaction(reaction) } } label: {
+                                Text(reaction).font(.system(size: 18))
+                                    .frame(width: 37, height: 34)
+                                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11))
+                                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.055), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(busy || room?.status != "active")
+                            .accessibilityLabel("إرسال تفاعل \(reaction)")
+                        }
+                    }
+                    .padding(.horizontal, 15).padding(.top, 7)
+
                     if let error {
                         Text(error).font(.caption).foregroundColor(Color(red: 1, green: 0.48, blue: 0.48))
                             .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 15).padding(.top, 5)
@@ -1403,6 +1420,23 @@ struct WatchPartyRoomView: View {
             withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) { people = updated }
             lastPeopleRefresh = Date()
             error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func sendQuickReaction(_ reaction: String) async {
+        guard !busy, room?.status == "active" else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.sendWatchRoomMessage(
+                roomID: roomID, userID: session.currentUserID, body: reaction, accessToken: token
+            )
+            lastMessagesRefresh = .distantPast
+            await refresh()
         } catch {
             self.error = error.localizedDescription
         }
