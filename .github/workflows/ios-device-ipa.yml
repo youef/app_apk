@@ -1,10 +1,6 @@
 name: Al Ezz TV - iPhone device IPA package
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/ios-device-ipa.yml'
-      - 'ios/**'
+  # Device IPA packaging disabled during full repair; do not dispatch until sign-off.
   workflow_dispatch:
 
 permissions:
