@@ -778,7 +778,9 @@ struct WatchPartyRoomView: View {
         }
     }
 
+    @ViewBuilder
     private var roomHeader: some View {
+        if let room {
                     HStack(spacing: 12) {
                         Button { Task { await leaveRoom() } } label: {
                             Image(systemName: "rectangle.portrait.and.arrow.right")
@@ -802,13 +804,17 @@ struct WatchPartyRoomView: View {
                             .font(.system(size: 18, weight: .bold)).foregroundColor(roomGold)
                             .frame(width: 44, height: 44).background(roomGold.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
                     }
+        }
     }
 
+    @ViewBuilder
     private var roomInfoChips: some View {
+        if let room {
                     HStack(spacing: 8) {
                         roomInfoChip(icon: "film", title: room.item_title)
                         roomInfoChip(icon: "person.2.fill", title: "\(onlineCount) متصل")
                     }
+        }
     }
 
     private var roomVideoSection: some View {
@@ -872,7 +878,9 @@ if canControlPlayback {
 }
     }
 
+    @ViewBuilder
     private var roomActionButtons: some View {
+        if let room {
                     HStack(spacing: 9) {
                         Button { showPeople = true } label: {
                             HStack(spacing: 7) {
@@ -895,6 +903,7 @@ if canControlPlayback {
                             }.accessibilityLabel("إنهاء الجلسة")
                         }
                     }
+        }
     }
 
     @ViewBuilder
