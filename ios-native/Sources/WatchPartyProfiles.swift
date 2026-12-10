@@ -1508,9 +1508,32 @@ if canControlPlayback {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(fullscreenControlsVisible ? "إخفاء أدوات الفيديو" : "إظهار أدوات الفيديو")
+                // Persistent Alezz TV wordmark in the upper-left corner.
+                // It stays visible even when playback controls are hidden.
+                VStack {
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.rectangle.fill")
+                            .font(.system(size: 16, weight: .black))
+                            .foregroundColor(.white)
+                            .frame(width: 31, height: 31)
+                            .background(roomAccent, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        Text("العز")
+                            .font(.system(size: 20, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.55), radius: 8, y: 2)
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                    .padding(.leading, 22)
+                    .padding(.top, max(geometry.safeAreaInsets.top, 18) + 10)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .allowsHitTesting(false)
+
                 if fullscreenControlsVisible {
                     VStack(spacing: 0) {
-                        HStack(spacing: 12) {
+                        HStack {
+                            Spacer()
                             Button { showFullscreen = false } label: {
                                 Image(systemName: "arrow.down.right.and.arrow.up.left")
                                     .font(.system(size: 16, weight: .bold))
@@ -1518,15 +1541,7 @@ if canControlPlayback {
                                     .frame(width: 44, height: 44)
                                     .background(.black.opacity(0.55), in: Circle())
                             }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Text(room?.title ?? "جلسة المشاهدة")
-                                    .font(.headline.weight(.bold)).foregroundColor(.white)
-                                Text(room?.item_title ?? "مشاهدة جماعية")
-                                    .font(.caption).foregroundColor(.white.opacity(0.7))
-                            }
-                            Image(systemName: "dot.radiowaves.left.and.right")
-                                .foregroundColor(roomGold).font(.title3)
+                            .accessibilityLabel("إغلاق ملء الشاشة")
                         }
                         .padding(.horizontal, 22).padding(.top, max(geometry.safeAreaInsets.top, 18) + 8)
                         Spacer()
