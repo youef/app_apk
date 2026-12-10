@@ -107,24 +107,46 @@ alter table public.aseel_watch_room_members enable row level security;
 alter table public.aseel_watch_room_messages enable row level security;
 alter table public.aseel_watch_room_signals enable row level security;
 
+-- SECURITY DEFINER membership helper prevents recursive RLS policies on the
+-- membership table from querying that same table through its own policy.
+create or replace function public.aseel_is_watch_room_member(
+  p_room_id uuid,
+  p_user_id uuid default auth.uid()
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select auth.uid() is not null
+     and p_user_id = auth.uid()
+     and exists (
+       select 1 from public.aseel_watch_room_members m
+       where m.room_id = p_room_id and m.user_id = auth.uid()
+     );
+$;
+revoke all on function public.aseel_is_watch_room_member(uuid, uuid) from public, anon;
+grant execute on function public.aseel_is_watch_room_member(uuid, uuid) to authenticated;
+
 drop policy if exists "watch_room_member_read" on public.aseel_watch_rooms;
 create policy "watch_room_member_read" on public.aseel_watch_rooms for select to authenticated
-using (exists (select 1 from public.aseel_watch_room_members m where m.room_id=aseel_watch_rooms.id and m.user_id=auth.uid()));
+using (public.aseel_is_watch_room_member(id, auth.uid()));
 drop policy if exists "watch_room_members_read" on public.aseel_watch_room_members;
 create policy "watch_room_members_read" on public.aseel_watch_room_members for select to authenticated
-using (exists (select 1 from public.aseel_watch_room_members mine where mine.room_id=aseel_watch_room_members.room_id and mine.user_id=auth.uid()));
+using (public.aseel_is_watch_room_member(room_id, auth.uid()));
 drop policy if exists "watch_room_messages_read" on public.aseel_watch_room_messages;
 create policy "watch_room_messages_read" on public.aseel_watch_room_messages for select to authenticated
-using (exists (select 1 from public.aseel_watch_room_members m where m.room_id=aseel_watch_room_messages.room_id and m.user_id=auth.uid()));
+using (public.aseel_is_watch_room_member(room_id, auth.uid()));
 drop policy if exists "watch_room_messages_send" on public.aseel_watch_room_messages;
 create policy "watch_room_messages_send" on public.aseel_watch_room_messages for insert to authenticated
-with check (sender_user_id=auth.uid() and exists (select 1 from public.aseel_watch_room_members m where m.room_id=aseel_watch_room_messages.room_id and m.user_id=auth.uid()));
+with check (sender_user_id=auth.uid() and public.aseel_is_watch_room_member(room_id, auth.uid()));
 drop policy if exists "watch_room_signals_read" on public.aseel_watch_room_signals;
 create policy "watch_room_signals_read" on public.aseel_watch_room_signals for select to authenticated
-using (target_user_id=auth.uid() and exists (select 1 from public.aseel_watch_room_members m where m.room_id=aseel_watch_room_signals.room_id and m.user_id=auth.uid()));
+using (target_user_id=auth.uid() and public.aseel_is_watch_room_member(room_id, auth.uid()));
 drop policy if exists "watch_room_signals_send" on public.aseel_watch_room_signals;
 create policy "watch_room_signals_send" on public.aseel_watch_room_signals for insert to authenticated
-with check (sender_user_id=auth.uid() and exists (select 1 from public.aseel_watch_room_members m where m.room_id=aseel_watch_room_signals.room_id and m.user_id=auth.uid()));
+with check (sender_user_id=auth.uid() and public.aseel_is_watch_room_member(room_id, auth.uid()));
 
 create or replace function public.aseel_create_watch_room(p_title text, p_item_type text, p_item_id text, p_item_title text)
 returns table(room_id uuid, invite_code text)
