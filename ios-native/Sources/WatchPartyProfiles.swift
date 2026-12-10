@@ -768,6 +768,11 @@ struct WatchPartyRoomView: View {
                 .disabled(contentChangeBusy || selectedContentID.isEmpty ||
                           (selectedContentType == "series" && (selectedEpisodeID.isEmpty || selectedSeriesEpisodes.isEmpty)))
             }
+            .onChange(of: selectedContentType) { _ in
+                selectedContentID = ""
+                selectedEpisodeID = ""
+            }
+            .onChange(of: selectedContentID) { _ in selectedEpisodeID = "" }
             .padding(14)
             .partyPanel(roomPanel)
         }
@@ -1230,8 +1235,15 @@ if canControlPlayback {
             let now = Date()
             async let fetchedRoom = Backend.shared.watchRoom(id: roomID, accessToken: token)
             let latestRoom = try await fetchedRoom
-            let isFirstRoomLoad = room == nil
+            let previousRoom = room
+            let isFirstRoomLoad = previousRoom == nil
             room = latestRoom
+            if let previousRoom,
+               previousRoom.item_type != latestRoom.item_type || previousRoom.item_id != latestRoom.item_id {
+                player?.pause()
+                player = nil
+                lastRoomVersion = -1
+            }
             if isFirstRoomLoad {
                 if latestRoom.item_type == "episode",
                    let episode = episodes.first(where: { $0.id == latestRoom.item_id }),
