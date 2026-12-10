@@ -1281,6 +1281,8 @@ struct DetailView: View {
     @State private var isDownloading = false
     @State private var downloadMessage: String?
     @State private var downloadingEpisodeIDs: Set<String> = []
+    @State private var isDownloadingSeason = false
+    @State private var seasonDownloadStatus: String?
 
     var body: some View {
         NavigationView {
@@ -1465,7 +1467,59 @@ struct DetailView: View {
 
     private var seasonsSection: some View {
         VStack(alignment: .trailing, spacing: 15) {
-            sectionTitle("الحلقات", subtitle: "اختر الموسم وابدأ المشاهدة")
+            HStack(spacing: 10) {
+                if seasons.indices.contains(selectedSeason) {
+                    let seasonEpisodes = episodesFor(seasons[selectedSeason])
+                    let pendingEpisodes = seasonEpisodes.filter { episode in
+                        guard let url = episode.playableURL else { return false }
+                        return AlezzDownloads.localURL(for: url) == nil
+                    }
+                    Button {
+                        guard !isDownloadingSeason, !pendingEpisodes.isEmpty else { return }
+                        isDownloadingSeason = true
+                        seasonDownloadStatus = nil
+                        downloadMessage = nil
+                        Task {
+                            var failures: [String] = []
+                            for (index, episode) in pendingEpisodes.enumerated() {
+                                guard let url = episode.playableURL else { continue }
+                                downloadingEpisodeIDs.insert(episode.id)
+                                seasonDownloadStatus = "تنزيل الحلقة \\(index + 1) من \\(pendingEpisodes.count)"
+                                do {
+                                    _ = try await AlezzDownloads.download(url, title: episode.title,
+                                        collectionTitle: item.title, kind: "حلقة", id: episode.id)
+                                } catch {
+                                    failures.append("\\(episode.title): \\(error.localizedDescription)")
+                                }
+                                downloadingEpisodeIDs.remove(episode.id)
+                            }
+                            isDownloadingSeason = false
+                            seasonDownloadStatus = failures.isEmpty
+                                ? "اكتمل تنزيل الموسم."
+                                : "اكتمل مع تعذر تنزيل \\(failures.count) حلقة."
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isDownloadingSeason { ProgressView().tint(Cinema.primaryText) }
+                            else { Image(systemName: "arrow.down.to.line") }
+                            Text(isDownloadingSeason ? "قيد التنزيل" : "تنزيل الموسم")
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(pendingEpisodes.isEmpty ? Cinema.muted : Cinema.primaryText)
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(Cinema.bg, in: Capsule())
+                    }
+                    .buttonStyle(AlezzPressStyle())
+                    .disabled(isDownloadingSeason || pendingEpisodes.isEmpty)
+                }
+                Spacer(minLength: 0)
+                sectionTitle("الحلقات", subtitle: "اختر الموسم وابدأ المشاهدة")
+            }
+            if let seasonDownloadStatus {
+                Text(seasonDownloadStatus)
+                    .font(.caption.weight(.medium)).foregroundStyle(Cinema.muted)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 9) {
                     ForEach(Array(seasons.enumerated()), id: \.offset) { index, season in
@@ -1555,7 +1609,7 @@ struct DetailView: View {
                     .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(AlezzPressStyle())
-                .disabled(downloadingEpisodeIDs.contains(episode.id) || AlezzDownloads.localURL(for: url) != nil)
+                .disabled(isDownloadingSeason || downloadingEpisodeIDs.contains(episode.id) || AlezzDownloads.localURL(for: url) != nil)
                 .accessibilityLabel("تنزيل الحلقة للمشاهدة دون إنترنت")
             }
         }
