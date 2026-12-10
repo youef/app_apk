@@ -1,4 +1,5 @@
 name: Build and publish iOS IPA
+# Rebuild trigger for the immersive watch-party player update
 
 on:
   push:
