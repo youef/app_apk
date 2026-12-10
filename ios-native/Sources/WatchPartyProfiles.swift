@@ -771,7 +771,7 @@ struct WatchPartyRoomView: View {
                 if seconds.isFinite {
                     try await Backend.shared.updateWatchRoom(roomID: roomID,
                         positionMS: Int64(max(0, seconds) * 1000), playing: false,
-                        rate: 1.0, accessToken: token)
+                        rate: 1.0, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
                 }
             }
             try await Backend.shared.leaveWatchRoom(id: roomID, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
