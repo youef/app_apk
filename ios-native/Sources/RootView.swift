@@ -2042,7 +2042,7 @@ struct NativePlayerView: View {
         let item = AVPlayerItem(url: nextURL)
         item.preferredForwardBufferDuration = 8
         player.replaceCurrentItem(with: item)
-        let saved = UserDefaults.standard.double(forKey: WatchProgress.key(currentID))
+        let saved = UserDefaults.standard.double(forKey: WatchProgress.key(currentID, profileID: watchHistoryProfileID))
         if saved > 5 { player.seek(to: CMTime(seconds: saved, preferredTimescale: 600)) }
         player.playImmediately(atRate: playbackRate)
         revealControls()
