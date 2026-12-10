@@ -278,7 +278,12 @@ struct ViewerProfilesView: View {
     private func load() async {
         do {
             let token = try await session.validAccessToken()
-            profiles = try await Backend.shared.viewerProfiles(accessToken: token)
+            let loadedProfiles = try await Backend.shared.viewerProfiles(accessToken: token)
+            profiles = loadedProfiles
+            // AppStorage survives logout; never carry a profile ID into another account.
+            if !activeProfileID.isEmpty && !loadedProfiles.contains(where: { $0.id == activeProfileID }) {
+                activeProfileID = ""
+            }
         } catch { self.error = error.localizedDescription }
     }
     private func addProfile() async {
