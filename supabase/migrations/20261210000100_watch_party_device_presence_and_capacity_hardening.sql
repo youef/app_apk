@@ -150,7 +150,7 @@ begin
    where id = p_room_id and host_user_id = v_user_id
      and playback_controller_device_id = v_device_id;
 end;
-$;
+$leave_device$;
 
 create or replace function public.aseel_watch_room_leave(p_room_id uuid)
 returns void
