@@ -1,9 +1,6 @@
 name: Al Ezz TV Huidi SMART_PC822 Android 4.4 ARMv7
 on:
-  workflow_run:
-    workflows: ["Al Ezz TV — Stable signed release and in-app updates"]
-    types: [completed]
-    branches: [main]
+  # Dependent legacy APK build disabled during full repair; do not dispatch until sign-off.
   workflow_dispatch:
 permissions:
   contents: write
