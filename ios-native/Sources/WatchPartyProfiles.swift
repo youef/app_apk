@@ -520,6 +520,13 @@ struct WatchPartyRoomView: View {
     private var isHost: Bool { room?.host_user_id == session.currentUserID }
     private var onlineCount: Int { people.filter { $0.is_present }.count }
 
+    private func roomHasExpired(_ raw: String) -> Bool {
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = precise.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        return date.map { $0 <= Date() } ?? false
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let room {
@@ -530,10 +537,10 @@ struct WatchPartyRoomView: View {
                             Text(room.item_title).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Label(room.status == "active" ? (room.is_playing ? "يُعرض الآن" : "متوقف") : "انتهت الجلسة",
-                              systemImage: room.status == "active" ? "dot.radiowaves.left.and.right" : "checkmark.circle")
+                        Label(room.status == "active" && !roomHasExpired(room.expires_at) ? (room.is_playing ? "يُعرض الآن" : "متوقف") : "انتهت الجلسة",
+                              systemImage: room.status == "active" && !roomHasExpired(room.expires_at) ? "dot.radiowaves.left.and.right" : "checkmark.circle")
                             .font(.caption.bold())
-                            .foregroundColor(room.status == "active" ? .green : .secondary)
+                            .foregroundColor(room.status == "active" && !roomHasExpired(room.expires_at) ? .green : .secondary)
                     }
                     ZStack(alignment: .topTrailing) {
                         Group {
@@ -721,7 +728,11 @@ struct WatchPartyRoomView: View {
             room = latestRoom
             messages = try await fetchedMessages
             people = try await fetchedPeople
-            if latestRoom.status != "active" { player?.pause(); return }
+            if latestRoom.status != "active" || roomHasExpired(latestRoom.expires_at) {
+                player?.pause()
+                error = "انتهت صلاحية جلسة المشاهدة."
+                return
+            }
             try await Backend.shared.watchRoomHeartbeat(id: roomID, city: cityLocator.city, deviceID: Backend.shared.watchPartyDeviceID(), accessToken: token)
             if player == nil, let url = playableURL(for: latestRoom) {
                 let newPlayer = AVPlayer(url: url)
