@@ -202,6 +202,15 @@ extension Backend {
         return version >= 0
     }
 
+    func setWatchRoomContent(roomID: String, itemType: String, itemID: String, itemTitle: String, accessToken: String) async throws -> Int64 {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "p_room_id": roomID, "p_item_type": itemType,
+            "p_item_id": itemID, "p_item_title": itemTitle
+        ])
+        let data = try await request(path: "rest/v1/rpc/aseel_watch_room_set_content", method: "POST", token: accessToken, body: payload)
+        return try JSONDecoder().decode(Int64.self, from: data)
+    }
+
     func setWatchRoomModerator(roomID: String, userID: String, isModerator: Bool, accessToken: String) async throws {
         let payload = try JSONSerialization.data(withJSONObject: [
             "p_room_id": roomID, "p_user_id": userID, "p_is_moderator": isModerator
@@ -705,6 +714,7 @@ struct WatchPartyRoomView: View {
         }
     }
 
+    @ViewBuilder
     private var roomContentPicker: some View {
         if canManagePlayback {
             VStack(alignment: .trailing, spacing: 11) {
@@ -1220,7 +1230,20 @@ if canControlPlayback {
             let now = Date()
             async let fetchedRoom = Backend.shared.watchRoom(id: roomID, accessToken: token)
             let latestRoom = try await fetchedRoom
+            let isFirstRoomLoad = room == nil
             room = latestRoom
+            if isFirstRoomLoad {
+                if latestRoom.item_type == "episode",
+                   let episode = episodes.first(where: { $0.id == latestRoom.item_id }),
+                   let season = seasons.first(where: { $0.id == episode.season_id }) {
+                    selectedContentType = "series"
+                    selectedContentID = season.series_id
+                    selectedEpisodeID = episode.id
+                } else {
+                    selectedContentType = latestRoom.item_type
+                    selectedContentID = latestRoom.item_id
+                }
+            }
 
             if now.timeIntervalSince(lastMessagesRefresh) >= 10 {
                 let latestMessages = try await Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
