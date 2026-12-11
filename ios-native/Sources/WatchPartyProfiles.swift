@@ -2391,9 +2391,20 @@ extension Backend {
         let data = try await request(path: "rest/v1/aseel_watch_history?profile_id=eq.\(profileID)&select=id,item_type,item_id,episode_id,position_ms,duration_ms,completed,watched_at&order=watched_at.desc&limit=100", token: accessToken)
         return try JSONDecoder().decode([WatchHistoryRecord].self, from: data)
     }
+
+    func deleteWatchHistoryRecord(id: String, userID: String, accessToken: String) async throws {
+        _ = try await request(path: "rest/v1/aseel_watch_history?id=eq.\(id)&user_id=eq.\(userID)", method: "DELETE", token: accessToken,
+                              extraHeaders: ["Prefer": "return=minimal"])
+    }
+
+    func deleteAllWatchHistory(userID: String, accessToken: String) async throws {
+        _ = try await request(path: "rest/v1/aseel_watch_history?user_id=eq.\(userID)", method: "DELETE", token: accessToken,
+                              extraHeaders: ["Prefer": "return=minimal"])
+    }
 }
 struct ViewerWatchHistoryView: View {
     @ObservedObject var session: SessionStore
+    let userID: String
     let profileID: String
     let items: [CatalogItem]
     let episodes: [CatalogEpisode]
@@ -2402,6 +2413,10 @@ struct ViewerWatchHistoryView: View {
     @State private var searchText = ""
     @State private var filter = "all"
     @State private var loading = false
+    @State private var pendingDeleteID: String?
+    @State private var showDeleteConfirmation = false
+    @State private var showClearConfirmation = false
+    @State private var isDeleting = false
     @Environment(\.dismiss) private var dismiss
 
     private let accent = Color(red: 0.91, green: 0.08, blue: 0.12)
@@ -2422,6 +2437,14 @@ struct ViewerWatchHistoryView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .trailing, spacing: 20) {
                         header
+                        if !rows.isEmpty {
+                            Button { showClearConfirmation = true } label: {
+                                Label(isDeleting ? "جارٍ مسح السجل…" : "مسح سجل المشاهدة بالكامل", systemImage: "trash")
+                                    .font(.caption.weight(.bold)).foregroundColor(.red)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                            .disabled(isDeleting)
+                        }
                         searchField
                         filterBar
                         if loading && rows.isEmpty {
@@ -2465,6 +2488,16 @@ struct ViewerWatchHistoryView: View {
                 }
             }
             .task { await load() }
+            .confirmationDialog("حذف سجل المشاهدة بالكامل؟", isPresented: $showClearConfirmation, titleVisibility: .visible) {
+                Button("حذف سجل المستخدم بالكامل", role: .destructive) { Task { await clearAllHistory() } }
+                Button("إلغاء", role: .cancel) {}
+            } message: {
+                Text("سيتم حذف سجل المشاهدة لكل الملفات الشخصية المرتبطة بحسابك، ولا يمكن التراجع عن ذلك.")
+            }
+            .confirmationDialog("حذف هذا العنصر من السجل؟", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+                Button("حذف", role: .destructive) { Task { await deletePendingHistory() } }
+                Button("إلغاء", role: .cancel) { pendingDeleteID = nil }
+            }
             .preferredColorScheme(.dark)
         }
         .navigationViewStyle(.stack)
@@ -2602,6 +2635,16 @@ struct ViewerWatchHistoryView: View {
             }
             .frame(width: 104, height: 112)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Button {
+                pendingDeleteID = row.id
+                showDeleteConfirmation = true
+            } label: {
+                Image(systemName: "trash").font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.red).frame(width: 32, height: 38)
+                    .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel("حذف من سجل المشاهدة")
         }
         .padding(12)
         .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
@@ -2651,6 +2694,30 @@ struct ViewerWatchHistoryView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 55)
+    }
+
+    private func deletePendingHistory() async {
+        guard let id = pendingDeleteID else { return }
+        isDeleting = true
+        defer { isDeleting = false; pendingDeleteID = nil }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.deleteWatchHistoryRecord(id: id, userID: userID, accessToken: token)
+            rows.removeAll { $0.id == id }
+            error = nil
+        } catch { error = error.localizedDescription }
+    }
+
+    private func clearAllHistory() async {
+        guard !userID.isEmpty else { error = "تعذر تحديد الحساب الحالي."; return }
+        isDeleting = true
+        defer { isDeleting = false }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.deleteAllWatchHistory(userID: userID, accessToken: token)
+            rows.removeAll()
+            error = nil
+        } catch { error = error.localizedDescription }
     }
 
     private func load() async {
