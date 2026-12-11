@@ -248,9 +248,23 @@ public final class MainActivity extends Activity {
         return null;
     }
     private AppEntry alezz() {
+        // Support every previously published AlEzz package identity. Older
+        // installs used the stable redclassic ID, while later CI previews used
+        // a run-suffixed redclassic.b... ID. Never assume only the .local build.
         AppEntry app = lookup("sa.alezz.tv", "العز");
-        if (app == null) app = lookup("sa.alezz.tv.redclassic.local", "al ezz");
-        return app;
+        if (app != null) return app;
+        for (AppEntry candidate : apps) {
+            String pkg = candidate.pkg.toLowerCase(Locale.US);
+            String label = candidate.label.toLowerCase(new Locale("ar", "SA"));
+            if (pkg.equals("sa.alezz.tv.redclassic")
+                    || pkg.startsWith("sa.alezz.tv.redclassic.")
+                    || label.contains("العز")
+                    || label.contains("al ezz")
+                    || label.contains("alezz")) {
+                return candidate;
+            }
+        }
+        return null;
     }
     private void openApp(AppEntry app) {
         if (app == null) { render("apps"); return; }
