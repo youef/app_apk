@@ -2106,12 +2106,14 @@ struct ViewerNotificationRecord: Decodable, Identifiable {
     let title: String
     let body: String
     let notification_type: String?
+    let item_type: String?
+    let item_id: String?
     let read_at: String?
     let created_at: String
 }
 extension Backend {
     func viewerNotifications(accessToken: String) async throws -> [ViewerNotificationRecord] {
-        let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,read_at,created_at&order=created_at.desc&limit=100", token: accessToken)
+        let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,item_type,item_id,read_at,created_at&order=created_at.desc&limit=100", token: accessToken)
         return try JSONDecoder().decode([ViewerNotificationRecord].self, from: data)
     }
     func markViewerNotificationRead(id: String, accessToken: String) async throws {
@@ -2125,6 +2127,10 @@ extension Backend {
 }
 struct ViewerNotificationsView: View {
     @ObservedObject var session: SessionStore
+    let items: [CatalogItem]
+    let episodes: [CatalogEpisode]
+    let seasons: [CatalogSeason]
+    let onOpenContent: (CatalogItem) -> Void
     @State private var rows: [ViewerNotificationRecord] = []
     @State private var error: String?
     @State private var loading = false
@@ -2145,7 +2151,7 @@ struct ViewerNotificationsView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(red: 0.035, green: 0.035, blue: 0.045).ignoresSafeArea()
+                Cinema.bg.ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .trailing, spacing: 18) {
                         header
@@ -2189,7 +2195,8 @@ struct ViewerNotificationsView: View {
                     Button("إغلاق") { dismiss() }.foregroundColor(.white)
                 }
             }
-            .preferredColorScheme(.dark)
+            .environment(\.layoutDirection, .rightToLeft)
+            .tint(Cinema.red)
             .task { await load() }
         }
         .navigationViewStyle(.stack)
@@ -2255,47 +2262,120 @@ struct ViewerNotificationsView: View {
         .buttonStyle(.plain)
     }
 
+    private func linkedContent(for row: ViewerNotificationRecord) -> CatalogItem? {
+        guard let id = row.item_id, !id.isEmpty else { return nil }
+        let type = (row.item_type ?? "").lowercased()
+        if type == "episode" {
+            guard let episode = episodes.first(where: { $0.id == id }),
+                  let season = seasons.first(where: { $0.id == episode.season_id }) else { return nil }
+            return items.first(where: { $0.id == season.series_id })
+        }
+        return items.first(where: { $0.id == id })
+    }
+
+    private func contentKindLabel(_ row: ViewerNotificationRecord, item: CatalogItem?) -> String {
+        switch (row.item_type ?? "").lowercased() {
+        case "movie": return "فيلم جديد"
+        case "series": return "مسلسل جديد"
+        case "channel": return "قناة مباشرة"
+        case "episode": return "حلقة جديدة"
+        default:
+            if let item, item.isChannel { return "بث مباشر" }
+            return "تحديث من العز TV"
+        }
+    }
+
     private func notificationCard(_ row: ViewerNotificationRecord) -> some View {
         let unread = row.read_at == nil
-        return Button { Task { await markRead(row) } } label: {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .trailing, spacing: 7) {
-                    HStack(spacing: 7) {
-                        if unread {
-                            Text("جديد")
-                                .font(.system(size: 9, weight: .heavy))
-                                .foregroundColor(accent)
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(accent.opacity(0.13), in: Capsule())
+        let item = linkedContent(for: row)
+        return VStack(alignment: .trailing, spacing: 12) {
+            Button { Task { await markRead(row) } } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .trailing, spacing: 7) {
+                        HStack(spacing: 7) {
+                            if unread {
+                                Text("جديد")
+                                    .font(.system(size: 9, weight: .heavy))
+                                    .foregroundColor(Cinema.red)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(Cinema.red.opacity(0.12), in: Capsule())
+                            }
+                            Spacer(minLength: 0)
+                            Text(contentKindLabel(row, item: item))
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(Cinema.gold)
                         }
-                        Spacer(minLength: 0)
                         Text(row.title)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(Cinema.primaryText)
                             .multilineTextAlignment(.trailing)
-                    }
-                    Text(row.body)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white.opacity(0.66))
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        Text(row.body)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Cinema.muted)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                         Text(dateText(row.created_at))
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(.white.opacity(0.38))
+                            .foregroundColor(Cinema.muted.opacity(0.8))
                             .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    if let item, let artwork = item.artwork {
+                        AsyncImage(url: artwork) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill()
+                            } else {
+                                notificationArtworkPlaceholder(item: item)
+                            }
+                        }
+                        .frame(width: 76, height: 104)
+                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    } else {
+                        Image(systemName: notificationIcon(row.notification_type))
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundColor(Cinema.red)
+                            .frame(width: 54, height: 54)
+                            .background(Cinema.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                    }
                 }
-                Image(systemName: notificationIcon(row.notification_type))
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(unread ? accent : .white.opacity(0.58))
-                    .frame(width: 42, height: 42)
-                    .background(unread ? accent.opacity(0.13) : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+                .contentShape(Rectangle())
             }
-            .padding(14)
-            .background(unread ? Color.white.opacity(0.075) : Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 17))
-            .overlay(RoundedRectangle(cornerRadius: 17).stroke(unread ? accent.opacity(0.24) : Color.white.opacity(0.06), lineWidth: 1))
+            .buttonStyle(.plain)
+            if let item {
+                Button {
+                    Task { await markRead(row) }
+                    onOpenContent(item)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: item.isChannel ? "dot.radiowaves.left.and.right" : "play.fill")
+                        Text(item.isChannel ? "شاهد البث الآن" : "شاهد الآن")
+                        Spacer()
+                        Text(item.title).lineLimit(1)
+                    }
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 42)
+                    .background(Cinema.red, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                }
+                .buttonStyle(AlezzPressStyle())
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(row.title). \(unread ? "غير مقروء" : "مقروء"). اضغط لوضع علامة مقروء.")
+        .padding(14)
+        .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).stroke(unread ? Cinema.red.opacity(0.24) : Cinema.stroke, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func notificationArtworkPlaceholder(item: CatalogItem) -> some View {
+        ZStack {
+            Cinema.panel
+            Image(systemName: item.isChannel ? "dot.radiowaves.left.and.right" : "film")
+                .font(.title2)
+                .foregroundColor(Cinema.gold)
+        }
     }
 
     private func notificationIcon(_ type: String?) -> String {
@@ -2350,8 +2430,8 @@ struct ViewerNotificationsView: View {
             if let index = rows.firstIndex(where: { $0.id == row.id }) {
                 // Update locally first so the unread state responds immediately.
                 rows[index] = ViewerNotificationRecord(id: row.id, title: row.title, body: row.body,
-                    notification_type: row.notification_type, read_at: ISO8601DateFormatter().string(from: Date()),
-                    created_at: row.created_at)
+                    notification_type: row.notification_type, item_type: row.item_type, item_id: row.item_id,
+                    read_at: ISO8601DateFormatter().string(from: Date()), created_at: row.created_at)
             }
             error = nil
         } catch { self.error = error.localizedDescription }
@@ -2368,7 +2448,8 @@ struct ViewerNotificationsView: View {
             rows = rows.map { row in
                 guard row.read_at == nil else { return row }
                 return ViewerNotificationRecord(id: row.id, title: row.title, body: row.body,
-                    notification_type: row.notification_type, read_at: timestamp, created_at: row.created_at)
+                    notification_type: row.notification_type, item_type: row.item_type, item_id: row.item_id,
+                    read_at: timestamp, created_at: row.created_at)
             }
             error = nil
         } catch { self.error = error.localizedDescription }
@@ -2703,7 +2784,7 @@ struct ViewerWatchHistoryView: View {
             try await Backend.shared.deleteWatchHistoryRecord(id: id, userID: userID, accessToken: token)
             rows.removeAll { $0.id == id }
             error = nil
-        } catch { error = error.localizedDescription }
+        } catch let caughtError { self.error = caughtError.localizedDescription }
     }
 
     private func clearAllHistory() async {
@@ -2715,7 +2796,7 @@ struct ViewerWatchHistoryView: View {
             try await Backend.shared.deleteAllWatchHistory(userID: userID, accessToken: token)
             rows.removeAll()
             error = nil
-        } catch { error = error.localizedDescription }
+        } catch let caughtError { self.error = caughtError.localizedDescription }
     }
 
     private func load() async {
