@@ -29,7 +29,6 @@ jobs:
       AL_EZZ_STORE_PASSWORD: ${{ secrets.AL_EZZ_STORE_PASSWORD }}
       AL_EZZ_KEY_ALIAS: ${{ secrets.AL_EZZ_KEY_ALIAS }}
       AL_EZZ_KEY_PASSWORD: ${{ secrets.AL_EZZ_KEY_PASSWORD }}
-      AL_EZZ_CERT_SHA256: ${{ secrets.AL_EZZ_CERT_SHA256 }}
 
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for key in AL_EZZ_KEYSTORE_BASE64 AL_EZZ_STORE_PASSWORD AL_EZZ_KEY_ALIAS AL_EZZ_KEY_PASSWORD AL_EZZ_CERT_SHA256; do
+          for key in AL_EZZ_KEYSTORE_BASE64 AL_EZZ_STORE_PASSWORD AL_EZZ_KEY_ALIAS AL_EZZ_KEY_PASSWORD; do
             [[ -n "${!key}" ]] || { echo "::error::Missing permanent signing secret: $key"; exit 1; }
           done
           umask 077
@@ -128,8 +127,22 @@ jobs:
             "AlEzz-TV-redclassic-update.apk|sa.alezz.tv.redclassic"
             "AlEzz-TV-local-update.apk|sa.alezz.tv.redclassic.local"
           )
-          cert="${AL_EZZ_CERT_SHA256,,}"
-          [[ "$cert" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Permanent certificate fingerprint secret is missing or invalid"; exit 1; }
+          mapfile -t feed < <(python3 - <<'PY'
+          import json
+          doc=json.load(open("data/android-update.json", encoding="utf-8"))
+          assert doc["package_name"] == "sa.alezz.tv"
+          assert int(doc["version_code"]) < 400000
+          print(doc["download_url"])
+          print(doc["sha256"])
+          PY
+          )
+          [[ "${#feed[@]}" -eq 2 ]]
+          curl --fail --location --retry 3 "${feed[0]}" --output "$RUNNER_TEMP/current-stable.apk"
+          echo "${feed[1]}  $RUNNER_TEMP/current-stable.apk" | sha256sum --check -
+          "$TOOLS/apksigner" verify --verbose --min-sdk-version 19 --print-certs "$RUNNER_TEMP/current-stable.apk" > dist/reports/current-stable.signature.txt
+          cert="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' dist/reports/current-stable.signature.txt | head -1)"
+          test -n "$cert"
+          echo "Baseline certificate fingerprint obtained from the deployed stable APK."
           for item in "${expected[@]}"; do
             apk="${item%%|*}"
             package="${item#*|}"
