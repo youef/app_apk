@@ -920,17 +920,16 @@ extension Backend {
         let body = try JSONSerialization.data(withJSONObject: payload)
         _ = try await request(path: "rest/v1/aseel_notification_preferences?on_conflict=user_id", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"resolution=merge-duplicates,return=minimal"])
     }
-    func registerPushDevice(token: String, provider: String, platform: String, deviceID: String, appVersion: String?, accessToken: String) async throws {
+    func registerPushDevice(token: String, provider: String, platform: String, deviceID: String, userID: String, appVersion: String?, accessToken: String) async throws {
         let payload: [String: Any] = [
-            "user_id": sessionUserPlaceholder,
-            "device_id": deviceID, "provider": provider, "platform": platform,
+            "user_id": userID, "device_id": deviceID, "provider": provider, "platform": platform,
             "push_token": token, "app_version": appVersion as Any? ?? NSNull(),
             "active": true, "last_seen_at": ISO8601DateFormatter().string(from: Date())
         ]
         let body = try JSONSerialization.data(withJSONObject: payload)
         _ = try await request(path: "rest/v1/aseel_push_devices?on_conflict=user_id,device_id,provider", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"resolution=merge-duplicates,return=minimal"])
     }
-
+    func viewerNotifications(accessToken: String) async throws -> [ViewerNotificationRecord] {
         let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,item_type,item_id,read_at,created_at,poster_url,release_year,deep_link&order=created_at.desc&limit=200", token: accessToken)
         return try JSONDecoder().decode([ViewerNotificationRecord].self, from: data)
     }
