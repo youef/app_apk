@@ -1,33 +1,72 @@
-name: Build HUIDI Launcher and AlEzz TV APKs
+name: Build stable HUIDI and AlEzz compatibility updates (legacy workflow entrypoint)
+# Stable package IDs are built side-by-side; never publish run-specific IDs.
+
 on:
+  workflow_dispatch:
   push:
     branches: [ios-native-swiftui-v1]
     paths:
       - 'huidi-launcher/**'
       - 'app/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - '.github/workflows/android-two-apks.yml'
-  workflow_dispatch:
+      - 'web/alizz-tv-transparent.png'
+      - 'scripts/prepare-tls-roots.sh'
+      - '.github/workflows/android-compatible-updates.yml'
+
 permissions:
   contents: read
+
 concurrency:
-  group: android-two-apks-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-compatible-updates-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 50
+    env:
+      AL_EZZ_KEYSTORE_BASE64: ${{ secrets.AL_EZZ_KEYSTORE_BASE64 }}
+      AL_EZZ_STORE_PASSWORD: ${{ secrets.AL_EZZ_STORE_PASSWORD }}
+      AL_EZZ_KEY_ALIAS: ${{ secrets.AL_EZZ_KEY_ALIAS }}
+      AL_EZZ_KEY_PASSWORD: ${{ secrets.AL_EZZ_KEY_PASSWORD }}
+
     steps:
       - uses: actions/checkout@v4
+      - name: Require the existing permanent signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in AL_EZZ_KEYSTORE_BASE64 AL_EZZ_STORE_PASSWORD AL_EZZ_KEY_ALIAS AL_EZZ_KEY_PASSWORD; do
+            [[ -n "${!key}" ]] || { echo "::error::Missing permanent signing secret: $key"; exit 1; }
+          done
+          umask 077
+          printf '%s' "$AL_EZZ_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/al-ezz-permanent.jks"
+          test -s "$RUNNER_TEMP/al-ezz-permanent.jks"
+          keytool -list -keystore "$RUNNER_TEMP/al-ezz-permanent.jks" -storepass "$AL_EZZ_STORE_PASSWORD" -alias "$AL_EZZ_KEY_ALIAS" >/dev/null
+          {
+            echo "ORG_GRADLE_PROJECT_launcherStoreFile=$RUNNER_TEMP/al-ezz-permanent.jks"
+            echo "ORG_GRADLE_PROJECT_launcherStorePassword=$AL_EZZ_STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_launcherKeyAlias=$AL_EZZ_KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_launcherKeyPassword=$AL_EZZ_KEY_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_ezzStoreFile=$RUNNER_TEMP/al-ezz-permanent.jks"
+            echo "ORG_GRADLE_PROJECT_ezzStorePassword=$AL_EZZ_STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_ezzKeyAlias=$AL_EZZ_KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_ezzKeyPassword=$AL_EZZ_KEY_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_launcherVersionCode=$((200000 + GITHUB_RUN_NUMBER))"
+            echo "ORG_GRADLE_PROJECT_launcherVersionName=1.1.$GITHUB_RUN_NUMBER"
+            echo "ORG_GRADLE_PROJECT_ezzVersionCode=$((200000 + GITHUB_RUN_NUMBER))"
+            echo "ORG_GRADLE_PROJECT_ezzVersionName=11.1.0-compatible.$GITHUB_RUN_NUMBER"
+          } >> "$GITHUB_ENV"
+          echo "Permanent signing keystore validated; private material remains on the runner."
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install Android API and build tools
+      - name: Install Android API 33 and build tools
         run: sdkmanager "platforms;android-33" "build-tools;33.0.2"
       - uses: actions/setup-java@v4
         with:
@@ -36,35 +75,81 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '7.6'
-      - name: Prepare AlEzz brand asset required by launcher resources
+
+      - name: Prepare AlEzz artwork and validate launcher source
         run: |
           set -euo pipefail
+          test -s web/alizz-tv-transparent.png
           mkdir -p app/src/main/res/drawable-nodpi
           cp web/alizz-tv-transparent.png app/src/main/res/drawable-nodpi/alizz_brand.png
-      - name: Build both installable debug APKs
+          python3 huidi-launcher/tests/verify_source.py
+
+      - name: Build HUIDI with its original application ID
+        run: |
+          set -euo pipefail
+          gradle -p huidi-launcher clean assembleRelease --no-daemon
+          APK="$(find huidi-launcher/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK" && test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/HUIDI-Launcher-update.apk
+
+      - name: Build both historical AlEzz package identities
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p huidi-launcher clean assembleDebug --no-daemon
-          gradle clean :app:assembleDebug --no-daemon
-          mkdir -p dist
-          LAUNCHER_APK="$(find huidi-launcher/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          ALEZZ_APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$LAUNCHER_APK" && test -n "$ALEZZ_APK"
-          cp "$LAUNCHER_APK" dist/HUIDI-Launcher.apk
-          cp "$ALEZZ_APK" dist/AlEzz-TV.apk
-          test -s dist/HUIDI-Launcher.apk
-          test -s dist/AlEzz-TV.apk
+          build_alezz() {
+            local package_id="$1"
+            local output="$2"
+            gradle clean :app:assembleRelease --no-daemon \
+              "-PezzApplicationId=$package_id" \
+              "-PezzVersionCode=$ORG_GRADLE_PROJECT_ezzVersionCode" \
+              "-PezzVersionName=$ORG_GRADLE_PROJECT_ezzVersionName"
+            local apk="app/build/outputs/apk/release/app-release.apk"
+            test -s "$apk"
+            cp "$apk" "dist/$output"
+          }
+          build_alezz "sa.alezz.tv.redclassic" "AlEzz-TV-redclassic-update.apk"
+          build_alezz "sa.alezz.tv.redclassic.local" "AlEzz-TV-local-update.apk"
+
+      - name: Verify package identity, version, alignment and permanent signature
+        shell: bash
+        run: |
+          set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
-          "$SDK/build-tools/33.0.2/aapt" dump badging dist/HUIDI-Launcher.apk > dist/huidi-badging.txt
-          "$SDK/build-tools/33.0.2/aapt" dump badging dist/AlEzz-TV.apk > dist/alezz-badging.txt
-          grep -q "sa.youef.huidi.launcher" dist/huidi-badging.txt
-          grep -q "sdkVersion:'19'" dist/huidi-badging.txt
-          grep -q "sdkVersion:'19'" dist/alezz-badging.txt
+          TOOLS="$SDK/build-tools/33.0.2"
+          mkdir -p dist/reports
+          expected=(
+            "HUIDI-Launcher-update.apk|sa.youef.huidi.launcher"
+            "AlEzz-TV-redclassic-update.apk|sa.alezz.tv.redclassic"
+            "AlEzz-TV-local-update.apk|sa.alezz.tv.redclassic.local"
+          )
+          cert=""
+          for item in "${expected[@]}"; do
+            apk="${item%%|*}"
+            package="${item#*|}"
+            file="dist/$apk"
+            test -s "$file"
+            "$TOOLS/zipalign" -c -v 4 "$file"
+            "$TOOLS/aapt" dump badging "$file" > "dist/reports/$apk.badging.txt"
+            grep -Fq "package: name='$package'" "dist/reports/$apk.badging.txt"
+            grep -q "sdkVersion:'19'" "dist/reports/$apk.badging.txt"
+            "$TOOLS/apksigner" verify --verbose --min-sdk-version 19 --print-certs "$file" > "dist/reports/$apk.signature.txt"
+            grep -q 'Verified using v1 scheme (JAR signing): true' "dist/reports/$apk.signature.txt"
+            digest="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' "dist/reports/$apk.signature.txt" | head -1)"
+            test -n "$digest"
+            if [[ -z "$cert" ]]; then cert="$digest"; else [[ "$digest" == "$cert" ]] || { echo "::error::APK signing certificates differ"; exit 1; }; fi
+            echo "$apk PACKAGE=$package CERT_SHA256=$digest" >> dist/reports/verified-builds.txt
+          done
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
+          echo "All APKs are aligned, API19-compatible, V1-signed and use one certificate."
+          cat dist/reports/verified-builds.txt
+
       - uses: actions/upload-artifact@v4
         with:
-          name: HUIDI-and-AlEzz-Android-APKs-${{ github.run_number }}
-          path: dist/
+          name: HUIDI-AlEzz-stable-compatible-updates-${{ github.run_number }}
+          path: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+            dist/reports/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
