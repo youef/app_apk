@@ -963,17 +963,22 @@ struct ViewerNotificationsView: View {
     private let filters = ["الكل", "أفلام", "مسلسلات", "قنوات", "حلقات"]
     private var unreadCount: Int { rows.filter { $0.read_at == nil }.count }
     private var filteredRows: [ViewerNotificationRecord] {
-        guard filter != "الكل" else { return rows }
-        let type: String
-        switch filter {
-        case "أفلام": type = "movie"
-        case "مسلسلات": type = "series"
-        case "قنوات": type = "channel"
-        default: type = "episode"
+        let typed: [ViewerNotificationRecord]
+        if filter == "الكل" {
+            typed = rows
+        } else {
+            let type: String
+            switch filter {
+            case "أفلام": type = "movie"
+            case "مسلسلات": type = "series"
+            case "قنوات": type = "channel"
+            default: type = "episode"
+            }
+            typed = rows.filter { $0.item_type == type }
         }
-        let typed = rows.filter { $0.item_type == type }
-        guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return typed }
-        return typed.filter { $0.title.localizedCaseInsensitiveContains(searchText) || ($0.body ?? "").localizedCaseInsensitiveContains(searchText) }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return typed }
+        return typed.filter { $0.title.localizedCaseInsensitiveContains(query) || ($0.body ?? "").localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
