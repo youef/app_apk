@@ -47,7 +47,8 @@ public final class EpisodeAlerts {
             CatalogApi api=new CatalogApi(context);
             // Also monitor every approved catalogue type, not only followed series.
             checkCatalogReleases(api);
-                int inspected=0;
+            boolean complete=true;
+            int inspected=0;
             for(JSONObject show:followed){
                 if(inspected++>=12)break;
                 String seriesId=show.optString("id","");
