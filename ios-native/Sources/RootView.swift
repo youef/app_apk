@@ -291,18 +291,18 @@ struct RootView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
-            AlezzBrandMark(size: 46)
-            Spacer()
-            headerButton("arrow.down.circle.fill", label: "التنزيلات المحفوظة") { showDownloads = true }
-            headerButton("magnifyingglass", label: "بحث") { selectedTab = 5 }
-            headerButton("person.crop.circle", label: "الملف الشخصي") { showProfile = true }
-            headerButton("slider.horizontal.3", label: "الإعدادات") { showSettings = true }
+        ZStack {
+            AlezzBrandMark(size: 42)
+                .frame(maxWidth: .infinity, alignment: .center)
+            HStack {
+                Spacer(minLength: 0)
+                headerButton("magnifyingglass", label: "بحث") { selectedTab = 5 }
+            }
         }
-        .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
-        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 5)
+        .frame(height: 54)
+        .padding(.horizontal, 18)
+        .padding(.top, 4)
+        .padding(.bottom, 3)
     }
 
     private func headerButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
@@ -555,49 +555,152 @@ struct RootView: View {
     }
 
     private var morePage: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            pageHeading("المزيد", subtitle: "كل أدوات العز TV في مكان واحد")
-            VStack(spacing: 11) {
-                moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
-                moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "حسابك والأجهزة المرتبطة") { showProfile = true }
-                moreRow(icon: "bell.badge.fill", title: "الإشعارات", subtitle: "تنبيهات الإدارة والتحديثات") { showNotifications = true }
-                moreRow(icon: "person.2.crop.square.stack", title: "الملفات الشخصية", subtitle: "ملف مستقل لكل فرد وسجل ومفضلة") { showViewerProfiles = true }
-                moreRow(icon: "clock.arrow.circlepath", title: "سجل المشاهدة", subtitle: "آخر ما شاهده الملف الشخصي الحالي") { showWatchHistory = true }
-                moreRow(icon: "person.3.sequence.fill", title: "المتابعة الجماعية", subtitle: "غرف خاصة بالدعوة ومزامنة المشاهدة والدردشة") { showWatchParty = true }
-                moreRow(icon: "arrow.down.circle.fill", title: "التنزيلات", subtitle: "أفلامك وحلقات مسلسلاتك المحفوظة • حذف تلقائي بعد 30 يوماً") { showDownloads = true }
-                moreRow(icon: "creditcard.fill", title: "الاشتراك وتجديد اشتراكك", subtitle: "إرسال رقم اشتراكك وتاريخ الانتهاء عبر واتساب") { openSubscriptionWhatsApp() }
-                moreRow(icon: "message.fill", title: "التواصل مع المطور", subtitle: "واتساب • 0538243481") { openDeveloperWhatsApp() }
-                HStack(spacing: 13) {
-                    Image(systemName: "sparkles").font(.system(size: 17, weight: .semibold)).foregroundStyle(Cinema.gold)
-                        .frame(width: 42, height: 42).background(Cinema.gold.opacity(0.10), in: Circle())
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text("إضافات مستقبلية").font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
-                        Text("مساحة مخصصة للميزات القادمة والتوسعات الجديدة").font(.caption).foregroundStyle(Cinema.muted)
+        VStack(alignment: .trailing, spacing: 22) {
+            VStack(alignment: .trailing, spacing: 14) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .trailing, spacing: 5) {
+                        Text("كل شيء في مكانه")
+                            .font(.system(size: 23, weight: .black, design: .rounded))
+                            .foregroundStyle(Cinema.primaryText)
+                        Text("إدارة حسابك وتجربة المشاهدة بسهولة")
+                            .font(.subheadline)
+                            .foregroundStyle(Cinema.muted)
                     }
-                    Spacer()
-                }.padding(10)
+                    Spacer(minLength: 8)
+                    AlezzBrandMark(size: 58)
+                }
+                HStack(spacing: 8) {
+                    moreStat(value: catalog.movies.count, title: "فيلم", icon: "film")
+                    moreStat(value: catalog.series.count, title: "مسلسل", icon: "play.rectangle")
+                    moreStat(value: catalog.channels.count, title: "قناة", icon: "dot.radiowaves.left.and.right")
+                }
             }
-            .padding(14).alezzGlass(radius: 24).padding(.horizontal, 16)
-            VStack(alignment: .trailing, spacing: 7) {
-                Text("العز TV").font(.headline.weight(.black)).foregroundStyle(Cinema.primaryText)
-                Text("تجربة مشاهدة تتطور باستمرار").font(.caption).foregroundStyle(Cinema.muted)
-            }.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 20).padding(.top, 12)
+            .padding(18)
+            .background(
+                LinearGradient(
+                    colors: [Cinema.surface, Cinema.panel.opacity(0.82)],
+                    startPoint: .topTrailing,
+                    endPoint: .bottomLeading
+                ),
+                in: RoundedRectangle(cornerRadius: 25, style: .continuous)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
+            .padding(.horizontal, 16)
+
+            moreSection(title: "الحساب والتفضيلات", subtitle: "تحكم بحسابك وطريقة استخدام التطبيق") {
+                moreRow(icon: "person.crop.circle", title: "الملف الشخصي", subtitle: "بيانات الحساب والأجهزة المرتبطة") { showProfile = true }
+                moreDivider
+                moreRow(icon: "person.2.crop.square.stack", title: "الملفات الشخصية", subtitle: "ملف مستقل لكل فرد ومفضلاته") { showViewerProfiles = true }
+                moreDivider
+                moreRow(icon: "slider.horizontal.3", title: "الإعدادات", subtitle: "المظهر والإشعارات والتفضيلات") { showSettings = true }
+                moreDivider
+                moreRow(icon: "bell.badge.fill", title: "الإشعارات", subtitle: "تنبيهات الإدارة والتحديثات") { showNotifications = true }
+            }
+
+            moreSection(title: "مكتبة المشاهدة", subtitle: "تابع ما شاهدته وأدر محتواك المحفوظ") {
+                moreRow(icon: "clock.arrow.circlepath", title: "سجل المشاهدة", subtitle: "آخر ما شاهده الملف الحالي") { showWatchHistory = true }
+                moreDivider
+                moreRow(icon: "person.3.sequence.fill", title: "المشاهدة الجماعية", subtitle: "غرف خاصة ومزامنة المشاهدة والدردشة") { showWatchParty = true }
+                moreDivider
+                moreRow(icon: "arrow.down.circle.fill", title: "التنزيلات", subtitle: "المحتوى المحفوظ على جهازك") { showDownloads = true }
+            }
+
+            moreSection(title: "الاشتراك والمساعدة", subtitle: "نحن هنا لمساعدتك") {
+                moreRow(icon: "creditcard.fill", title: "الاشتراك وتجديد الاشتراك", subtitle: "إرسال بيانات اشتراكك عبر واتساب") { openSubscriptionWhatsApp() }
+                moreDivider
+                moreRow(icon: "message.fill", title: "التواصل مع المطور", subtitle: "الدعم والتواصل عبر واتساب") { openDeveloperWhatsApp() }
+            }
+
+            HStack(spacing: 8) {
+                AlezzBrandMark(size: 25, watermark: true)
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("العز TV").font(.caption.weight(.black)).foregroundStyle(Cinema.primaryText)
+                    Text("تجربة مشاهدة تتطور باستمرار").font(.caption2).foregroundStyle(Cinema.muted)
+                }
+                Spacer()
+                Text("نستمتع معك").font(.caption2.weight(.semibold)).foregroundStyle(Cinema.gold)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 2)
+            .padding(.bottom, 8)
         }
+    }
+
+    private var moreDivider: some View {
+        Rectangle()
+            .fill(Cinema.stroke)
+            .frame(height: 1)
+            .padding(.leading, 58)
+    }
+
+    private func moreStat(value: Int, title: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Cinema.gold)
+            Text("\(value)")
+                .font(.system(size: 13, weight: .black, design: .rounded))
+                .foregroundStyle(Cinema.primaryText)
+                .monospacedDigit()
+            Text(title)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Cinema.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 11)
+        .background(Cinema.bg.opacity(0.72), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+    }
+
+    private func moreSection<Content: View>(
+        title: String,
+        subtitle: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 17, weight: .black))
+                    .foregroundStyle(Cinema.primaryText)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(Cinema.muted)
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 0, content: content)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
+        }
+        .padding(.horizontal, 16)
     }
 
     private func moreRow(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 13) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(Cinema.red)
-                    .frame(width: 42, height: 42).background(Cinema.red.opacity(0.10), in: Circle())
+            HStack(spacing: 12) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Cinema.muted)
+                Spacer(minLength: 2)
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
-                    Text(subtitle).font(.caption).foregroundStyle(Cinema.muted)
+                    Text(title)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Cinema.primaryText)
+                    Text(subtitle)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Cinema.muted)
+                        .lineLimit(2)
                 }
-                Spacer()
-                Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
-            }.padding(10).contentShape(Rectangle())
-        }.buttonStyle(AlezzPressStyle())
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Cinema.red)
+                    .frame(width: 43, height: 43)
+                    .background(Cinema.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AlezzPressStyle())
     }
 
     private func handleScroll(_ offset: CGFloat) {
