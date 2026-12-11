@@ -2116,7 +2116,7 @@ extension Backend {
     }
     func markViewerNotificationRead(id: String, accessToken: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["read_at": ISO8601DateFormatter().string(from: Date())])
-        _ = try await request(path: "rest/v1/aseel_notifications?id=eq.\\(id)", method: "PATCH", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
+        _ = try await request(path: "rest/v1/aseel_notifications?id=eq.\(id)", method: "PATCH", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
     }
     func markAllViewerNotificationsRead(accessToken: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["read_at": ISO8601DateFormatter().string(from: Date())])
@@ -2130,7 +2130,7 @@ struct ViewerNotificationsView: View {
     @State private var loading = false
     @State private var markingAll = false
     @State private var filter = "all"
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     private let accent = Color(red: 0.91, green: 0.08, blue: 0.12)
     private var unreadCount: Int { rows.filter { $0.read_at == nil }.count }
@@ -2158,7 +2158,7 @@ struct ViewerNotificationsView: View {
                             emptyState(icon: "bell.slash", title: filter == "unread" ? "لا توجد إشعارات غير مقروءة" : "لا توجد إشعارات حالياً", message: "ستظهر هنا تنبيهات حسابك ونشاطك في العز TV.")
                         } else {
                             HStack {
-                                Text("\\(visibleRows.count) إشعار")
+                                Text("\(visibleRows.count) إشعار")
                                     .font(.caption.weight(.semibold)).foregroundColor(.white.opacity(0.48))
                                 Spacer()
                                 Text(filter == "unread" ? "تحتاج إلى مراجعتك" : "الأحدث أولاً")
@@ -2217,7 +2217,7 @@ struct ViewerNotificationsView: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("مركز التنبيهات")
                         .font(.system(size: 25, weight: .black)).foregroundColor(.white)
-                    Text(unreadCount == 0 ? "أنت على اطلاع بكل جديد" : "لديك \\(unreadCount) إشعار غير مقروء")
+                    Text(unreadCount == 0 ? "أنت على اطلاع بكل جديد" : "لديك \(unreadCount) إشعار غير مقروء")
                         .font(.system(size: 13, weight: .medium)).foregroundColor(.white.opacity(0.55))
                 }
                 Image(systemName: "bell.badge.fill")
@@ -2245,7 +2245,7 @@ struct ViewerNotificationsView: View {
         Button { withAnimation(.easeInOut(duration: 0.18)) { filter = value } } label: {
             HStack(spacing: 5) {
                 Text(title)
-                Text("\\(count)").foregroundColor(filter == value ? .white.opacity(0.75) : .white.opacity(0.38))
+                Text("\(count)").foregroundColor(filter == value ? .white.opacity(0.75) : .white.opacity(0.38))
             }
             .font(.system(size: 12, weight: .bold))
             .foregroundColor(filter == value ? .white : .white.opacity(0.62))
@@ -2295,7 +2295,7 @@ struct ViewerNotificationsView: View {
             .overlay(RoundedRectangle(cornerRadius: 17).stroke(unread ? accent.opacity(0.24) : Color.white.opacity(0.06), lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\\(row.title). \\(unread ? "غير مقروء" : "مقروء"). اضغط لوضع علامة مقروء.")
+        .accessibilityLabel("\(row.title). \(unread ? "غير مقروء" : "مقروء"). اضغط لوضع علامة مقروء.")
     }
 
     private func notificationIcon(_ type: String?) -> String {
