@@ -10,6 +10,15 @@ final class CatalogStore: ObservableObject {
     @Published private(set) var episodes: [CatalogEpisode] = []
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
+    private(set) var lastSuccessfulRefreshAt: Date?
+
+    func refreshIfStale(using session: SessionStore? = nil, minimumInterval: TimeInterval = 20) async {
+        if let lastSuccessfulRefreshAt,
+           Date().timeIntervalSince(lastSuccessfulRefreshAt) < minimumInterval {
+            return
+        }
+        await refresh(using: session)
+    }
 
     func refresh(using session: SessionStore? = nil) async {
         guard !isLoading else { return }
@@ -25,13 +34,13 @@ final class CatalogStore: ObservableObject {
             async let se = Backend.shared.seasons(accessToken: token)
             async let ep = Backend.shared.episodes(accessToken: token)
             let result = try await (m, s, c, se, ep)
-            let previousIDs = Set((movies + series + channels).map(\.id))
             movies = result.0
             series = result.1
             channels = result.2
             seasons = result.3
             episodes = result.4
-            if !previousIDs.isEmpty { AlezzNotifications.compareAndNotify(items: movies + series, episodes: episodes) }
+            AlezzNotifications.compareAndNotify(items: movies + series, episodes: episodes, channels: channels)
+            lastSuccessfulRefreshAt = Date()
             errorMessage = nil
         } catch { errorMessage = error.localizedDescription }
     }
