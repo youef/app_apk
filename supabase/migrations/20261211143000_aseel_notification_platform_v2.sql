@@ -96,6 +96,12 @@ alter table public.aseel_notification_outbox enable row level security;
 revoke all on public.aseel_notification_outbox from anon, authenticated;
 grant all on public.aseel_notification_outbox to service_role;
 
+
+-- Explicit Data API grants; RLS remains the row-level security boundary.
+grant select, update on public.aseel_notifications to authenticated;
+grant select, insert, update, delete on public.aseel_notification_preferences to authenticated;
+grant select, insert, update, delete on public.aseel_push_devices to authenticated;
+
 -- Replace the initial fan-out trigger with preference-aware, deduplicated delivery.
 create or replace function public.aseel_notify_new_catalog_release()
 returns trigger
