@@ -1,6 +1,13 @@
 package sa.youef.huidi.launcher;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.common.BitMatrix;
+import java.util.HashMap;
+import java.util.Map;
 import android.content.Context;
 import android.content.Intent;
 import android.net.wifi.WifiManager;
@@ -49,6 +56,13 @@ public final class HuidiRemote {
     public static synchronized void stop(){
         generation++;token="";url="";expires=0;
         try{if(server!=null)server.close();}catch(Exception ignored){}server=null;
+    }
+    public static Bitmap qr(String value)throws Exception{
+        Map<EncodeHintType,Object> hints=new HashMap<EncodeHintType,Object>();hints.put(EncodeHintType.MARGIN,1);
+        BitMatrix bits=new MultiFormatWriter().encode(value,BarcodeFormat.QR_CODE,340,340,hints);
+        Bitmap image=Bitmap.createBitmap(bits.getWidth(),bits.getHeight(),Bitmap.Config.RGB_565);
+        for(int y=0;y<bits.getHeight();y++)for(int x=0;x<bits.getWidth();x++)image.setPixel(x,y,bits.get(x,y)?0xFF101722:0xFFFFFFFF);
+        return image;
     }
     private static String localIp()throws Exception{
         Enumeration<NetworkInterface> all=NetworkInterface.getNetworkInterfaces();
