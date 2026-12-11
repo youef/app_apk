@@ -876,6 +876,19 @@ struct WatchPartyRoomView: View {
     }
 }
 
+struct ViewerNotificationPreferences: Decodable {
+    var enabled: Bool = true
+    var enabled_types: [String] = ["movie", "series", "channel", "episode"]
+    var category_ids: [String] = []
+    var personalized_only: Bool = false
+    var delivery_mode: String = "immediate"
+    var push_enabled: Bool = true
+    var quiet_hours_start: String? = "23:00:00"
+    var quiet_hours_end: String? = "08:00:00"
+    var timezone: String = "Asia/Riyadh"
+
+    static var defaults: ViewerNotificationPreferences { ViewerNotificationPreferences() }
+}
 struct ViewerNotificationRecord: Decodable, Identifiable {
     let id: String
     let title: String
@@ -890,7 +903,34 @@ struct ViewerNotificationRecord: Decodable, Identifiable {
     let deep_link: String?
 }
 extension Backend {
-    func viewerNotifications(accessToken: String) async throws -> [ViewerNotificationRecord] {
+    func viewerNotificationPreferences(accessToken: String) async throws -> ViewerNotificationPreferences {
+        let data = try await request(path: "rest/v1/aseel_notification_preferences?select=enabled,enabled_types,category_ids,personalized_only,delivery_mode,push_enabled,quiet_hours_start,quiet_hours_end,timezone&limit=1", token: accessToken)
+        return (try JSONDecoder().decode([ViewerNotificationPreferences].self, from: data).first) ?? .defaults
+    }
+    func saveViewerNotificationPreferences(_ preferences: ViewerNotificationPreferences, userID: String, accessToken: String) async throws {
+        let payload: [String: Any] = [
+            "user_id": userID, "enabled": preferences.enabled,
+            "enabled_types": preferences.enabled_types, "category_ids": preferences.category_ids,
+            "personalized_only": preferences.personalized_only, "delivery_mode": preferences.delivery_mode,
+            "push_enabled": preferences.push_enabled,
+            "quiet_hours_start": preferences.quiet_hours_start as Any? ?? NSNull(),
+            "quiet_hours_end": preferences.quiet_hours_end as Any? ?? NSNull(),
+            "timezone": preferences.timezone, "updated_at": ISO8601DateFormatter().string(from: Date())
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await request(path: "rest/v1/aseel_notification_preferences?on_conflict=user_id", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"resolution=merge-duplicates,return=minimal"])
+    }
+    func registerPushDevice(token: String, provider: String, platform: String, deviceID: String, appVersion: String?, accessToken: String) async throws {
+        let payload: [String: Any] = [
+            "user_id": sessionUserPlaceholder,
+            "device_id": deviceID, "provider": provider, "platform": platform,
+            "push_token": token, "app_version": appVersion as Any? ?? NSNull(),
+            "active": true, "last_seen_at": ISO8601DateFormatter().string(from: Date())
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await request(path: "rest/v1/aseel_push_devices?on_conflict=user_id,device_id,provider", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"resolution=merge-duplicates,return=minimal"])
+    }
+
         let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,item_type,item_id,read_at,created_at,poster_url,release_year,deep_link&order=created_at.desc&limit=200", token: accessToken)
         return try JSONDecoder().decode([ViewerNotificationRecord].self, from: data)
     }
@@ -1138,6 +1178,95 @@ struct ViewerNotificationsView: View {
             let token = try await session.validAccessToken()
             try await Backend.shared.markAllViewerNotificationsRead(accessToken: token)
             await load()
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct ViewerNotificationSettingsView: View {
+    @ObservedObject var session: SessionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var preferences = ViewerNotificationPreferences.defaults
+    @State private var loading = true
+    @State private var saving = false
+    @State private var error: String?
+    @State private var saved = false
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("الإشعارات") {
+                    Toggle("تفعيل إشعارات المحتوى الجديد", isOn: $preferences.enabled)
+                    Toggle("إشعارات الهاتف", isOn: $preferences.push_enabled)
+                    Toggle("تخصيص الإشعارات حسب اهتماماتي", isOn: $preferences.personalized_only)
+                    Text("عند تفعيل التخصيص، ستُرسل التنبيهات فقط للتصنيفات التي تحددها في ملف تفضيلات الحساب.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                Section("أنواع المحتوى") {
+                    typeToggle("الأفلام", type: "movie")
+                    typeToggle("المسلسلات", type: "series")
+                    typeToggle("القنوات المباشرة", type: "channel")
+                    typeToggle("الحلقات الجديدة", type: "episode")
+                }
+                Section("طريقة الاستلام") {
+                    Picker("تكرار الإشعارات", selection: $preferences.delivery_mode) {
+                        Text("فوري").tag("immediate")
+                        Text("ملخص يومي").tag("daily")
+                        Text("ملخص أسبوعي").tag("weekly")
+                        Text("إيقاف مؤقت").tag("off")
+                    }
+                    .pickerStyle(.navigationLink)
+                }
+                Section("ساعات الهدوء") {
+                    TextField("بداية الهدوء (مثال 23:00)", text: Binding(
+                        get: { String((preferences.quiet_hours_start ?? "23:00:00").prefix(5)) },
+                        set: { preferences.quiet_hours_start = $0.isEmpty ? nil : ($0.count == 5 ? $0 + ":00" : $0) }
+                    ))
+                    TextField("نهاية الهدوء (مثال 08:00)", text: Binding(
+                        get: { String((preferences.quiet_hours_end ?? "08:00:00").prefix(5)) },
+                        set: { preferences.quiet_hours_end = $0.isEmpty ? nil : ($0.count == 5 ? $0 + ":00" : $0) }
+                    ))
+                    Text("التوقيت المحلي: \(preferences.timezone)")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                if let error { Section { Text(error).font(.footnote).foregroundColor(.red) } }
+                if saved { Section { Label("تم حفظ الإعدادات", systemImage: "checkmark.circle.fill").foregroundColor(.green) } }
+            }
+            .navigationTitle("إعدادات الإشعارات")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("إغلاق") { dismiss() } }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(saving ? "جارٍ الحفظ…" : "حفظ") { Task { await save() } }.disabled(saving || loading)
+                }
+            }
+            .task { await load() }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func typeToggle(_ title: String, type: String) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { preferences.enabled_types.contains(type) },
+            set: { enabled in
+                if enabled && !preferences.enabled_types.contains(type) { preferences.enabled_types.append(type) }
+                if !enabled { preferences.enabled_types.removeAll { $0 == type } }
+            }
+        ))
+    }
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let token = try await session.validAccessToken()
+            preferences = try await Backend.shared.viewerNotificationPreferences(accessToken: token)
+        } catch { self.error = error.localizedDescription }
+    }
+    private func save() async {
+        saving = true; saved = false; error = nil
+        defer { saving = false }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.saveViewerNotificationPreferences(preferences, userID: session.currentUserID, accessToken: token)
+            saved = true
         } catch { self.error = error.localizedDescription }
     }
 }
