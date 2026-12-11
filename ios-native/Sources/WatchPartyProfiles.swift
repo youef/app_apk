@@ -2104,7 +2104,7 @@ if canControlPlayback {
 struct ViewerNotificationRecord: Decodable, Identifiable {
     let id: String
     let title: String
-    let body: String
+    let body: String?
     let notification_type: String?
     let item_type: String?
     let item_id: String?
@@ -2138,7 +2138,7 @@ struct ViewerNotificationsView: View {
     @State private var filter = "all"
     @Environment(\.dismiss) private var dismiss
 
-    private let accent = Color(red: 0.91, green: 0.08, blue: 0.12)
+    private let accent = Cinema.red
     private var unreadCount: Int { rows.filter { $0.read_at == nil }.count }
     private var visibleRows: [ViewerNotificationRecord] {
         switch filter {
@@ -2157,7 +2157,7 @@ struct ViewerNotificationsView: View {
                         header
                         filterBar
                         if loading && rows.isEmpty {
-                            ProgressView().tint(.white).padding(.top, 55)
+                            ProgressView().tint(Cinema.red).padding(.top, 55)
                         } else if let error, rows.isEmpty {
                             emptyState(icon: "wifi.exclamationmark", title: "تعذر تحميل الإشعارات", message: error, action: { Task { await load() } })
                         } else if visibleRows.isEmpty {
@@ -2165,17 +2165,17 @@ struct ViewerNotificationsView: View {
                         } else {
                             HStack {
                                 Text("\(visibleRows.count) إشعار")
-                                    .font(.caption.weight(.semibold)).foregroundColor(.white.opacity(0.48))
+                                    .font(.caption.weight(.semibold)).foregroundColor(Cinema.muted)
                                 Spacer()
                                 Text(filter == "unread" ? "تحتاج إلى مراجعتك" : "الأحدث أولاً")
-                                    .font(.caption.weight(.medium)).foregroundColor(.white.opacity(0.45))
+                                    .font(.caption.weight(.medium)).foregroundColor(Cinema.muted)
                             }
                             LazyVStack(spacing: 11) {
                                 ForEach(visibleRows) { row in notificationCard(row) }
                             }
                         }
                         if let error, !rows.isEmpty {
-                            Text(error).font(.caption).foregroundColor(.red).frame(maxWidth: .infinity, alignment: .trailing)
+                            Text(error).font(.caption).foregroundColor(Cinema.red).frame(maxWidth: .infinity, alignment: .trailing)
                         }
                     }
                     .padding(.horizontal, 17)
@@ -2189,7 +2189,7 @@ struct ViewerNotificationsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("الإشعارات").font(.headline.weight(.bold)).foregroundColor(.white)
+                    Text("الإشعارات").font(.headline.weight(.bold)).foregroundColor(Cinema.primaryText)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("إغلاق") { dismiss() }.foregroundColor(.white)
@@ -2217,7 +2217,7 @@ struct ViewerNotificationsView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                         .padding(.horizontal, 13).frame(height: 36)
-                        .background(Color.white.opacity(0.09), in: Capsule())
+                        .background(Cinema.panel, in: Capsule())
                     }
                     .disabled(markingAll)
                 }
@@ -2225,7 +2225,7 @@ struct ViewerNotificationsView: View {
                     Text("مركز التنبيهات")
                         .font(.system(size: 25, weight: .black)).foregroundColor(.white)
                     Text(unreadCount == 0 ? "أنت على اطلاع بكل جديد" : "لديك \(unreadCount) إشعار غير مقروء")
-                        .font(.system(size: 13, weight: .medium)).foregroundColor(.white.opacity(0.55))
+                        .font(.system(size: 13, weight: .medium)).foregroundColor(Cinema.muted)
                 }
                 Image(systemName: "bell.badge.fill")
                     .font(.system(size: 22, weight: .semibold))
@@ -2234,8 +2234,8 @@ struct ViewerNotificationsView: View {
                     .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 15))
             }
             .padding(16)
-            .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.07), lineWidth: 1))
+            .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Cinema.stroke, lineWidth: 1))
         }
     }
 
@@ -2255,7 +2255,7 @@ struct ViewerNotificationsView: View {
                 Text("\(count)").foregroundColor(filter == value ? .white.opacity(0.75) : .white.opacity(0.38))
             }
             .font(.system(size: 12, weight: .bold))
-            .foregroundColor(filter == value ? .white : .white.opacity(0.62))
+            .foregroundColor(filter == value ? .white : Cinema.muted)
             .padding(.horizontal, 13).frame(height: 37)
             .background(filter == value ? accent : Color.white.opacity(0.07), in: Capsule())
         }
@@ -2310,7 +2310,7 @@ struct ViewerNotificationsView: View {
                             .foregroundColor(Cinema.primaryText)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: .infinity, alignment: .trailing)
-                        Text(row.body)
+                        Text(row.body ?? "")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(Cinema.muted)
                             .multilineTextAlignment(.trailing)
@@ -2398,7 +2398,7 @@ struct ViewerNotificationsView: View {
 
     private func emptyState(icon: String, title: String, message: String, action: (() -> Void)? = nil) -> some View {
         VStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 35)).foregroundColor(.white.opacity(0.34))
+            Image(systemName: icon).font(.system(size: 35)).foregroundColor(Cinema.muted)
             Text(title).font(.headline).foregroundColor(.white)
             Text(message).font(.subheadline).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
             if let action {
@@ -2429,7 +2429,7 @@ struct ViewerNotificationsView: View {
             try await Backend.shared.markViewerNotificationRead(id: row.id, accessToken: token)
             if let index = rows.firstIndex(where: { $0.id == row.id }) {
                 // Update locally first so the unread state responds immediately.
-                rows[index] = ViewerNotificationRecord(id: row.id, title: row.title, body: row.body,
+                rows[index] = ViewerNotificationRecord(id: row.id, title: row.title, body: row.body ?? "",
                     notification_type: row.notification_type, item_type: row.item_type, item_id: row.item_id,
                     read_at: ISO8601DateFormatter().string(from: Date()), created_at: row.created_at)
             }
