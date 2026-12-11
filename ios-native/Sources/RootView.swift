@@ -122,6 +122,7 @@ struct RootView: View {
     @State private var showWatchParty = false
     @State private var pendingWatchInviteCode: String?
     @State private var showNotifications = false
+    @State private var pendingNotificationContent: CatalogItem?
     @State private var showUpdateAlert = false
     @AppStorage("alezz_favorites_by_profile_v1") private var favoriteProfileMapData = "{}"
     @AppStorage("alezz_continue_by_profile_v1") private var continueProfileMapData = "{}"
@@ -222,19 +223,23 @@ struct RootView: View {
         .sheet(isPresented: $showWatchParty, onDismiss: { pendingWatchInviteCode = nil }) {
             WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)), initialInviteCode: pendingWatchInviteCode)
         }
-        .sheet(isPresented: $showNotifications) {
+        .sheet(isPresented: $showNotifications, onDismiss: {
+            guard let item = pendingNotificationContent else { return }
+            pendingNotificationContent = nil
+            if item.isChannel, item.playableURL != nil {
+                livePlayback = LivePlaybackSelection(item: item)
+            } else {
+                selectedItem = item
+            }
+        }) {
             ViewerNotificationsView(
                 session: session,
                 items: allItems,
                 episodes: catalog.episodes,
                 seasons: catalog.seasons,
                 onOpenContent: { item in
+                    pendingNotificationContent = item
                     showNotifications = false
-                    if item.isChannel, item.playableURL != nil {
-                        livePlayback = LivePlaybackSelection(item: item)
-                    } else {
-                        selectedItem = item
-                    }
                 }
             )
         }
