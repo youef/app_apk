@@ -761,6 +761,21 @@ public final class MainActivity extends Activity {
             "امسح QR من الهاتف على الشبكة نفسها؛ جلسة آمنة مؤقتة لمدة 20 دقيقة",
             "تشغيل الريموت", new View.OnClickListener() { @Override public void onClick(View v) { showHuidiRemote(); } }),
             lp(-1, 98, 6));
+        content.addView(settingRow("التحكم بالتطبيقات الخارجية",
+            "فعّل خدمة HUIDI يدوياً للسماح بأوامر الرئيسية والرجوع والتطبيقات المفتوحة",
+            "إعدادات إمكانية الوصول", new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("صلاحية اختيارية")
+                        .setMessage("تفعيل خدمة HUIDI من إعدادات إمكانية الوصول يسمح للريموت بتنفيذ أوامر النظام. لا تقرأ الخدمة محتوى الشاشة ولا تجمع بيانات. يمكنك إيقافها في أي وقت.")
+                        .setPositiveButton("فتح الإعدادات",new DialogInterface.OnClickListener(){
+                            @Override public void onClick(DialogInterface d,int w){
+                                try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}
+                                catch(Exception e){Toast.makeText(MainActivity.this,"تعذر فتح إعدادات إمكانية الوصول",Toast.LENGTH_LONG).show();}
+                            }
+                        }).setNegativeButton("لاحقاً",null).show();
+                }
+            }),lp(-1,98,6));
         content.addView(settingRow("خلفية الشاشة",
             "أورورا، نجوم، خطوط أو وضع هادئ منخفض الاستهلاك", "تغيير الخلفية",
             new View.OnClickListener() { @Override public void onClick(View v) { render("wallpapers"); } }),
