@@ -876,6 +876,10 @@ struct WatchPartyRoomView: View {
     }
 }
 
+struct ViewerNotificationCategory: Decodable, Identifiable {
+    let id: String
+    let name_ar: String
+}
 struct ViewerNotificationPreferences: Decodable {
     var enabled: Bool = true
     var enabled_types: [String] = ["movie", "series", "channel", "episode"]
@@ -903,6 +907,10 @@ struct ViewerNotificationRecord: Decodable, Identifiable {
     let deep_link: String?
 }
 extension Backend {
+    func viewerNotificationCategories(accessToken: String) async throws -> [ViewerNotificationCategory] {
+        let data = try await request(path: "rest/v1/aseel_categories?select=id,name_ar&published=eq.true&order=sort_order.asc,name_ar.asc", token: accessToken)
+        return try JSONDecoder().decode([ViewerNotificationCategory].self, from: data)
+    }
     func viewerNotificationPreferences(accessToken: String) async throws -> ViewerNotificationPreferences {
         let data = try await request(path: "rest/v1/aseel_notification_preferences?select=enabled,enabled_types,category_ids,personalized_only,delivery_mode,push_enabled,quiet_hours_start,quiet_hours_end,timezone&limit=1", token: accessToken)
         return (try JSONDecoder().decode([ViewerNotificationPreferences].self, from: data).first) ?? .defaults
@@ -1185,6 +1193,7 @@ struct ViewerNotificationSettingsView: View {
     @ObservedObject var session: SessionStore
     @Environment(\.dismiss) private var dismiss
     @State private var preferences = ViewerNotificationPreferences.defaults
+    @State private var categories: [ViewerNotificationCategory] = []
     @State private var loading = true
     @State private var saving = false
     @State private var error: String?
@@ -1205,6 +1214,23 @@ struct ViewerNotificationSettingsView: View {
                     typeToggle("المسلسلات", type: "series")
                     typeToggle("القنوات المباشرة", type: "channel")
                     typeToggle("الحلقات الجديدة", type: "episode")
+                }
+                Section("التصنيفات التي تهمني") {
+                    if categories.isEmpty {
+                        Text("لا توجد تصنيفات منشورة حالياً").font(.caption).foregroundColor(.secondary)
+                    } else {
+                        ForEach(categories) { category in
+                            Toggle(category.name_ar, isOn: Binding(
+                                get: { preferences.category_ids.contains(category.id) },
+                                set: { selected in
+                                    if selected && !preferences.category_ids.contains(category.id) { preferences.category_ids.append(category.id) }
+                                    if !selected { preferences.category_ids.removeAll { $0 == category.id } }
+                                }
+                            ))
+                        }
+                    }
+                    Text("عند تفعيل التخصيص، لن تصلك إضافات إلا من التصنيفات المحددة. إذا لم تحدد تصنيفاً فلن تصلك تنبيهات المحتوى المخصص.")
+                        .font(.caption).foregroundColor(.secondary)
                 }
                 Section("طريقة الاستلام") {
                     Picker("تكرار الإشعارات", selection: $preferences.delivery_mode) {
@@ -1256,7 +1282,10 @@ struct ViewerNotificationSettingsView: View {
         defer { loading = false }
         do {
             let token = try await session.validAccessToken()
-            preferences = try await Backend.shared.viewerNotificationPreferences(accessToken: token)
+            async let loadedPreferences = Backend.shared.viewerNotificationPreferences(accessToken: token)
+            async let loadedCategories = Backend.shared.viewerNotificationCategories(accessToken: token)
+            preferences = try await loadedPreferences
+            categories = (try? await loadedCategories) ?? []
         } catch { self.error = error.localizedDescription }
     }
     private func save() async {
