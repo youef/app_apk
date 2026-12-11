@@ -11,6 +11,7 @@ on:
       - 'web/alizz-tv-transparent.png'
       - 'scripts/prepare-tls-roots.sh'
       - '.github/workflows/android-compatible-updates.yml'
+      - '.github/workflows/android-two-apks.yml'
 
 permissions:
   contents: read
