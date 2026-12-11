@@ -1,0 +1,177 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { SignJWT, importPKCS8 } from "npm:jose@5.9.6";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+type Device = { id: string; provider: "apns" | "fcm"; push_token: string; platform: string };
+type NotificationRow = {
+  id: string; user_id: string; title: string; body: string | null;
+  deep_link: string | null; poster_url: string | null; item_type: string | null; item_id: string | null;
+};
+type Preference = {
+  delivery_mode: "immediate" | "daily" | "weekly" | "off";
+  push_enabled: boolean; quiet_hours_start: string | null;
+  quiet_hours_end: string | null; timezone: string;
+};
+
+function localClock(timeZone: string) {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
+  return { weekday: part("weekday"), minutes: Number(part("hour")) * 60 + Number(part("minute")) };
+}
+function inQuietHours(pref: Preference) {
+  if (!pref.quiet_hours_start || !pref.quiet_hours_end) return false;
+  const clock = localClock(pref.timezone || "Asia/Riyadh");
+  const parse = (v: string) => {
+    const [h, m] = v.split(":").map(Number);
+    return h * 60 + m;
+  };
+  const start = parse(pref.quiet_hours_start), end = parse(pref.quiet_hours_end);
+  if (start === end) return false;
+  return start < end
+    ? clock.minutes >= start && clock.minutes < end
+    : clock.minutes >= start || clock.minutes < end;
+}
+function isDeliveryWindow(pref: Preference) {
+  if (pref.delivery_mode === "immediate") return true;
+  const clock = localClock(pref.timezone || "Asia/Riyadh");
+  // Scheduled invocation every 15 minutes. Digest sends once in the evening.
+  const evening = clock.minutes >= 20 * 60 && clock.minutes < 20 * 60 + 15;
+  if (pref.delivery_mode === "daily") return evening;
+  if (pref.delivery_mode === "weekly") return clock.weekday === "Sun" && evening;
+  return false;
+}
+
+let fcmAccessToken: string | null = null;
+let fcmTokenExpiry = 0;
+async function getFcmAccessToken() {
+  if (fcmAccessToken && Date.now() < fcmTokenExpiry - 60_000) return fcmAccessToken;
+  const raw = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON");
+  if (!raw) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
+  const account = JSON.parse(raw);
+  const key = await importPKCS8(account.private_key, "RS256");
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setIssuer(account.client_email)
+    .setSubject(account.client_email)
+    .setAudience("https://oauth2.googleapis.com/token")
+    .setIssuedAt(now).setExpirationTime(now + 3600).sign(key);
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error_description || "FCM OAuth token request failed");
+  fcmAccessToken = data.access_token;
+  fcmTokenExpiry = Date.now() + Number(data.expires_in || 3600) * 1000;
+  return fcmAccessToken;
+}
+async function sendFcm(device: Device, row: NotificationRow) {
+  const projectId = Deno.env.get("FCM_PROJECT_ID");
+  if (!projectId) throw new Error("FCM_PROJECT_ID is not configured");
+  const token = await getFcmAccessToken();
+  const response = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ message: {
+      token: device.push_token,
+      notification: { title: row.title, body: row.body || "أضيف محتوى جديد إلى العز TV" },
+      data: { deep_link: row.deep_link || "", item_type: row.item_type || "", item_id: row.item_id || "", poster_url: row.poster_url || "" },
+      android: { priority: "HIGH", notification: { channel_id: "new_releases", sound: "default" } },
+    } }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "FCM delivery failed");
+}
+async function sendApns(device: Device, row: NotificationRow) {
+  const team = Deno.env.get("APNS_TEAM_ID"), keyId = Deno.env.get("APNS_KEY_ID");
+  const bundle = Deno.env.get("APNS_BUNDLE_ID"), privateKey = Deno.env.get("APNS_PRIVATE_KEY");
+  if (!team || !keyId || !bundle || !privateKey) throw new Error("APNs secrets are not fully configured");
+  const key = await importPKCS8(privateKey.replace(/\\n/g, "\n"), "ES256");
+  const now = Math.floor(Date.now() / 1000);
+  const jwt = await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: keyId })
+    .setIssuer(team).setIssuedAt(now).sign(key);
+  const host = Deno.env.get("APNS_USE_SANDBOX") === "true"
+    ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
+  const response = await fetch(`${host}/3/device/${device.push_token}`, {
+    method: "POST",
+    headers: { authorization: `bearer ${jwt}`, "apns-topic": bundle, "apns-push-type": "alert", "apns-priority": "10", "content-type": "application/json" },
+    body: JSON.stringify({ aps: { alert: { title: row.title, body: row.body || "أضيف محتوى جديد إلى العز TV" }, sound: "default" },
+      deep_link: row.deep_link || "", item_type: row.item_type || "", item_id: row.item_id || "", poster_url: row.poster_url || "" }),
+  });
+  if (!response.ok) throw new Error(`APNs delivery failed (${response.status}): ${await response.text()}`);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!serviceKey || req.headers.get("authorization") !== `Bearer ${serviceKey}`) {
+    return new Response("Unauthorized", { status: 401, headers: cors });
+  }
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, { auth: { persistSession: false } });
+  const { data: queue, error: queueError } = await supabase.from("aseel_notification_outbox")
+    .select("id,notification_id,user_id,attempts").in("status", ["pending", "failed"])
+    .lte("available_at", new Date().toISOString()).lt("attempts", 8).order("created_at").limit(100);
+  if (queueError) return Response.json({ error: queueError.message }, { status: 500, headers: cors });
+
+  let sent = 0, deferred = 0, failed = 0, skipped = 0;
+  for (const job of queue || []) {
+    const { data: prefRow } = await supabase.from("aseel_notification_preferences")
+      .select("delivery_mode,push_enabled,quiet_hours_start,quiet_hours_end,timezone")
+      .eq("user_id", job.user_id).maybeSingle();
+    const pref: Preference = prefRow || { delivery_mode: "immediate", push_enabled: true, quiet_hours_start: null, quiet_hours_end: null, timezone: "Asia/Riyadh" };
+    if (pref.delivery_mode === "off" || !pref.push_enabled) {
+      await supabase.from("aseel_notification_outbox").update({ status: "cancelled" }).eq("id", job.id);
+      skipped++; continue;
+    }
+    if (inQuietHours(pref) || !isDeliveryWindow(pref)) { deferred++; continue; }
+
+    const { data: row } = await supabase.from("aseel_notifications")
+      .select("id,user_id,title,body,deep_link,poster_url,item_type,item_id").eq("id", job.notification_id).maybeSingle();
+    if (!row) {
+      await supabase.from("aseel_notification_outbox").update({ status: "cancelled" }).eq("id", job.id);
+      skipped++; continue;
+    }
+    const { data: devices } = await supabase.from("aseel_push_devices")
+      .select("id,provider,push_token,platform").eq("user_id", job.user_id).eq("active", true);
+    if (!devices?.length) {
+      await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: "No active push devices; in-app notification remains available." }).eq("id", job.id);
+      sent++; continue;
+    }
+    await supabase.from("aseel_notification_outbox").update({ status: "processing", locked_at: new Date().toISOString(), attempts: job.attempts + 1 }).eq("id", job.id);
+    const errors: string[] = [];
+    for (const device of devices as Device[]) {
+      try {
+        if (device.provider === "fcm") await sendFcm(device, row);
+        else await sendApns(device, row);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        errors.push(message);
+        if (/UNREGISTERED|NotRegistered|BadDeviceToken|DeviceTokenNotForTopic/i.test(message)) {
+          await supabase.from("aseel_push_devices").update({ active: false }).eq("id", device.id);
+        }
+      }
+    }
+    if (errors.length === 0) {
+      await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).eq("id", job.id);
+      sent++;
+    } else {
+      const attempts = job.attempts + 1;
+      await supabase.from("aseel_notification_outbox").update({
+        status: attempts >= 8 ? "failed" : "pending",
+        available_at: new Date(Date.now() + Math.min(3600, 2 ** attempts * 30) * 1000).toISOString(),
+        last_error: errors.join(" | ").slice(0, 1500),
+      }).eq("id", job.id);
+      failed++;
+    }
+  }
+  return Response.json({ processed: queue?.length || 0, sent, deferred, failed, skipped }, { headers: cors });
+});
