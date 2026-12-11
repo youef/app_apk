@@ -55,7 +55,7 @@ jobs:
             echo "ORG_GRADLE_PROJECT_ezzKeyPassword=$AL_EZZ_KEY_PASSWORD"
             echo "ORG_GRADLE_PROJECT_launcherVersionCode=$((200000 + GITHUB_RUN_NUMBER))"
             echo "ORG_GRADLE_PROJECT_launcherVersionName=1.1.$GITHUB_RUN_NUMBER"
-            echo "ORG_GRADLE_PROJECT_ezzVersionCode=$((200000 + GITHUB_RUN_NUMBER))"
+            echo "ORG_GRADLE_PROJECT_ezzVersionCode=$((400000 + GITHUB_RUN_NUMBER))"
             echo "ORG_GRADLE_PROJECT_ezzVersionName=11.1.0-compatible.$GITHUB_RUN_NUMBER"
           } >> "$GITHUB_ENV"
           echo "Permanent signing keystore validated; private material remains on the runner."
@@ -102,17 +102,18 @@ jobs:
           build_alezz() {
             local package_id="$1"
             local output="$2"
+            local version_name="$3"
             gradle clean :app:assembleRelease --no-daemon \
               "-PezzApplicationId=$package_id" \
               "-PezzVersionCode=$ORG_GRADLE_PROJECT_ezzVersionCode" \
-              "-PezzVersionName=$ORG_GRADLE_PROJECT_ezzVersionName"
+              "-PezzVersionName=$version_name"
             local apk="app/build/outputs/apk/release/app-release.apk"
             test -s "$apk"
             cp "$apk" "dist/$output"
           }
-          build_alezz "sa.alezz.tv" "AlEzz-TV-stable-update.apk"
-          build_alezz "sa.alezz.tv.redclassic" "AlEzz-TV-redclassic-update.apk"
-          build_alezz "sa.alezz.tv.redclassic.local" "AlEzz-TV-local-update.apk"
+          build_alezz "sa.alezz.tv" "AlEzz-TV-stable-update.apk" "21.1.0-compatible.$GITHUB_RUN_NUMBER"
+          build_alezz "sa.alezz.tv.redclassic" "AlEzz-TV-redclassic-update.apk" "11.1.0-compatible.$GITHUB_RUN_NUMBER"
+          build_alezz "sa.alezz.tv.redclassic.local" "AlEzz-TV-local-update.apk" "11.1.0-compatible.$GITHUB_RUN_NUMBER"
 
       - name: Verify package identity, version, alignment and permanent signature
         shell: bash
