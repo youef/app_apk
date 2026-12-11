@@ -1845,7 +1845,14 @@ struct NativePlayerView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemPlaybackStalled)) { _ in retryPlayback(reason: "playback_stalled") }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)) { _ in retryPlayback(reason: "failed_to_play_to_end") }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in saveProgress(force: true) }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            saveProgress(force: true)
+            Task { await syncWatchHistory(force: true) }
+        }
+        .onDisappear {
+            saveProgress(force: true)
+            Task { await syncWatchHistory(force: true) }
+        }
         .task {
             currentTitle = title
             currentID = contentID
@@ -1873,22 +1880,8 @@ struct NativePlayerView: View {
                     withAnimation(.easeOut(duration: 0.25)) { controlsVisible = false }
                 }
                 saveProgress()
-                if let historySession = watchHistorySession, !isLive,
-                   Date().timeIntervalSince(lastHistoryWrite) >= 15,
-                   let historyItemID = watchHistoryItemID, !currentID.isEmpty {
-                    lastHistoryWrite = Date()
-                    do {
-                        let token = try await historySession.validAccessToken()
-                        try await Backend.shared.recordWatchProgress(itemType: watchHistoryItemType,
-                            itemID: historyItemID,
-                            episodeID: watchHistoryItemType == "series" ? currentID : nil,
-                            profileID: watchHistoryProfileID,
-                            positionMS: Int64(max(0, currentSeconds) * 1000),
-                            durationMS: Int64(max(0, durationSeconds) * 1000),
-                            completed: durationSeconds > 0 && currentSeconds >= durationSeconds * 0.95,
-                            accessToken: token)
-                    } catch { /* Analytics writes must never interrupt playback. */ }
-                }
+                await syncWatchHistory()
+
                 try? await Task.sleep(nanoseconds: 400_000_000)
             }
         }
@@ -2161,6 +2154,25 @@ struct NativePlayerView: View {
                     positionMS: Int64(max(0, currentSeconds) * 1000), accessToken: token)
             } catch { /* Failure telemetry must never interrupt playback. */ }
         }
+    }
+
+    private func syncWatchHistory(force: Bool = false) async {
+        guard let historySession = watchHistorySession, !isLive,
+              let historyItemID = watchHistoryItemID, !historyItemID.isEmpty,
+              !currentID.isEmpty, currentSeconds.isFinite, currentSeconds > 0 else { return }
+        guard force || (isPlaying && Date().timeIntervalSince(lastHistoryWrite) >= 15) else { return }
+        lastHistoryWrite = Date()
+        do {
+            let token = try await historySession.validAccessToken()
+            try await Backend.shared.recordWatchProgress(itemType: watchHistoryItemType,
+                itemID: historyItemID,
+                episodeID: watchHistoryItemType == "series" ? currentID : nil,
+                profileID: watchHistoryProfileID,
+                positionMS: Int64(max(0, currentSeconds) * 1000),
+                durationMS: Int64(max(0, durationSeconds) * 1000),
+                completed: durationSeconds > 0 && currentSeconds >= durationSeconds * 0.95,
+                accessToken: token)
+        } catch { /* History sync must never interrupt playback. */ }
     }
 
     private func saveProgress(force: Bool = false) {
