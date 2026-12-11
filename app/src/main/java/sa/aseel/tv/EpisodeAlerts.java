@@ -35,7 +35,9 @@ public final class EpisodeAlerts {
         long now=System.currentTimeMillis();
         if(!manual && now-prefs.getLong("checked_"+profile,0L)<INTERVAL)return;
         if(followed.isEmpty()){
-            if(manual&&listener!=null)listener.onResult("تابع مسلسلًا من قائمتي لتصلك حلقاته الجديدة");
+            // Catalogue-wide alerts must work even when the viewer follows no series.
+            executor.execute(new Runnable(){public void run(){checkCatalogReleases(new CatalogApi(context));}});
+            if(manual&&listener!=null)listener.onResult("تم فحص الإضافات الجديدة في الأفلام والمسلسلات والقنوات والحلقات");
             return;
         }
         executor.execute(new Runnable(){public void run(){
