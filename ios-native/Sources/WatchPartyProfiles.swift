@@ -885,10 +885,13 @@ struct ViewerNotificationRecord: Decodable, Identifiable {
     let item_id: String?
     let read_at: String?
     let created_at: String
+    let poster_url: String?
+    let release_year: Int?
+    let deep_link: String?
 }
 extension Backend {
     func viewerNotifications(accessToken: String) async throws -> [ViewerNotificationRecord] {
-        let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,item_type,item_id,read_at,created_at&order=created_at.desc&limit=150", token: accessToken)
+        let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,item_type,item_id,read_at,created_at,poster_url,release_year,deep_link&order=created_at.desc&limit=200", token: accessToken)
         return try JSONDecoder().decode([ViewerNotificationRecord].self, from: data)
     }
     func markViewerNotificationRead(id: String, accessToken: String) async throws {
@@ -906,6 +909,8 @@ struct ViewerNotificationsView: View {
     @State private var error: String?
     @State private var filter = "الكل"
     @State private var loading = false
+    @State private var searchText = ""
+    @State private var showSettings = false
     @Environment(\.dismiss) private var dismiss
 
     private let filters = ["الكل", "أفلام", "مسلسلات", "قنوات", "حلقات"]
@@ -919,7 +924,9 @@ struct ViewerNotificationsView: View {
         case "قنوات": type = "channel"
         default: type = "episode"
         }
-        return rows.filter { $0.item_type == type }
+        let typed = rows.filter { $0.item_type == type }
+        guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return typed }
+        return typed.filter { $0.title.localizedCaseInsensitiveContains(searchText) || ($0.body ?? "").localizedCaseInsensitiveContains(searchText) }
     }
 
     var body: some View {
@@ -930,6 +937,9 @@ struct ViewerNotificationsView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         header
                         filterBar
+                        TextField("ابحث في الإشعارات", text: $searchText)
+                            .textFieldStyle(.roundedBorder)
+                            .padding(.top, 2)
                         if let error {
                             Text(error).font(.footnote).foregroundColor(.red)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -952,6 +962,9 @@ struct ViewerNotificationsView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3").foregroundColor(.red) }
+                }
                 ToolbarItem(placement: .principal) {
                     Text("مركز الإشعارات").font(.headline)
                 }
@@ -961,6 +974,7 @@ struct ViewerNotificationsView: View {
             }
             .task { await load() }
         }
+        .sheet(isPresented: $showSettings) { ViewerNotificationSettingsView(session: session) }
         .preferredColorScheme(.dark)
     }
 
@@ -1017,10 +1031,17 @@ struct ViewerNotificationsView: View {
             Task { await markRead(row) }
         } label: {
             HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13).fill(Color.red.opacity(0.13)).frame(width: 46, height: 46)
-                    Image(systemName: icon(for: row.item_type))
-                        .font(.system(size: 18, weight: .semibold)).foregroundColor(.red)
+                if let poster = row.poster_url, let url = URL(string: poster), url.scheme == "https" {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                        else { RoundedRectangle(cornerRadius: 10).fill(Color.red.opacity(0.13)).overlay(Image(systemName: icon(for: row.item_type)).foregroundColor(.red)) }
+                    }
+                    .frame(width: 72, height: 104).clipShape(RoundedRectangle(cornerRadius: 10))
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 13).fill(Color.red.opacity(0.13)).frame(width: 46, height: 46)
+                        Image(systemName: icon(for: row.item_type)).font(.system(size: 18, weight: .semibold)).foregroundColor(.red)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 7) {
@@ -1036,6 +1057,7 @@ struct ViewerNotificationsView: View {
                         .font(.caption).foregroundColor(.secondary).multilineTextAlignment(.leading).lineLimit(3)
                     HStack(spacing: 6) {
                         Text(typeName(row.item_type)).font(.caption2.weight(.semibold)).foregroundColor(.red)
+                        if let year = row.release_year { Text("•").foregroundColor(.secondary); Text(String(year)).font(.caption2).foregroundColor(.secondary) }
                         Text("•").foregroundColor(.secondary)
                         Text(dateText(row.created_at)).font(.caption2).foregroundColor(.secondary)
                         Spacer()
