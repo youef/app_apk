@@ -176,8 +176,11 @@ begin
       and v_item_type = any(coalesce(pref.enabled_types,array['movie','series','channel','episode']::text[]))
       and (
         not coalesce(pref.personalized_only,false)
-        or cardinality(coalesce(pref.category_ids,'{}'::uuid[])) = 0
-        or (v_category is not null and v_category = any(pref.category_ids))
+        or (
+          cardinality(coalesce(pref.category_ids,'{}'::uuid[])) > 0
+          and v_category is not null
+          and v_category = any(pref.category_ids)
+        )
       )
   ), inserted as (
     insert into public.aseel_notifications
