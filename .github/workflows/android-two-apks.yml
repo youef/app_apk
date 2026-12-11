@@ -43,6 +43,9 @@ jobs:
           printf '%s' "$AL_EZZ_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/al-ezz-permanent.jks"
           test -s "$RUNNER_TEMP/al-ezz-permanent.jks"
           keytool -list -keystore "$RUNNER_TEMP/al-ezz-permanent.jks" -storepass "$AL_EZZ_STORE_PASSWORD" -alias "$AL_EZZ_KEY_ALIAS" >/dev/null
+          CURRENT_CODE="$(python3 -c 'import json; print(int(json.load(open("data/android-update.json"))["version_code"]))')"
+          EZZ_VERSION_CODE=$((400000 + GITHUB_RUN_NUMBER))
+          if (( EZZ_VERSION_CODE <= CURRENT_CODE )); then EZZ_VERSION_CODE=$((CURRENT_CODE + 1)); fi
           {
             echo "ORG_GRADLE_PROJECT_launcherStoreFile=$RUNNER_TEMP/al-ezz-permanent.jks"
             echo "ORG_GRADLE_PROJECT_launcherStorePassword=$AL_EZZ_STORE_PASSWORD"
@@ -54,8 +57,8 @@ jobs:
             echo "ORG_GRADLE_PROJECT_ezzKeyPassword=$AL_EZZ_KEY_PASSWORD"
             echo "ORG_GRADLE_PROJECT_launcherVersionCode=$((200000 + GITHUB_RUN_NUMBER))"
             echo "ORG_GRADLE_PROJECT_launcherVersionName=1.1.$GITHUB_RUN_NUMBER"
-            echo "ORG_GRADLE_PROJECT_ezzVersionCode=$((400000 + GITHUB_RUN_NUMBER))"
-            echo "ORG_GRADLE_PROJECT_ezzVersionName=11.1.0-compatible.$GITHUB_RUN_NUMBER"
+            echo "ORG_GRADLE_PROJECT_ezzVersionCode=$EZZ_VERSION_CODE"
+            echo "ORG_GRADLE_PROJECT_ezzVersionName=21.1.0-compatible.$GITHUB_RUN_NUMBER"
           } >> "$GITHUB_ENV"
           echo "Permanent signing keystore validated; private material remains on the runner."
 
@@ -131,7 +134,6 @@ jobs:
           import json
           doc=json.load(open("data/android-update.json", encoding="utf-8"))
           assert doc["package_name"] == "sa.alezz.tv"
-          assert int(doc["version_code"]) < 400000
           print(doc["download_url"])
           print(doc["sha256"])
           PY
