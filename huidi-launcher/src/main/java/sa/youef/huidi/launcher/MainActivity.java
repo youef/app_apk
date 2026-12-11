@@ -117,6 +117,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        HuidiRemote.setForeground(this);
         refreshApps();
         render(page);
         clockHandler.removeCallbacks(tick);
@@ -124,6 +125,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        HuidiRemote.clearForeground(this);
         clockHandler.removeCallbacks(tick);
         super.onPause();
     }
@@ -723,6 +725,24 @@ public final class MainActivity extends Activity {
         return tile;
     }
     
+    private void showHuidiRemote() {
+        try {
+            final String address=HuidiRemote.start(this);
+            LinearLayout pane=column();pane.setGravity(Gravity.CENTER);pane.setPadding(dp(16),dp(12),dp(16),dp(10));
+            ImageView qr=new ImageView(this);qr.setImageBitmap(HuidiRemote.qr(address));qr.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            pane.addView(qr,new LinearLayout.LayoutParams(dp(280),dp(280)));
+            TextView url=text(address.substring(0,address.indexOf("/#"))+"/",16,WHITE,true);url.setGravity(Gravity.CENTER);
+            pane.addView(url,lp(-1,42,4));
+            new AlertDialog.Builder(this).setTitle("ريموت بيتي • اقتران آمن")
+                .setMessage("افتح كاميرا الهاتف وامسح الرمز. يجب أن يكون الهاتف والتلفزيون على شبكة Wi-Fi نفسها. تنتهي الجلسة تلقائياً بعد 20 دقيقة؛ أعد إنشاء الرمز عند الحاجة.")
+                .setView(pane).setPositiveButton("إيقاف الريموت",new DialogInterface.OnClickListener(){
+                    @Override public void onClick(DialogInterface d,int w){HuidiRemote.stop();}
+                }).setNegativeButton("إغلاق",null).show();
+        } catch(Exception error) {
+            Toast.makeText(this,"تعذر تشغيل الريموت: "+error.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void settingsPage(LinearLayout content) {
         heading(content, "تخصيص بيتي  ◈", "ألوان زجاجية وإعدادات محلية بدون حساب أو اتصال");
         content.addView(settingRow("لوحة النظام",
@@ -736,6 +756,10 @@ public final class MainActivity extends Activity {
         content.addView(settingRow("الخصوصية وقفل التطبيقات",
             "قفل اختياري برقم سري، يعمل فقط داخل Huidi Home", "إدارة القفل",
             new View.OnClickListener() { @Override public void onClick(View v) { managePin(); } }),
+            lp(-1, 98, 6));
+        content.addView(settingRow("ريموت الجوال عبر Wi-Fi",
+            "امسح QR من الهاتف على الشبكة نفسها؛ جلسة آمنة مؤقتة لمدة 20 دقيقة",
+            "تشغيل الريموت", new View.OnClickListener() { @Override public void onClick(View v) { showHuidiRemote(); } }),
             lp(-1, 98, 6));
         content.addView(settingRow("خلفية الشاشة",
             "أورورا، نجوم، خطوط أو وضع هادئ منخفض الاستهلاك", "تغيير الخلفية",
@@ -1264,6 +1288,7 @@ public final class MainActivity extends Activity {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) showAllApps = false;
     }
     @Override protected void onDestroy() {
+        HuidiRemote.stop();
         clockHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
