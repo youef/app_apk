@@ -6,10 +6,11 @@ This branch extends the in-app notification center with user preferences, rich r
 
 Apply migrations in order:
 
-1. `20261211120000_netflix_style_release_notifications.sql`
-2. `20261211143000_aseel_notification_platform_v2.sql`
-3. `20261211150000_aseel_notification_admin_metrics.sql`
-4. `20261211153000_aseel_notification_outbox_claim.sql`
+1. `20261211124305_netflix_style_release_notifications.sql`
+2. `20261211124309_aseel_notification_platform_v2.sql`
+3. `20261211124312_aseel_notification_admin_metrics.sql`
+4. `20261211124315_aseel_notification_outbox_claim.sql`
+5. `20261211124545_aseel_notification_dispatch_schedule.sql`
 
 The v2 trigger only creates a release notification when an item first transitions into `status='published'` and `rights_status='approved'`. It supports movies, series, channels and episodes. The unique `(user_id,dedupe_key)` index prevents duplicate fan-out for the same item. Existing notification rows are retained.
 
@@ -27,7 +28,7 @@ Configure these Edge Function secrets:
 - `APNS_BUNDLE_ID`
 - `APNS_USE_SANDBOX` — `true` for development tokens, otherwise `false`
 
-The dispatcher processes the outbox with retry/backoff, deactivates invalid device tokens, respects per-user quiet hours, and batches daily/weekly notifications into one push per device. Its digest window is 20:00–20:15 in each user's configured timezone. Schedule it every five minutes using Supabase Cron or an external trusted scheduler.
+The dispatcher processes the outbox with retry/backoff, deactivates invalid device tokens, respects per-user quiet hours, and batches daily/weekly notifications into one push per device. Its digest window is 20:00–20:15 in each user's configured timezone. The five-minute Supabase Cron schedule is installed by the final migration. Confirm it is active in `cron.job`.
 
 ## Client integration still required for device pushes
 
