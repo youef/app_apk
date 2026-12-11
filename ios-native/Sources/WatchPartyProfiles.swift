@@ -893,7 +893,7 @@ extension Backend {
     }
     func markViewerNotificationRead(id: String, accessToken: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["read_at": ISO8601DateFormatter().string(from: Date())])
-        _ = try await request(path: "rest/v1/aseel_notifications?id=eq.\\(id)", method: "PATCH", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
+        _ = try await request(path: "rest/v1/aseel_notifications?id=eq.\(id)", method: "PATCH", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
     }
     func markAllViewerNotificationsRead(accessToken: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["read_at": ISO8601DateFormatter().string(from: Date())])
@@ -906,7 +906,7 @@ struct ViewerNotificationsView: View {
     @State private var error: String?
     @State private var filter = "الكل"
     @State private var loading = false
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     private let filters = ["الكل", "أفلام", "مسلسلات", "قنوات", "حلقات"]
     private var unreadCount: Int { rows.filter { $0.read_at == nil }.count }
@@ -978,10 +978,10 @@ struct ViewerNotificationsView: View {
                 }
             }
             HStack(spacing: 8) {
-                Text("\\(rows.count) إشعار")
+                Text("\(rows.count) إشعار")
                     .font(.caption.weight(.semibold)).foregroundColor(.secondary)
                 Circle().fill(Color.secondary.opacity(0.45)).frame(width: 3, height: 3)
-                Text("\\(unreadCount) غير مقروء")
+                Text("\(unreadCount) غير مقروء")
                     .font(.caption.weight(.semibold)).foregroundColor(unreadCount > 0 ? .red : .secondary)
                 Spacer()
                 if unreadCount > 0 {
@@ -1000,7 +1000,7 @@ struct ViewerNotificationsView: View {
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(filters, id: \\.self) { item in
+                ForEach(filters, id: \.self) { item in
                     Button { filter = item } label: {
                         Text(item).font(.subheadline.weight(.semibold))
                             .foregroundColor(filter == item ? .white : .secondary)
