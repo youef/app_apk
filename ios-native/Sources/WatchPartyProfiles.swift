@@ -2437,14 +2437,12 @@ struct ViewerWatchHistoryView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .trailing, spacing: 20) {
                         header
-                        if !rows.isEmpty {
-                            Button { showClearConfirmation = true } label: {
-                                Label(isDeleting ? "جارٍ مسح السجل…" : "مسح سجل المشاهدة بالكامل", systemImage: "trash")
-                                    .font(.caption.weight(.bold)).foregroundColor(.red)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                            .disabled(isDeleting)
+                        Button { showClearConfirmation = true } label: {
+                            Label(isDeleting ? "جارٍ مسح السجل…" : "مسح سجل المشاهدة بالكامل", systemImage: "trash")
+                                .font(.caption.weight(.bold)).foregroundColor(.red)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                         }
+                        .disabled(isDeleting)
                         searchField
                         filterBar
                         if loading && rows.isEmpty {
