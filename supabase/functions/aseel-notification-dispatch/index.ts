@@ -49,6 +49,43 @@ function isDeliveryWindow(pref: Preference) {
   return false;
 }
 
+
+function zonedLocalToUtc(year: number, month: number, day: number, hour: number, minute: number, timeZone: string) {
+  const target = Date.UTC(year, month - 1, day, hour, minute);
+  let guess = target;
+  for (let i = 0; i < 3; i++) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date(guess));
+    const get = (type: string) => Number(parts.find(p => p.type === type)?.value || 0);
+    const represented = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
+    guess += target - represented;
+  }
+  return new Date(guess);
+}
+function nextDigestAt(pref: Preference) {
+  const timeZone = pref.timezone || "Asia/Riyadh";
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find(p => p.type === type)?.value || "";
+  const year = Number(get("year")), month = Number(get("month")), day = Number(get("day"));
+  const minutes = Number(get("hour")) * 60 + Number(get("minute"));
+  let delta = 0;
+  if (pref.delivery_mode === "weekly") {
+    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    delta = (7 - days.indexOf(get("weekday"))) % 7;
+    if (delta === 0 && minutes >= 20 * 60 + 15) delta = 7;
+  } else if (minutes >= 20 * 60 + 15) {
+    delta = 1;
+  }
+  const date = new Date(Date.UTC(year, month - 1, day + delta));
+  return zonedLocalToUtc(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 20, 0, timeZone);
+}
+
 let fcmAccessToken: string | null = null;
 let fcmTokenExpiry = 0;
 async function getFcmAccessToken() {
@@ -138,7 +175,12 @@ Deno.serve(async (req) => {
       skipped += batch.length; continue;
     }
     if (inQuietHours(pref) || !isDeliveryWindow(pref)) {
-      await supabase.from("aseel_notification_outbox").update({ status: "pending", locked_at: null }).in("id", batchIDs);
+      const availableAt = pref.delivery_mode === "immediate"
+        ? new Date(Date.now() + 15 * 60 * 1000).toISOString()
+        : nextDigestAt(pref).toISOString();
+      await supabase.from("aseel_notification_outbox").update({
+        status: "pending", locked_at: null, attempts: Math.max(0, job.attempts - 1), available_at: availableAt,
+      }).in("id", batchIDs);
       deferred += batch.length; continue;
     }
 
