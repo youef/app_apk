@@ -128,8 +128,8 @@ public final class PhoneRemote {
             "<button class='wide' onclick=\"send('back')\">رجوع</button>"+
             "<button class='wide' onclick=\"send('home')\">الرئيسية</button>"+
             "<button class='wide' onclick=\"send('play')\">تشغيل / إيقاف مؤقت</button>"+
-            "<div class='pad'><button onclick=\\\"send('volume_up')\\\">صوت +</button><button onclick=\\\"send('mute')\\\">كتم</button><button onclick=\\\"send('volume_down')\\\">صوت −</button></div>"+
-            "<div class='pad'><button onclick=\\\"send('channel_up')\\\">القناة التالية</button><button onclick=\\\"send('guide')\\\">دليل القنوات</button><button onclick=\\\"send('channel_down')\\\">القناة السابقة</button></div>"+
+            "<div class='pad'><button onclick=\"send('volume_up')\">صوت +</button><button onclick=\"send('mute')\">كتم</button><button onclick=\"send('volume_down')\">صوت −</button></div>"+
+            "<div class='pad'><button onclick=\"send('channel_up')\">القناة التالية</button><button onclick=\"send('guide')\">دليل القنوات</button><button onclick=\"send('channel_down')\">القناة السابقة</button></div>"+
             "<p id='state'>جارٍ فحص اتصال التلفزيون...</p><button class='wide' onclick=\"ping()\">⟳ فحص الاتصال</button>"+ 
             "<small>يعمل على نفس شبكة Wi-Fi فقط • جلسة مؤقتة • افتح من Safari أو Chrome</small>"+
             "<script>const token=new URLSearchParams(location.hash.substring(1)).get('pair')||'';"+
