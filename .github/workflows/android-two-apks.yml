@@ -29,6 +29,7 @@ jobs:
       AL_EZZ_STORE_PASSWORD: ${{ secrets.AL_EZZ_STORE_PASSWORD }}
       AL_EZZ_KEY_ALIAS: ${{ secrets.AL_EZZ_KEY_ALIAS }}
       AL_EZZ_KEY_PASSWORD: ${{ secrets.AL_EZZ_KEY_PASSWORD }}
+      AL_EZZ_CERT_SHA256: ${{ secrets.AL_EZZ_CERT_SHA256 }}
 
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for key in AL_EZZ_KEYSTORE_BASE64 AL_EZZ_STORE_PASSWORD AL_EZZ_KEY_ALIAS AL_EZZ_KEY_PASSWORD; do
+          for key in AL_EZZ_KEYSTORE_BASE64 AL_EZZ_STORE_PASSWORD AL_EZZ_KEY_ALIAS AL_EZZ_KEY_PASSWORD AL_EZZ_CERT_SHA256; do
             [[ -n "${!key}" ]] || { echo "::error::Missing permanent signing secret: $key"; exit 1; }
           done
           umask 077
@@ -109,6 +110,7 @@ jobs:
             test -s "$apk"
             cp "$apk" "dist/$output"
           }
+          build_alezz "sa.alezz.tv" "AlEzz-TV-stable-update.apk"
           build_alezz "sa.alezz.tv.redclassic" "AlEzz-TV-redclassic-update.apk"
           build_alezz "sa.alezz.tv.redclassic.local" "AlEzz-TV-local-update.apk"
 
@@ -121,10 +123,12 @@ jobs:
           mkdir -p dist/reports
           expected=(
             "HUIDI-Launcher-update.apk|sa.youef.huidi.launcher"
+            "AlEzz-TV-stable-update.apk|sa.alezz.tv"
             "AlEzz-TV-redclassic-update.apk|sa.alezz.tv.redclassic"
             "AlEzz-TV-local-update.apk|sa.alezz.tv.redclassic.local"
           )
-          cert=""
+          cert="${AL_EZZ_CERT_SHA256,,}"
+          [[ "$cert" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Permanent certificate fingerprint secret is missing or invalid"; exit 1; }
           for item in "${expected[@]}"; do
             apk="${item%%|*}"
             package="${item#*|}"
