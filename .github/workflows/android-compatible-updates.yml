@@ -1,4 +1,5 @@
 name: Build stable HUIDI and AlEzz compatibility updates
+# Stable package IDs are built side-by-side; never publish run-specific IDs.
 
 on:
   workflow_dispatch:
