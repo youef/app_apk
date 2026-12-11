@@ -6,6 +6,8 @@ dependencies { implementation 'com.google.zxing:core:3.5.3' }
 }
 apply plugin: 'com.android.application'
 
+dependencies { implementation 'com.google.zxing:core:3.5.3' }
+
 repositories { google(); mavenCentral() }
 
 android {
