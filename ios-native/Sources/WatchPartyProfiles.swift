@@ -2359,7 +2359,7 @@ struct ViewerNotificationsView: View {
                     .frame(height: 42)
                     .background(Cinema.red, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(AlezzPressStyle())
+                .buttonStyle(.plain)
             }
         }
         .padding(14)
