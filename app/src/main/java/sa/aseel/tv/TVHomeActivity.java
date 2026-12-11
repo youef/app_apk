@@ -1425,14 +1425,14 @@ public final class TVHomeActivity extends Activity {
                 buildShell();render();
             }});
         }
-        heading("تنبيهات الحلقات الجديدة",latestEpisodeAlert.isEmpty()?
-            "تصل تنبيهات الأعمال المضافة إلى قائمتي عند فتح التطبيق أو تحديث المكتبة":latestEpisodeAlert);
-        Button alertToggle=button((episodeAlerts.enabled()?"✓  ":"")+"تنبيهات الحلقات الجديدة");
+        heading("تنبيهات الإضافات الجديدة",latestEpisodeAlert.isEmpty()?
+            "تصلك تنبيهات الأفلام والمسلسلات والقنوات والحلقات الجديدة عند تحديث المكتبة":latestEpisodeAlert);
+        Button alertToggle=button((episodeAlerts.enabled()?"✓  ":"")+"تنبيهات الإضافات الجديدة");
         content.addView(alertToggle,space(-1,dp(57),4));
         alertToggle.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
             episodeAlerts.setEnabled(!episodeAlerts.enabled());render();
         }});
-        Button alertCheck=button("↻ فحص الحلقات الآن");
+        Button alertCheck=button("↻ فحص الإضافات الجديدة الآن");
         content.addView(alertCheck,space(-1,dp(54),4));
         alertCheck.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
             checkFollowedEpisodes(true);

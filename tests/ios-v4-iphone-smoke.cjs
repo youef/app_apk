@@ -14,7 +14,9 @@ for (const marker of [
   "allowsBackForwardNavigationGestures = true",
   "WKNavigationDelegate", "WKUIDelegate", "UIRefreshControl",
   "view.safeAreaLayoutGuide", "NSURLErrorCancelled", "SFSafariViewController",
-  "trustedAppPage", "https://app-apk-oquy.onrender.com/web/"
+  "trustedAppPage", "https://app-apk-oquy.onrender.com/web/",
+  ".reloadIgnoringLocalCacheData", '"Cache-Control"', '"no-cache"',
+  "Always revalidate the live web app"
 ]) {
   if(marker==="view.safeAreaLayoutGuide")continue; // full-screen viewport-fit=cover and web CSS safe insets
   assert(src.includes(marker),"iPhone V4 feature missing: "+marker);

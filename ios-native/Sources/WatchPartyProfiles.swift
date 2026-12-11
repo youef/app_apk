@@ -876,65 +876,433 @@ struct WatchPartyRoomView: View {
     }
 }
 
+struct ViewerNotificationCategory: Decodable, Identifiable {
+    let id: String
+    let name_ar: String
+}
+struct ViewerNotificationPreferences: Decodable {
+    var enabled: Bool = true
+    var enabled_types: [String] = ["movie", "series", "channel", "episode"]
+    var category_ids: [String] = []
+    var personalized_only: Bool = false
+    var delivery_mode: String = "immediate"
+    var push_enabled: Bool = true
+    var quiet_hours_start: String? = "23:00:00"
+    var quiet_hours_end: String? = "08:00:00"
+    var timezone: String = "Asia/Riyadh"
+
+    static var defaults: ViewerNotificationPreferences { ViewerNotificationPreferences() }
+}
 struct ViewerNotificationRecord: Decodable, Identifiable {
     let id: String
     let title: String
-    let body: String
+    let body: String?
     let notification_type: String?
+    let item_type: String?
+    let item_id: String?
     let read_at: String?
     let created_at: String
+    let poster_url: String?
+    let release_year: Int?
+    let deep_link: String?
 }
 extension Backend {
+    func viewerNotificationCategories(accessToken: String) async throws -> [ViewerNotificationCategory] {
+        let data = try await request(path: "rest/v1/aseel_categories?select=id,name_ar&published=eq.true&order=sort_order.asc,name_ar.asc", token: accessToken)
+        return try JSONDecoder().decode([ViewerNotificationCategory].self, from: data)
+    }
+    func viewerNotificationPreferences(accessToken: String) async throws -> ViewerNotificationPreferences {
+        let data = try await request(path: "rest/v1/aseel_notification_preferences?select=enabled,enabled_types,category_ids,personalized_only,delivery_mode,push_enabled,quiet_hours_start,quiet_hours_end,timezone&limit=1", token: accessToken)
+        return (try JSONDecoder().decode([ViewerNotificationPreferences].self, from: data).first) ?? .defaults
+    }
+    func saveViewerNotificationPreferences(_ preferences: ViewerNotificationPreferences, userID: String, accessToken: String) async throws {
+        let payload: [String: Any] = [
+            "user_id": userID, "enabled": preferences.enabled,
+            "enabled_types": preferences.enabled_types, "category_ids": preferences.category_ids,
+            "personalized_only": preferences.personalized_only, "delivery_mode": preferences.delivery_mode,
+            "push_enabled": preferences.push_enabled,
+            "quiet_hours_start": preferences.quiet_hours_start as Any? ?? NSNull(),
+            "quiet_hours_end": preferences.quiet_hours_end as Any? ?? NSNull(),
+            "timezone": preferences.timezone, "updated_at": ISO8601DateFormatter().string(from: Date())
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await request(path: "rest/v1/aseel_notification_preferences?on_conflict=user_id", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"resolution=merge-duplicates,return=minimal"])
+    }
+    func registerPushDevice(token: String, provider: String, platform: String, deviceID: String, userID: String, appVersion: String?, accessToken: String) async throws {
+        let payload: [String: Any] = [
+            "user_id": userID, "device_id": deviceID, "provider": provider, "platform": platform,
+            "push_token": token, "app_version": appVersion as Any? ?? NSNull(),
+            "active": true, "last_seen_at": ISO8601DateFormatter().string(from: Date())
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await request(path: "rest/v1/aseel_push_devices?on_conflict=user_id,device_id,provider", method: "POST", token: accessToken, body: body, extraHeaders: ["Prefer":"resolution=merge-duplicates,return=minimal"])
+    }
     func viewerNotifications(accessToken: String) async throws -> [ViewerNotificationRecord] {
-        let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,read_at,created_at&order=created_at.desc&limit=100", token: accessToken)
+        let data = try await request(path: "rest/v1/aseel_notifications?select=id,title,body,notification_type,item_type,item_id,read_at,created_at,poster_url,release_year,deep_link&order=created_at.desc&limit=200", token: accessToken)
         return try JSONDecoder().decode([ViewerNotificationRecord].self, from: data)
     }
     func markViewerNotificationRead(id: String, accessToken: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["read_at": ISO8601DateFormatter().string(from: Date())])
         _ = try await request(path: "rest/v1/aseel_notifications?id=eq.\(id)", method: "PATCH", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
     }
+    func markAllViewerNotificationsRead(accessToken: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["read_at": ISO8601DateFormatter().string(from: Date())])
+        _ = try await request(path: "rest/v1/aseel_notifications?read_at=is.null", method: "PATCH", token: accessToken, body: body, extraHeaders: ["Prefer":"return=minimal"])
+    }
 }
 struct ViewerNotificationsView: View {
     @ObservedObject var session: SessionStore
     @State private var rows: [ViewerNotificationRecord] = []
     @State private var error: String?
+    @State private var filter = "الكل"
+    @State private var loading = false
+    @State private var searchText = ""
+    @State private var showSettings = false
     @Environment(\.dismiss) private var dismiss
+
+    private let filters = ["الكل", "أفلام", "مسلسلات", "قنوات", "حلقات"]
+    private var unreadCount: Int { rows.filter { $0.read_at == nil }.count }
+    private var filteredRows: [ViewerNotificationRecord] {
+        let typed: [ViewerNotificationRecord]
+        if filter == "الكل" {
+            typed = rows
+        } else {
+            let type: String
+            switch filter {
+            case "أفلام": type = "movie"
+            case "مسلسلات": type = "series"
+            case "قنوات": type = "channel"
+            default: type = "episode"
+            }
+            typed = rows.filter { $0.item_type == type }
+        }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return typed }
+        return typed.filter { $0.title.localizedCaseInsensitiveContains(query) || ($0.body ?? "").localizedCaseInsensitiveContains(query) }
+    }
+
     var body: some View {
         NavigationView {
-            List(rows) { row in
-                Button {
-                    Task { await markRead(row) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(row.title).font(.headline)
-                            Spacer()
-                            if row.read_at == nil { Circle().fill(Color.red).frame(width: 8, height: 8) }
+            ZStack {
+                Color(.systemBackground).ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        header
+                        filterBar
+                        TextField("ابحث في الإشعارات", text: $searchText)
+                            .textFieldStyle(.roundedBorder)
+                            .padding(.top, 2)
+                        if let error {
+                            Text(error).font(.footnote).foregroundColor(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Text(row.body).font(.subheadline).foregroundColor(.secondary)
-                        Text(row.created_at).font(.caption2).foregroundColor(.secondary)
-                    }.padding(.vertical, 5)
-                }.buttonStyle(.plain)
+                        if loading && rows.isEmpty {
+                            ProgressView("جارٍ تحميل الإشعارات…").frame(maxWidth: .infinity).padding(.top, 42)
+                        } else if filteredRows.isEmpty {
+                            emptyState
+                        } else {
+                            LazyVStack(spacing: 12) {
+                                ForEach(filteredRows) { row in notificationCard(row) }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 28)
+                }
+                .refreshable { await load() }
             }
-            .overlay {
-                if rows.isEmpty && error == nil { Text("لا توجد إشعارات حالياً").foregroundColor(.secondary) }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3").foregroundColor(.red) }
+                }
+                ToolbarItem(placement: .principal) {
+                    Text("مركز الإشعارات").font(.headline)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("إغلاق") { dismiss() }
+                }
             }
-            .navigationTitle("الإشعارات")
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("إغلاق") { dismiss() } } }
             .task { await load() }
         }
+        .sheet(isPresented: $showSettings) { ViewerNotificationSettingsView(session: session) }
+        .preferredColorScheme(.dark)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("لا يفوتك أي جديد").font(.title2.bold())
+                    Text("كل الإضافات الجديدة في مكان واحد").font(.subheadline).foregroundColor(.secondary)
+                }
+                Spacer()
+                ZStack {
+                    RoundedRectangle(cornerRadius: 17).fill(Color.red.opacity(0.16)).frame(width: 54, height: 54)
+                    Image(systemName: "bell.badge.fill").font(.title2).foregroundColor(.red)
+                }
+            }
+            HStack(spacing: 8) {
+                Text("\(rows.count) إشعار")
+                    .font(.caption.weight(.semibold)).foregroundColor(.secondary)
+                Circle().fill(Color.secondary.opacity(0.45)).frame(width: 3, height: 3)
+                Text("\(unreadCount) غير مقروء")
+                    .font(.caption.weight(.semibold)).foregroundColor(unreadCount > 0 ? .red : .secondary)
+                Spacer()
+                if unreadCount > 0 {
+                    Button("تحديد الكل كمقروء") { Task { await markAllRead() } }
+                        .font(.caption.weight(.semibold)).foregroundColor(.red)
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            LinearGradient(colors: [Color.red.opacity(0.13), Color(.secondarySystemBackground)], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 22)
+        )
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(filters, id: \.self) { item in
+                    Button { filter = item } label: {
+                        Text(item).font(.subheadline.weight(.semibold))
+                            .foregroundColor(filter == item ? .white : .secondary)
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .background(filter == item ? Color.red : Color(.secondarySystemBackground), in: Capsule())
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func notificationCard(_ row: ViewerNotificationRecord) -> some View {
+        Button {
+            Task { await markRead(row) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                if let poster = row.poster_url, let url = URL(string: poster), url.scheme == "https" {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                        else { RoundedRectangle(cornerRadius: 10).fill(Color.red.opacity(0.13)).overlay(Image(systemName: icon(for: row.item_type)).foregroundColor(.red)) }
+                    }
+                    .frame(width: 72, height: 104).clipShape(RoundedRectangle(cornerRadius: 10))
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 13).fill(Color.red.opacity(0.13)).frame(width: 46, height: 46)
+                        Image(systemName: icon(for: row.item_type)).font(.system(size: 18, weight: .semibold)).foregroundColor(.red)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 7) {
+                        Text(row.title).font(.subheadline.weight(.bold)).foregroundColor(.primary).multilineTextAlignment(.leading)
+                        if row.read_at == nil {
+                            Text("جديد").font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(Color.red, in: Capsule())
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Text(row.body ?? "تمت إضافة محتوى جديد إلى مكتبة العز TV")
+                        .font(.caption).foregroundColor(.secondary).multilineTextAlignment(.leading).lineLimit(3)
+                    HStack(spacing: 6) {
+                        Text(typeName(row.item_type)).font(.caption2.weight(.semibold)).foregroundColor(.red)
+                        if let year = row.release_year { Text("•").foregroundColor(.secondary); Text(String(year)).font(.caption2).foregroundColor(.secondary) }
+                        Text("•").foregroundColor(.secondary)
+                        Text(dateText(row.created_at)).font(.caption2).foregroundColor(.secondary)
+                        Spacer()
+                        if row.read_at == nil {
+                            Circle().fill(Color.red).frame(width: 7, height: 7)
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 17))
+            .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.white.opacity(0.045), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "bell.slash").font(.system(size: 34)).foregroundColor(.secondary)
+            Text(filter == "الكل" ? "لا توجد إشعارات حالياً" : "لا توجد إشعارات في هذا القسم")
+                .font(.headline)
+            Text("ستظهر هنا الأفلام والمسلسلات والقنوات والحلقات فور إضافتها.")
+                .font(.caption).foregroundColor(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 48)
+    }
+
+    private func icon(for type: String?) -> String {
+        switch type {
+        case "movie": return "film"
+        case "series": return "tv"
+        case "channel": return "dot.radiowaves.left.and.right"
+        case "episode": return "play.rectangle"
+        default: return "sparkles"
+        }
+    }
+    private func typeName(_ type: String?) -> String {
+        switch type {
+        case "movie": return "فيلم جديد"
+        case "series": return "مسلسل جديد"
+        case "channel": return "قناة جديدة"
+        case "episode": return "حلقة جديدة"
+        default: return "تحديث جديد"
+        }
+    }
+    private func dateText(_ value: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        guard let date else { return value }
+        let output = DateFormatter()
+        output.locale = Locale(identifier: "ar")
+        output.doesRelativeDateFormatting = true
+        output.dateStyle = .medium
+        output.timeStyle = .short
+        return output.string(from: date)
     }
     private func load() async {
-        do { let token = try await session.validAccessToken(); rows = try await Backend.shared.viewerNotifications(accessToken: token) }
-        catch { self.error = error.localizedDescription }
+        loading = true
+        defer { loading = false }
+        do {
+            let token = try await session.validAccessToken()
+            rows = try await Backend.shared.viewerNotifications(accessToken: token)
+            error = nil
+        } catch { self.error = error.localizedDescription }
     }
     private func markRead(_ row: ViewerNotificationRecord) async {
         guard row.read_at == nil else { return }
-        do { let token = try await session.validAccessToken(); try await Backend.shared.markViewerNotificationRead(id: row.id, accessToken: token); await load() }
-        catch { self.error = error.localizedDescription }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.markViewerNotificationRead(id: row.id, accessToken: token)
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+    private func markAllRead() async {
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.markAllViewerNotificationsRead(accessToken: token)
+            await load()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
+struct ViewerNotificationSettingsView: View {
+    @ObservedObject var session: SessionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var preferences = ViewerNotificationPreferences.defaults
+    @State private var categories: [ViewerNotificationCategory] = []
+    @State private var loading = true
+    @State private var saving = false
+    @State private var error: String?
+    @State private var saved = false
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("الإشعارات") {
+                    Toggle("تفعيل إشعارات المحتوى الجديد", isOn: $preferences.enabled)
+                    Toggle("إشعارات الهاتف", isOn: $preferences.push_enabled)
+                    Toggle("تخصيص الإشعارات حسب اهتماماتي", isOn: $preferences.personalized_only)
+                    Text("عند تفعيل التخصيص، ستُرسل التنبيهات فقط للتصنيفات التي تحددها في ملف تفضيلات الحساب.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                Section("أنواع المحتوى") {
+                    typeToggle("الأفلام", type: "movie")
+                    typeToggle("المسلسلات", type: "series")
+                    typeToggle("القنوات المباشرة", type: "channel")
+                    typeToggle("الحلقات الجديدة", type: "episode")
+                }
+                Section("التصنيفات التي تهمني") {
+                    if categories.isEmpty {
+                        Text("لا توجد تصنيفات منشورة حالياً").font(.caption).foregroundColor(.secondary)
+                    } else {
+                        ForEach(categories) { category in
+                            Toggle(category.name_ar, isOn: Binding(
+                                get: { preferences.category_ids.contains(category.id) },
+                                set: { selected in
+                                    if selected && !preferences.category_ids.contains(category.id) { preferences.category_ids.append(category.id) }
+                                    if !selected { preferences.category_ids.removeAll { $0 == category.id } }
+                                }
+                            ))
+                        }
+                    }
+                    Text("عند تفعيل التخصيص، لن تصلك إضافات إلا من التصنيفات المحددة. إذا لم تحدد تصنيفاً فلن تصلك تنبيهات المحتوى المخصص.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                Section("طريقة الاستلام") {
+                    Picker("تكرار الإشعارات", selection: $preferences.delivery_mode) {
+                        Text("فوري").tag("immediate")
+                        Text("ملخص يومي").tag("daily")
+                        Text("ملخص أسبوعي").tag("weekly")
+                        Text("إيقاف مؤقت").tag("off")
+                    }
+                    .pickerStyle(.navigationLink)
+                }
+                Section("ساعات الهدوء") {
+                    TextField("بداية الهدوء (مثال 23:00)", text: Binding(
+                        get: { String((preferences.quiet_hours_start ?? "23:00:00").prefix(5)) },
+                        set: { preferences.quiet_hours_start = $0.isEmpty ? nil : ($0.count == 5 ? $0 + ":00" : $0) }
+                    ))
+                    TextField("نهاية الهدوء (مثال 08:00)", text: Binding(
+                        get: { String((preferences.quiet_hours_end ?? "08:00:00").prefix(5)) },
+                        set: { preferences.quiet_hours_end = $0.isEmpty ? nil : ($0.count == 5 ? $0 + ":00" : $0) }
+                    ))
+                    Text("التوقيت المحلي: \(preferences.timezone)")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                if let error { Section { Text(error).font(.footnote).foregroundColor(.red) } }
+                if saved { Section { Label("تم حفظ الإعدادات", systemImage: "checkmark.circle.fill").foregroundColor(.green) } }
+            }
+            .navigationTitle("إعدادات الإشعارات")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("إغلاق") { dismiss() } }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(saving ? "جارٍ الحفظ…" : "حفظ") { Task { await save() } }.disabled(saving || loading)
+                }
+            }
+            .task { await load() }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func typeToggle(_ title: String, type: String) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { preferences.enabled_types.contains(type) },
+            set: { enabled in
+                if enabled && !preferences.enabled_types.contains(type) { preferences.enabled_types.append(type) }
+                if !enabled { preferences.enabled_types.removeAll { $0 == type } }
+            }
+        ))
+    }
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let token = try await session.validAccessToken()
+            async let loadedPreferences = Backend.shared.viewerNotificationPreferences(accessToken: token)
+            async let loadedCategories = Backend.shared.viewerNotificationCategories(accessToken: token)
+            preferences = try await loadedPreferences
+            categories = (try? await loadedCategories) ?? []
+        } catch { self.error = error.localizedDescription }
+    }
+    private func save() async {
+        saving = true; saved = false; error = nil
+        defer { saving = false }
+        do {
+            let token = try await session.validAccessToken()
+            try await Backend.shared.saveViewerNotificationPreferences(preferences, userID: session.currentUserID, accessToken: token)
+            saved = true
+        } catch { self.error = error.localizedDescription }
+    }
+}
 
 struct WatchHistoryRecord: Decodable, Identifiable {
     let id: String

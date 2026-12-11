@@ -29,8 +29,10 @@ for(const p of ["web/index.html","web/index.view"]){
   const html=read(p);
   assert(html.includes('data-dock="mylist"')&&!html.includes('data-dock="youtube"'),
     p+" must expose My List on mobile");
-  assert((html.match(/class="nav__link"/g)||[]).length===7,
-    p+" must keep all seven main routes");
+  const primaryRoutes=["home","movies","series","live","kids","youtube","mylist"];
+  const primaryCount=primaryRoutes.filter(slug=>html.includes('data-nav="'+slug+'"')).length;
+  assert(primaryCount===7,
+    p+" must preserve all seven primary routes; utility links may be added separately");
   for(const [slug,label] of [["home","الرئيسية"],["movies","الأفلام"],
     ["series","المسلسلات"],["live","البث المباشر"],["kids","الأطفال"],
     ["youtube","يوتيوب"],["mylist","قائمتي"]]){

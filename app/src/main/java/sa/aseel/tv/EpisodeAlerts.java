@@ -35,13 +35,18 @@ public final class EpisodeAlerts {
         long now=System.currentTimeMillis();
         if(!manual && now-prefs.getLong("checked_"+profile,0L)<INTERVAL)return;
         if(followed.isEmpty()){
-            if(manual&&listener!=null)listener.onResult("تابع مسلسلًا من قائمتي لتصلك حلقاته الجديدة");
+            // Catalogue-wide alerts must work even when the viewer follows no series.
+            prefs.edit().putLong("checked_"+profile,now).apply();
+            executor.execute(new Runnable(){public void run(){checkCatalogReleases(new CatalogApi(context));}});
+            if(manual&&listener!=null)listener.onResult("جارٍ فحص الإضافات الجديدة في الأفلام والمسلسلات والقنوات والحلقات");
             return;
         }
         executor.execute(new Runnable(){public void run(){
             int updates=0;
             StringBuilder message=new StringBuilder();
             CatalogApi api=new CatalogApi(context);
+            // Also monitor every approved catalogue type, not only followed series.
+            checkCatalogReleases(api);
             boolean complete=true;
             int inspected=0;
             for(JSONObject show:followed){
@@ -83,21 +88,74 @@ public final class EpisodeAlerts {
             });
         }});
     }
+    private void checkCatalogReleases(CatalogApi api){
+        final String[] tables={"aseel_movies","aseel_series","aseel_channels","aseel_episodes"};
+        final String[] labels={"أفلام جديدة","مسلسلات جديدة","قنوات جديدة","حلقات جديدة"};
+        int total=0;
+        StringBuilder summary=new StringBuilder();
+        boolean complete=true;
+        SharedPreferences.Editor updates=prefs.edit();
+        for(int index=0;index<tables.length;index++){
+            String table=tables[index];
+            try{
+                JSONArray rows=api.listPaged(table,
+                    "?select=id,title_ar,created_at,release_year,poster_url,description"+
+                    "&status=eq.published&rights_status=eq.approved&order=created_at.desc");
+                String key="latest_"+table;
+                String previous=prefs.getString(key,"");
+                boolean initialized=prefs.getBoolean("baseline_"+table,false);
+                String newest=previous;
+                int added=0;
+                StringBuilder names=new StringBuilder();
+                for(int i=0;i<rows.length();i++){
+                    JSONObject item=rows.optJSONObject(i);
+                    if(item==null)continue;
+                    String created=item.optString("created_at","");
+                    if(created.isEmpty())continue;
+                    if(created.compareTo(newest)>0)newest=created;
+                    if(initialized&&(previous.isEmpty()||created.compareTo(previous)>0)){
+                        added++;
+                        if(names.length()<100){
+                            if(names.length()>0)names.append("، ");
+                            names.append(item.optString("title_ar","محتوى جديد"));
+                        }
+                    }
+                }
+                updates.putBoolean("baseline_"+table,true);
+                if(!newest.isEmpty())updates.putString(key,newest);
+                if(added>0){
+                    total+=added;
+                    if(summary.length()>0)summary.append(" • ");
+                    summary.append(labels[index]).append(": ").append(added);
+                    if(names.length()>0)summary.append(" (").append(names).append(")");
+                }
+            }catch(Exception failure){
+                android.util.Log.w("AlEzzReleaseAlerts","Could not check "+table,failure);
+            }
+        }
+        // Preserve each successful table's cursor even if another table failed.
+        updates.apply();
+        if(total>0)notifyUser("العز TV — إضافات جديدة",summary.toString(),22002);
+    }
+
     private void notifyUser(String message){
+        notifyUser("العز TV — حلقات جديدة",message,22001);
+    }
+    private void notifyUser(String title,String message,int notificationId){
         try{
             NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
             if(manager==null)return;
             if(Build.VERSION.SDK_INT>=26){
-                NotificationChannel channel=new NotificationChannel(CHANNEL,"حلقات جديدة",NotificationManager.IMPORTANCE_DEFAULT);
+                NotificationChannel channel=new NotificationChannel(CHANNEL,"إصدارات جديدة",NotificationManager.IMPORTANCE_DEFAULT);
                 manager.createNotificationChannel(channel);
             }
             Notification.Builder builder=Build.VERSION.SDK_INT>=26?
                 new Notification.Builder(context,CHANNEL):new Notification.Builder(context);
             builder.setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("العز TV — حلقات جديدة")
+                .setContentTitle(title)
                 .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
                 .setAutoCancel(true);
-            manager.notify(22001,builder.build());
+            manager.notify(notificationId,builder.build());
         }catch(Exception ignored){/* No permission/TV notification UI: in-app result remains available. */}
     }
     public boolean enabled(){return prefs.getBoolean("enabled",true);}
