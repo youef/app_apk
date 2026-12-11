@@ -159,6 +159,7 @@ begin
     join public.aseel_series s on s.id=sea.series_id
     where sea.id=(v_row->>'season_id')::uuid
       and s.status='published' and s.rights_status='approved';
+    if v_series_title is null then return new; end if;
     v_body := case when v_series_title is not null
       then 'حلقة جديدة من مسلسل ' || v_series_title || ' متاحة الآن.'
       else 'حلقة جديدة متاحة الآن. تابع مشاهدة المسلسل في العز TV.' end;
