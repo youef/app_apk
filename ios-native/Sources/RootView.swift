@@ -106,6 +106,7 @@ private struct CinemaCachedImage: View {
 struct RootView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var catalog: CatalogStore
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @StateObject private var updater = AutoUpdateService()
     @State private var selectedTab = 0
@@ -191,6 +192,10 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.28), value: darkMode)
         .tint(Cinema.red)
         .environment(\.layoutDirection, .rightToLeft)
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active, session.isSignedIn else { return }
+            Task { await catalog.refreshIfStale(using: session, minimumInterval: 20) }
+        }
         .task {
             await updater.check()
             if updater.hasUpdate { showUpdateAlert = true }
