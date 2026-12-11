@@ -38,7 +38,7 @@ The backend registration endpoint/table is `public.aseel_push_devices`; the iOS 
 4. Refresh the token on rotation and deactivate it on sign-out/device removal.
 5. Handle notification taps and route the user to the matching content.
 
-The Android app must perform the equivalent Firebase Messaging permission/token registration. Do not upload tokens until the user has opted in.
+The Android TV app currently retains `minSdkVersion 19` for Android 4.4.4 devices and has no Firebase Messaging dependency. Its existing `EpisodeAlerts` worker now also checks approved new movies, series, channels and episodes every two hours while the app is active, using local Android notifications and a first-run baseline. This is a compatibility fallback, not background push delivery. If FCM is added, choose a token-registration implementation compatible with API 19 and verify the final dependency's minSdk before merging; do not silently raise the app's minimum Android version. Do not upload tokens until the user has opted in.
 
 ## Deep links and content navigation
 
