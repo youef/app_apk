@@ -39,7 +39,7 @@ jobs:
           echo "ORG_GRADLE_PROJECT_launcherStorePassword=$AL_EZZ_STORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ORG_GRADLE_PROJECT_launcherKeyAlias=$AL_EZZ_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ORG_GRADLE_PROJECT_launcherKeyPassword=$AL_EZZ_KEY_PASSWORD" >> "$GITHUB_ENV"
-          echo "ORG_GRADLE_PROJECT_launcherVersionCode=$((1000+GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_launcherVersionCode=$((200000+GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
           echo "ORG_GRADLE_PROJECT_launcherVersionName=1.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
