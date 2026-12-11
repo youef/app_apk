@@ -116,6 +116,7 @@ declare
   v_backdrop text;
   v_year integer;
   v_category uuid;
+  v_series_title text;
   v_body text;
   v_link text;
   v_meta jsonb;
@@ -150,7 +151,16 @@ begin
   v_year := nullif(v_row->>'release_year','')::integer;
   v_category := nullif(v_row->>'category_id','')::uuid;
   if v_item_type = 'episode' then
-    v_body := 'حلقة جديدة متاحة الآن. تابع مشاهدة المسلسل في العز TV.';
+    -- Episodes inherit personalization category and artwork from their parent series.
+    select coalesce(v_category,s.category_id), coalesce(v_poster,s.poster_url),
+      coalesce(v_backdrop,s.backdrop_url), coalesce(v_year,s.release_year), s.title_ar
+    into v_category,v_poster,v_backdrop,v_year,v_series_title
+    from public.aseel_seasons sea
+    join public.aseel_series s on s.id=sea.series_id
+    where sea.id=(v_row->>'season_id')::uuid;
+    v_body := case when v_series_title is not null
+      then 'حلقة جديدة من مسلسل ' || v_series_title || ' متاحة الآن.'
+      else 'حلقة جديدة متاحة الآن. تابع مشاهدة المسلسل في العز TV.' end;
   else
     v_body := coalesce(v_description, case v_item_type
       when 'movie' then 'أضيف فيلم جديد إلى مكتبة العز TV.'
@@ -162,7 +172,7 @@ begin
   v_meta := jsonb_strip_nulls(jsonb_build_object(
     'item_type',v_item_type,'item_id',v_item_id,'category_id',v_category,
     'poster_url',v_poster,'backdrop_url',v_backdrop,'release_year',v_year,
-    'description',v_description,'published_at',now()
+    'description',v_description,'series_title',v_series_title,'published_at',now()
   ));
 
   with eligible as (
