@@ -261,72 +261,255 @@ struct ViewerProfilesView: View {
     @State private var kids = false
     @State private var error: String?
     @State private var loading = false
+    @State private var showingCreator = false
     private let profileLimit = 4
+    private let netflixRed = Color(red: 0.91, green: 0.08, blue: 0.12)
+    private let profileColors: [Color] = [
+        Color(red: 0.18, green: 0.39, blue: 0.82),
+        Color(red: 0.48, green: 0.22, blue: 0.68),
+        Color(red: 0.08, green: 0.48, blue: 0.43),
+        Color(red: 0.72, green: 0.34, blue: 0.16)
+    ]
 
     var body: some View {
         NavigationView {
-            VStack(spacing: 16) {
-                Text(requiresSelection ? "من سيشاهد اليوم؟ اختر ملفاً أو أنشئ ملفاً جديداً" : "يمكنك إنشاء حتى ٤ ملفات شخصية للحساب")
-                    .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
-                if profiles.count < profileLimit {
-                    HStack {
-                        TextField("اسم الملف الشخصي", text: $name).textFieldStyle(.roundedBorder)
-                        Button("إضافة") { Task { await addProfile() } }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loading)
-                    }
-                    Toggle("ملف أطفال", isOn: $kids).tint(.red)
-                } else {
-                    Label("وصلت إلى الحد الأقصى: ٤ ملفات شخصية", systemImage: "person.3.fill")
-                        .font(.footnote).foregroundColor(.secondary)
-                }
-                if let error { Text(error).font(.caption).foregroundColor(.red) }
-                List {
-                    ForEach(profiles) { profile in
-                        HStack {
-                            Image(systemName: profile.is_kids ? "figure.and.child.holdinghands" : "person.crop.circle.fill").font(.title2).foregroundColor(.orange)
-                            VStack(alignment: .leading) {
-                                Text(profile.display_name).fontWeight(.semibold)
-                                Text(profile.is_kids ? "ملف أطفال" : "ملف عادي").font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            if activeProfileID == profile.id { Image(systemName: "checkmark.circle.fill").foregroundColor(.green) }
-                            Button("اختيار") {
-                                activeProfileID = profile.id
-                                onSelected?()
-                            }.buttonStyle(.bordered)
-                            if !requiresSelection {
-                                Button(role: .destructive) { Task { await remove(profile) } } label: { Image(systemName: "trash") }
-                            }
+            ZStack {
+                Color(red: 0.035, green: 0.035, blue: 0.045).ignoresSafeArea()
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        header
+                            .padding(.top, 28)
+                            .padding(.bottom, 30)
+
+                        if loading && profiles.isEmpty {
+                            ProgressView().tint(.white).padding(.vertical, 38)
+                        } else {
+                            profileGrid
                         }
+
+                        if !requiresSelection {
+                            creatorPanel
+                                .padding(.top, 34)
+                        }
+
+                        if let error {
+                            Label(error, systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote.weight(.medium))
+                                .foregroundColor(Color(red: 1, green: 0.42, blue: 0.42))
+                                .multilineTextAlignment(.center)
+                                .padding(14)
+                                .frame(maxWidth: .infinity)
+                                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                                .padding(.top, 18)
+                        }
+
+                        Text("لكل ملف شخصي سجل مشاهدة وتوصيات واستكمال مشاهدة خاص به")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.white.opacity(0.42))
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 28)
+                            .padding(.bottom, 34)
                     }
+                    .padding(.horizontal, 22)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
                 }
-                Text("سجل المشاهدة والمفضلة واستكمال المشاهدة مرتبطة بالملف الشخصي الحالي.")
-                    .font(.footnote).foregroundColor(.secondary)
             }
-            .padding()
-            .navigationTitle("الملفات الشخصية")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("العز").font(.system(size: 17, weight: .black, design: .rounded))
+                        .foregroundColor(netflixRed)
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("إغلاق") { dismiss() }
+                        .foregroundColor(.white.opacity(0.85))
                         .opacity(requiresSelection ? 0 : 1)
                         .disabled(requiresSelection)
                 }
             }
             .task { await load() }
+            .preferredColorScheme(.dark)
         }
+        .navigationViewStyle(.stack)
     }
+
+    private var header: some View {
+        VStack(spacing: 13) {
+            Text("العز")
+                .font(.system(size: 34, weight: .black, design: .rounded))
+                .foregroundColor(netflixRed)
+                .tracking(1.5)
+            Text(requiresSelection ? "من يشاهد الآن؟" : "إدارة الملفات الشخصية")
+                .font(.system(size: 25, weight: .bold))
+                .foregroundColor(.white)
+            Text(requiresSelection
+                 ? "اختر ملفك لمتابعة المشاهدة بتجربة تناسبك"
+                 : "أنشئ مساحة مشاهدة مستقلة لكل فرد من العائلة")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.white.opacity(0.58))
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var profileGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 22), GridItem(.flexible(), spacing: 22)], spacing: 25) {
+            ForEach(Array(profiles.enumerated()), id: \.element.id) { index, profile in
+                Button {
+                    activeProfileID = profile.id
+                    onSelected?()
+                } label: {
+                    VStack(spacing: 11) {
+                        ZStack(alignment: .bottomTrailing) {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(LinearGradient(
+                                    colors: [profileColors[index % profileColors.count], profileColors[index % profileColors.count].opacity(0.58)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                ))
+                                .overlay {
+                                    Image(systemName: profile.is_kids ? "face.smiling.inverse" : "person.fill")
+                                        .font(.system(size: 43, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.96))
+                                }
+                                .frame(width: 112, height: 112)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .stroke(activeProfileID == profile.id ? .white : Color.white.opacity(0.08),
+                                                lineWidth: activeProfileID == profile.id ? 3 : 1)
+                                }
+                            if activeProfileID == profile.id {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 23, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .background(netflixRed, in: Circle())
+                                    .offset(x: 7, y: 7)
+                            }
+                        }
+                        Text(profile.display_name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(activeProfileID == profile.id ? .white : .white.opacity(0.72))
+                            .lineLimit(1)
+                        Text(profile.is_kids ? "للأطفال" : "ملف شخصي")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.white.opacity(0.40))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    if !requiresSelection {
+                        Button(role: .destructive) {
+                            Task { await remove(profile) }
+                        } label: {
+                            Label("حذف الملف", systemImage: "trash")
+                        }
+                    }
+                }
+                .accessibilityLabel("اختيار ملف \(profile.display_name)")
+            }
+
+            if profiles.isEmpty && !loading {
+                VStack(spacing: 9) {
+                    Image(systemName: "person.crop.square")
+                        .font(.system(size: 36))
+                        .foregroundColor(.white.opacity(0.45))
+                    Text("لا توجد ملفات بعد")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.white.opacity(0.72))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var creatorPanel: some View {
+        VStack(alignment: .trailing, spacing: 16) {
+            HStack {
+                Text("إضافة ملف شخصي")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 21))
+                    .foregroundColor(netflixRed)
+            }
+
+            if profiles.count < profileLimit {
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await addProfile() }
+                    } label: {
+                        Group {
+                            if loading {
+                                ProgressView().tint(.white)
+                            } else {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 17, weight: .bold))
+                            }
+                        }
+                        .foregroundColor(.white)
+                        .frame(width: 48, height: 48)
+                        .background(netflixRed, in: RoundedRectangle(cornerRadius: 13))
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loading)
+
+                    TextField("اسم الملف الشخصي", text: $name)
+                        .font(.system(size: 15, weight: .medium))
+                        .multilineTextAlignment(.trailing)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 15)
+                        .frame(height: 48)
+                        .background(Color.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 13))
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.09), lineWidth: 1))
+                }
+
+                Toggle(isOn: $kids) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "figure.and.child.holdinghands")
+                            .foregroundColor(netflixRed)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text("تجربة أطفال")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.white)
+                            Text("تمييز الملف كمخصص للأطفال")
+                                .font(.system(size: 11))
+                                .foregroundColor(.white.opacity(0.45))
+                        }
+                    }
+                }
+                .tint(netflixRed)
+            } else {
+                Label("وصلت إلى الحد الأقصى — ٤ ملفات", systemImage: "checkmark.seal.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundColor(.white.opacity(0.62))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding(18)
+        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+    }
+
     @Environment(\.dismiss) private var dismiss
+
     private func load() async {
         do {
             let token = try await session.validAccessToken()
             profiles = try await Backend.shared.viewerProfiles(accessToken: token)
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
+
     private func addProfile() async {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty, profiles.count < profileLimit else { return }
-        loading = true; defer { loading = false }
+        loading = true
+        defer { loading = false }
         do {
             let token = try await session.validAccessToken()
             try await Backend.shared.createViewerProfile(name: cleanName, kids: kids, ownerUserID: session.currentUserID, accessToken: token)
@@ -336,15 +519,20 @@ struct ViewerProfilesView: View {
                 activeProfileID = created.id
                 onSelected?()
             }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
+
     private func remove(_ profile: ViewerProfileRecord) async {
         do {
             let token = try await session.validAccessToken()
             try await Backend.shared.deleteViewerProfile(id: profile.id, accessToken: token)
             if activeProfileID == profile.id { activeProfileID = "" }
             await load()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 
