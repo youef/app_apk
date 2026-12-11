@@ -217,7 +217,7 @@ struct RootView: View {
             ViewerProfilesView(session: session, requiresSelection: needsProfileSelection, onSelected: { needsProfileSelection = false; showViewerProfiles = false })
         }
         .sheet(isPresented: $showWatchHistory) {
-            ViewerWatchHistoryView(session: session, profileID: activeProfileID, items: allItems, episodes: catalog.episodes)
+            ViewerWatchHistoryView(session: session, userID: session.currentUserID, profileID: activeProfileID, items: allItems, episodes: catalog.episodes)
         }
         .sheet(isPresented: $showWatchParty, onDismiss: { pendingWatchInviteCode = nil }) {
             WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)), initialInviteCode: pendingWatchInviteCode)
@@ -1780,6 +1780,10 @@ struct DetailView: View {
     @State private var isDownloadingSeason = false
     @State private var seasonDownloadStatus: String?
     @State private var seasonDownloadTask: Task<Void, Never>?
+    @State private var showResumeChoice = false
+    @State private var pendingPlayback: EpisodePlayback?
+    @State private var pendingResumeSeconds: Double = 0
+    @State private var pendingResumeLabel = ""
 
     var body: some View {
         NavigationView {
@@ -1827,6 +1831,7 @@ struct DetailView: View {
             .fullScreenCover(item: $playback) { selection in
                 NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID,
                                  nextURL: selection.nextURL, nextTitle: selection.nextTitle, queue: selection.queue,
+                                 initialPositionSeconds: selection.resumePositionSeconds,
                                  introGroupID: item.id, watchHistorySession: session,
                                  watchHistoryItemType: historyItemType, watchHistoryItemID: item.id,
                                  watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID,
@@ -1835,6 +1840,17 @@ struct DetailView: View {
         }
         .navigationViewStyle(.stack)
         .environment(\.layoutDirection, .rightToLeft)
+        .confirmationDialog("لديك مشاهدة سابقة", isPresented: $showResumeChoice, titleVisibility: .visible) {
+            Button("متابعة من \(timeLabel(pendingResumeSeconds))") {
+                if let pendingPlayback { launchPlayback(pendingPlayback, from: pendingResumeSeconds) }
+            }
+            Button("المشاهدة من البداية") {
+                if let pendingPlayback { launchPlayback(pendingPlayback, from: 0) }
+            }
+            Button("إلغاء", role: .cancel) { pendingPlayback = nil }
+        } message: {
+            Text("آخر توقف في \(pendingResumeLabel). هل تريد المتابعة أم البدء من البداية؟")
+        }
     }
 
     private var detailHero: some View {
@@ -1907,8 +1923,7 @@ struct DetailView: View {
         VStack(spacing: 10) {
             if let url = item.playableURL {
                 Button {
-                    onPlaybackStarted(item.id)
-                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: item.title, contentID: item.id)
+                    requestPlayback(EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: item.title, contentID: item.id))
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "play.fill")
@@ -1960,6 +1975,43 @@ struct DetailView: View {
             }
         }
         .padding(12).alezzGlass(radius: 20)
+    }
+
+    private func requestPlayback(_ selection: EpisodePlayback) {
+        Task {
+            var saved: WatchHistoryRecord?
+            if !activeProfileID.isEmpty {
+                do {
+                    let token = try await session.validAccessToken()
+                    let history = try await Backend.shared.viewerWatchHistory(profileID: activeProfileID, accessToken: token)
+                    saved = history.first(where: { row in
+                        row.item_type == historyItemType && row.item_id == item.id &&
+                        (historyItemType != "series" || row.episode_id == selection.contentID)
+                    })
+                } catch { /* Playback remains available if history lookup fails. */ }
+            }
+            if let saved, !saved.completed, saved.position_ms > 15_000 {
+                pendingPlayback = selection
+                pendingResumeSeconds = Double(saved.position_ms) / 1000
+                pendingResumeLabel = selection.title
+                showResumeChoice = true
+            } else {
+                launchPlayback(selection, from: 0)
+            }
+        }
+    }
+
+    private func launchPlayback(_ selection: EpisodePlayback, from seconds: Double) {
+        onPlaybackStarted(item.id)
+        playback = EpisodePlayback(url: selection.url, title: selection.title, contentID: selection.contentID,
+                                   nextURL: selection.nextURL, nextTitle: selection.nextTitle, queue: selection.queue,
+                                   resumePositionSeconds: max(0, seconds))
+        pendingPlayback = nil
+    }
+
+    private func timeLabel(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds)), hours = total / 3600, minutes = (total % 3600) / 60, remainder = total % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, remainder) : String(format: "%02d:%02d", minutes, remainder)
     }
 
     private var seasonsSection: some View {
@@ -2081,9 +2133,8 @@ struct DetailView: View {
         HStack(spacing: 9) {
             Button {
                 if let url = episode.playableURL {
-                    onPlaybackStarted(item.id)
-                    playback = EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title, contentID: episode.id,
-                                               nextURL: queue.first?.url, nextTitle: queue.first?.title, queue: queue)
+                    requestPlayback(EpisodePlayback(url: AlezzDownloads.localURL(for: url) ?? url, title: episode.title, contentID: episode.id,
+                                                    nextURL: queue.first?.url, nextTitle: queue.first?.title, queue: queue))
                 }
             } label: {
                 HStack(spacing: 12) {
@@ -2187,6 +2238,7 @@ private struct EpisodePlayback: Identifiable {
     var nextURL: URL? = nil
     var nextTitle: String? = nil
     var queue: [EpisodeQueueItem] = []
+    var resumePositionSeconds: Double = 0
 }
 
 private enum WatchProgress {
@@ -2227,7 +2279,9 @@ struct NativePlayerView: View {
     var watchHistoryItemType: String = "movie"
     var watchHistoryItemID: String? = nil
     var watchHistoryProfileID: String? = nil
+    var initialPositionSeconds: Double = 0
     @Environment(\.dismiss) private var dismiss
+    @State private var didApplyInitialSeek = false
     @State private var player: AVPlayer?
     @State private var isBuffering = true
     @State private var isLocked = false
@@ -2361,6 +2415,14 @@ struct NativePlayerView: View {
             introEnd = UserDefaults.standard.object(forKey: introEndKey) as? Double ?? 90
             while !Task.isCancelled {
                 if let player {
+                    if !didApplyInitialSeek {
+                        let target = max(0, initialPositionSeconds)
+                        if target > 0 {
+                            player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                            currentSeconds = target
+                        }
+                        didApplyInitialSeek = true
+                    }
                     let t = player.currentTime().seconds
                     if t.isFinite { currentSeconds = max(0, t) }
                     let d = player.currentItem?.duration.seconds ?? 0
