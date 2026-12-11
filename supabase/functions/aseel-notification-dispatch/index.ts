@@ -162,8 +162,8 @@ Deno.serve(async (req) => {
     const { data: devices } = await supabase.from("aseel_push_devices")
       .select("id,provider,push_token,platform").eq("user_id", job.user_id).eq("active", true);
     if (!devices?.length) {
-      await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: "No active push devices; in-app notification remains available." }).in("id", batchIDs);
-      sent += batch.length; continue;
+      await supabase.from("aseel_notification_outbox").update({ status: "cancelled", last_error: "No active push devices; in-app notification remains available." }).in("id", batchIDs);
+      skipped += batch.length; continue;
     }
     const errors: string[] = [];
     for (const device of devices as Device[]) {
