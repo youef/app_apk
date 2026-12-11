@@ -9,6 +9,7 @@ Apply migrations in order:
 1. `20261211120000_netflix_style_release_notifications.sql`
 2. `20261211143000_aseel_notification_platform_v2.sql`
 3. `20261211150000_aseel_notification_admin_metrics.sql`
+4. `20261211153000_aseel_notification_outbox_claim.sql`
 
 The v2 trigger only creates a release notification when an item first transitions into `status='published'` and `rights_status='approved'`. It supports movies, series, channels and episodes. The unique `(user_id,dedupe_key)` index prevents duplicate fan-out for the same item. Existing notification rows are retained.
 
