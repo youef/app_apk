@@ -123,30 +123,48 @@ Deno.serve(async (req) => {
   if (queueError) return Response.json({ error: queueError.message }, { status: 500, headers: cors });
 
   let sent = 0, deferred = 0, failed = 0, skipped = 0;
+  const processedJobs = new Set<string>();
   for (const job of queue || []) {
+    if (processedJobs.has(job.id)) continue;
     const { data: prefRow } = await supabase.from("aseel_notification_preferences")
       .select("delivery_mode,push_enabled,quiet_hours_start,quiet_hours_end,timezone")
       .eq("user_id", job.user_id).maybeSingle();
     const pref: Preference = prefRow || { delivery_mode: "immediate", push_enabled: true, quiet_hours_start: null, quiet_hours_end: null, timezone: "Asia/Riyadh" };
+    const batch = pref.delivery_mode === "immediate"
+      ? [job]
+      : (queue || []).filter((candidate: { id: string; user_id: string }) => candidate.user_id === job.user_id);
+    const batchIDs = batch.map((entry: { id: string }) => entry.id);
+    batchIDs.forEach((id: string) => processedJobs.add(id));
     if (pref.delivery_mode === "off" || !pref.push_enabled) {
-      await supabase.from("aseel_notification_outbox").update({ status: "cancelled" }).eq("id", job.id);
-      skipped++; continue;
+      await supabase.from("aseel_notification_outbox").update({ status: "cancelled" }).in("id", batchIDs);
+      skipped += batch.length; continue;
     }
-    if (inQuietHours(pref) || !isDeliveryWindow(pref)) { deferred++; continue; }
+    if (inQuietHours(pref) || !isDeliveryWindow(pref)) { deferred += batch.length; continue; }
 
-    const { data: row } = await supabase.from("aseel_notifications")
-      .select("id,user_id,title,body,deep_link,poster_url,item_type,item_id").eq("id", job.notification_id).maybeSingle();
-    if (!row) {
-      await supabase.from("aseel_notification_outbox").update({ status: "cancelled" }).eq("id", job.id);
-      skipped++; continue;
+    const { data: rows } = await supabase.from("aseel_notifications")
+      .select("id,user_id,title,body,deep_link,poster_url,item_type,item_id")
+      .in("id", batch.map((entry: { notification_id: string }) => entry.notification_id));
+    const notices = rows || [];
+    if (!notices.length) {
+      await supabase.from("aseel_notification_outbox").update({ status: "cancelled" }).in("id", batchIDs);
+      skipped += batch.length; continue;
     }
+    const row: NotificationRow = pref.delivery_mode === "immediate"
+      ? notices[0] as NotificationRow
+      : {
+          id: "digest", user_id: job.user_id,
+          title: pref.delivery_mode === "weekly" ? "ملخصك الأسبوعي من العز TV" : "ملخصك اليومي من العز TV",
+          body: `لديك ${notices.length} إضافات جديدة: ${notices.slice(0, 4).map((notice: NotificationRow) => notice.title).join("، ")}`,
+          deep_link: "alezz://notifications", poster_url: notices[0].poster_url,
+          item_type: null, item_id: null,
+        };
     const { data: devices } = await supabase.from("aseel_push_devices")
       .select("id,provider,push_token,platform").eq("user_id", job.user_id).eq("active", true);
     if (!devices?.length) {
-      await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: "No active push devices; in-app notification remains available." }).eq("id", job.id);
-      sent++; continue;
+      await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: "No active push devices; in-app notification remains available." }).in("id", batchIDs);
+      sent += batch.length; continue;
     }
-    await supabase.from("aseel_notification_outbox").update({ status: "processing", locked_at: new Date().toISOString(), attempts: job.attempts + 1 }).eq("id", job.id);
+    await supabase.from("aseel_notification_outbox").update({ status: "processing", locked_at: new Date().toISOString(), attempts: job.attempts + 1 }).in("id", batchIDs);
     const errors: string[] = [];
     for (const device of devices as Device[]) {
       try {
@@ -161,16 +179,16 @@ Deno.serve(async (req) => {
       }
     }
     if (errors.length === 0) {
-      await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).eq("id", job.id);
-      sent++;
+      await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).in("id", batchIDs);
+      sent += batch.length;
     } else {
       const attempts = job.attempts + 1;
       await supabase.from("aseel_notification_outbox").update({
         status: attempts >= 8 ? "failed" : "pending",
         available_at: new Date(Date.now() + Math.min(3600, 2 ** attempts * 30) * 1000).toISOString(),
         last_error: errors.join(" | ").slice(0, 1500),
-      }).eq("id", job.id);
-      failed++;
+      }).in("id", batchIDs);
+      failed += batch.length;
     }
   }
   return Response.json({ processed: queue?.length || 0, sent, deferred, failed, skipped }, { headers: cors });
