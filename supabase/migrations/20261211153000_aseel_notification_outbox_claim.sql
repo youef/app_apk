@@ -13,8 +13,10 @@ begin
   with candidates as (
     select o.id
     from public.aseel_notification_outbox o
-    where o.status in ('pending','failed')
-      and o.available_at <= now()
+    where (
+        (o.status in ('pending','failed') and o.available_at <= now())
+        or (o.status = 'processing' and o.locked_at < now() - interval '15 minutes')
+      )
       and o.attempts < 8
     order by o.available_at, o.created_at
     limit greatest(1, least(coalesce(p_limit,100),500))
