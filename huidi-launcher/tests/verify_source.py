@@ -7,7 +7,7 @@ assert 'android.intent.category.DEFAULT' in manifest
 assert 'android.intent.category.LEANBACK_LAUNCHER' in manifest
 assert 'android:minSdkVersion="19"' in manifest
 assert 'android:required="false"' in manifest
-assert 'android.permission.INTERNET' not in manifest
+assert 'android.permission.INTERNET' in manifest  # Required for the opt-in Wi-Fi remote server\nremote = Path('huidi-launcher/src/main/java/sa/youef/huidi/launcher/HuidiRemote.java').read_text(encoding='utf-8')\nfor token in ('SecureRandom', 'token', '20 * 60 * 1000', 'ServerSocket'):\n    assert token in remote, token
 assert "minSdkVersion 19" in build
 assert "v1SigningEnabled true" in build
 for token in ("queryIntentActivities", "KEYCODE_MENU", "setOnLongClickListener", "ACTION_SETTINGS", "chooseHome", "refreshApps", "Wallpaper", "favorites"):
