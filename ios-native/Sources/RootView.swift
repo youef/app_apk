@@ -1831,11 +1831,11 @@ struct DetailView: View {
             .fullScreenCover(item: $playback) { selection in
                 NativePlayerView(url: selection.url, title: selection.title, contentID: selection.contentID,
                                  nextURL: selection.nextURL, nextTitle: selection.nextTitle, queue: selection.queue,
-                                 initialPositionSeconds: selection.resumePositionSeconds,
                                  introGroupID: item.id, watchHistorySession: session,
                                  watchHistoryItemType: historyItemType, watchHistoryItemID: item.id,
                                  watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID,
-                                  isLiveContent: historyItemType == "channel")
+                                 initialPositionSeconds: selection.resumePositionSeconds,
+                                 isLiveContent: historyItemType == "channel")
             }
         }
         .navigationViewStyle(.stack)
