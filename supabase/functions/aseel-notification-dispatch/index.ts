@@ -150,10 +150,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!serviceKey || req.headers.get("authorization") !== `Bearer ${serviceKey}`) {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  if (!serviceKey || !supabaseUrl) {
+    return new Response("Server configuration error", { status: 500, headers: cors });
+  }
+  const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const dispatchSecret = req.headers.get("x-notification-secret") || "";
+  if (!dispatchSecret) return new Response("Unauthorized", { status: 401, headers: cors });
+  const { data: authorized, error: authorizationError } = await supabase.rpc(
+    "aseel_verify_notification_dispatch_secret", { p_secret: dispatchSecret },
+  );
+  if (authorizationError || authorized !== true) {
     return new Response("Unauthorized", { status: 401, headers: cors });
   }
-  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, { auth: { persistSession: false } });
   const { data: queue, error: queueError } = await supabase.rpc("aseel_claim_notification_outbox", { p_limit: 100 });
   if (queueError) return Response.json({ error: queueError.message }, { status: 500, headers: cors });
 
@@ -206,6 +215,19 @@ Deno.serve(async (req) => {
     if (!devices?.length) {
       await supabase.from("aseel_notification_outbox").update({ status: "cancelled", last_error: "No active push devices; in-app notification remains available." }).in("id", batchIDs);
       skipped += batch.length; continue;
+    }
+    const hasFcmCredentials = Boolean(Deno.env.get("FCM_PROJECT_ID") && Deno.env.get("FCM_SERVICE_ACCOUNT_JSON"));
+    const hasApnsCredentials = Boolean(Deno.env.get("APNS_TEAM_ID") && Deno.env.get("APNS_KEY_ID") && Deno.env.get("APNS_BUNDLE_ID") && Deno.env.get("APNS_PRIVATE_KEY"));
+    const missingProviderCredentials = (devices as Device[]).some(device =>
+      device.provider === "fcm" ? !hasFcmCredentials : !hasApnsCredentials
+    );
+    if (missingProviderCredentials) {
+      await supabase.from("aseel_notification_outbox").update({
+        status: "pending", locked_at: null, attempts: Math.max(0, job.attempts - 1),
+        available_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+        last_error: "Waiting for the registered push provider credentials.",
+      }).in("id", batchIDs);
+      deferred += batch.length; continue;
     }
     const errors: string[] = [];
     for (const device of devices as Device[]) {
