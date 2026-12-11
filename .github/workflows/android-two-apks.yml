@@ -1,0 +1,56 @@
+name: Build HUIDI Launcher and AlEzz TV APKs
+on:
+  push:
+    branches: [ios-native-swiftui-v1]
+    paths:
+      - 'huidi-launcher/**'
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - '.github/workflows/android-two-apks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-two-apks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-33 build-tools;33.0.2
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '7.6'
+      - name: Build both installable debug APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p huidi-launcher clean assembleDebug --no-daemon
+          gradle clean :app:assembleDebug --no-daemon
+          mkdir -p dist
+          cp huidi-launcher/build/outputs/apk/debug/huidi-launcher-debug.apk dist/HUIDI-Launcher.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AlEzz-TV.apk
+          test -s dist/HUIDI-Launcher.apk
+          test -s dist/AlEzz-TV.apk
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          "$SDK/build-tools/33.0.2/aapt" dump badging dist/HUIDI-Launcher.apk > dist/huidi-badging.txt
+          "$SDK/build-tools/33.0.2/aapt" dump badging dist/AlEzz-TV.apk > dist/alezz-badging.txt
+          grep -q "sa.youef.huidi.launcher" dist/huidi-badging.txt
+          grep -q "sdkVersion:'19'" dist/huidi-badging.txt
+          grep -q "sdkVersion:'19'" dist/alezz-badging.txt
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HUIDI-and-AlEzz-Android-APKs-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
