@@ -36,6 +36,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '7.6'
+      - name: Prepare AlEzz brand asset required by launcher resources
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/drawable-nodpi
+          cp web/alizz-tv-transparent.png app/src/main/res/drawable-nodpi/alizz_brand.png
       - name: Build both installable debug APKs
         shell: bash
         run: |
