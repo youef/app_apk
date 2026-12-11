@@ -157,7 +157,8 @@ begin
     into v_category,v_poster,v_backdrop,v_year,v_series_title
     from public.aseel_seasons sea
     join public.aseel_series s on s.id=sea.series_id
-    where sea.id=(v_row->>'season_id')::uuid;
+    where sea.id=(v_row->>'season_id')::uuid
+      and s.status='published' and s.rights_status='approved';
     v_body := case when v_series_title is not null
       then 'حلقة جديدة من مسلسل ' || v_series_title || ' متاحة الآن.'
       else 'حلقة جديدة متاحة الآن. تابع مشاهدة المسلسل في العز TV.' end;
