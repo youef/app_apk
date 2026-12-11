@@ -2192,7 +2192,7 @@ struct ViewerNotificationsView: View {
                     Text("الإشعارات").font(.headline.weight(.bold)).foregroundColor(Cinema.primaryText)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("إغلاق") { dismiss() }.foregroundColor(.white)
+                    Button("إغلاق") { dismiss() }.foregroundColor(Cinema.primaryText)
                 }
             }
             .environment(\.layoutDirection, .rightToLeft)
@@ -2223,7 +2223,7 @@ struct ViewerNotificationsView: View {
                 }
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("مركز التنبيهات")
-                        .font(.system(size: 25, weight: .black)).foregroundColor(.white)
+                        .font(.system(size: 25, weight: .black)).foregroundColor(Cinema.primaryText)
                     Text(unreadCount == 0 ? "أنت على اطلاع بكل جديد" : "لديك \(unreadCount) إشعار غير مقروء")
                         .font(.system(size: 13, weight: .medium)).foregroundColor(Cinema.muted)
                 }
@@ -2257,7 +2257,7 @@ struct ViewerNotificationsView: View {
             .font(.system(size: 12, weight: .bold))
             .foregroundColor(filter == value ? .white : Cinema.muted)
             .padding(.horizontal, 13).frame(height: 37)
-            .background(filter == value ? accent : Color.white.opacity(0.07), in: Capsule())
+            .background(filter == value ? accent : Cinema.panel, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -2399,8 +2399,8 @@ struct ViewerNotificationsView: View {
     private func emptyState(icon: String, title: String, message: String, action: (() -> Void)? = nil) -> some View {
         VStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 35)).foregroundColor(Cinema.muted)
-            Text(title).font(.headline).foregroundColor(.white)
-            Text(message).font(.subheadline).foregroundColor(.white.opacity(0.55)).multilineTextAlignment(.center)
+            Text(title).font(.headline).foregroundColor(Cinema.primaryText)
+            Text(message).font(.subheadline).foregroundColor(Cinema.muted).multilineTextAlignment(.center)
             if let action {
                 Button(action: action) {
                     Label("إعادة المحاولة", systemImage: "arrow.clockwise")
