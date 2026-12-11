@@ -48,8 +48,11 @@ jobs:
           gradle -p huidi-launcher clean assembleDebug --no-daemon
           gradle clean :app:assembleDebug --no-daemon
           mkdir -p dist
-          cp huidi-launcher/build/outputs/apk/debug/huidi-launcher-debug.apk dist/HUIDI-Launcher.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AlEzz-TV.apk
+          LAUNCHER_APK="$(find huidi-launcher/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          ALEZZ_APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$LAUNCHER_APK" && test -n "$ALEZZ_APK"
+          cp "$LAUNCHER_APK" dist/HUIDI-Launcher.apk
+          cp "$ALEZZ_APK" dist/AlEzz-TV.apk
           test -s dist/HUIDI-Launcher.apk
           test -s dist/AlEzz-TV.apk
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
