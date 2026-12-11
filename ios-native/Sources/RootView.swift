@@ -3,7 +3,7 @@ import AVKit
 import Kingfisher
 import UIKit
 
-private enum Cinema {
+enum Cinema {
     private static func adaptive(dark: UIColor, light: UIColor) -> Color {
         Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark ? dark : light
@@ -222,7 +222,22 @@ struct RootView: View {
         .sheet(isPresented: $showWatchParty, onDismiss: { pendingWatchInviteCode = nil }) {
             WatchPartyHubView(session: session, items: allItems, episodes: catalog.episodes, seasons: catalog.seasons, seriesIDs: Set(catalog.series.map(\.id)), channelIDs: Set(catalog.channels.map(\.id)), initialInviteCode: pendingWatchInviteCode)
         }
-        .sheet(isPresented: $showNotifications) { ViewerNotificationsView(session: session) }
+        .sheet(isPresented: $showNotifications) {
+            ViewerNotificationsView(
+                session: session,
+                items: allItems,
+                episodes: catalog.episodes,
+                seasons: catalog.seasons,
+                onOpenContent: { item in
+                    showNotifications = false
+                    if item.isChannel, item.playableURL != nil {
+                        livePlayback = LivePlaybackSelection(item: item)
+                    } else {
+                        selectedItem = item
+                    }
+                }
+            )
+        }
     }
 
     private var mainScreen: some View {
@@ -324,7 +339,8 @@ struct RootView: View {
     }
 
     private var homePage: some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: 26) {
+            homeQuickLinks
             if let item = featured { hero(item) }
             if !continueWatchingItems.isEmpty { horizontalShelf("أكمل المشاهدة", subtitle: "تابع الأعمال التي بدأت بمشاهدتها", items: continueWatchingItems) }
             if !profileRecommendations.isEmpty { horizontalShelf("مقترحات ملفك", subtitle: "اقتراحات مبنية على اهتمامات هذا الملف", items: profileRecommendations) }
@@ -340,6 +356,39 @@ struct RootView: View {
             if !catalog.channels.isEmpty { channelStrip }
             if allItems.isEmpty && !catalog.isLoading { emptyState(icon: "sparkles.tv", title: "مكتبتك بانتظارك", message: "اسحب للأسفل لتحديث المحتوى.") }
         }
+    }
+
+    private var homeQuickLinks: some View {
+        HStack(spacing: 9) {
+            homeShortcut("أفلام", icon: "film.fill", tab: 1)
+            homeShortcut("مسلسلات", icon: "play.rectangle.fill", tab: 2)
+            homeShortcut("مباشر", icon: "dot.radiowaves.left.and.right", tab: 3)
+            homeShortcut("قائمتي", icon: "bookmark.fill", tab: 4)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func homeShortcut(_ title: String, icon: String, tab: Int) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.22)) { selectedTab = tab }
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Cinema.gold)
+                    .frame(width: 42, height: 42)
+                    .background(Cinema.gold.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Cinema.primaryText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
+        }
+        .buttonStyle(AlezzPressStyle())
     }
 
     private func hero(_ item: CatalogItem) -> some View {
@@ -389,7 +438,7 @@ struct RootView: View {
             }
             .padding(22)
         }
-        .frame(height: 410)
+        .frame(height: min(max(UIScreen.main.bounds.width * 1.02, 350), 440))
         .background(Cinema.surface)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(.white.opacity(0.10), lineWidth: 1))
@@ -789,7 +838,7 @@ struct RootView: View {
             if favoriteItems.isEmpty {
                 emptyState(icon: "bookmark", title: "قائمتك فارغة", message: "أضف الأفلام والمسلسلات والقنوات إلى قائمتك لتجدها هنا.")
             } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 22) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145, maximum: 220), spacing: 14)], spacing: 22) {
                     ForEach(favoriteItems) { item in
                         Button { selectedItem = item } label: { posterCard(item, width: cardWidth) }
                             .buttonStyle(AlezzPressStyle())
@@ -818,7 +867,7 @@ struct RootView: View {
             if filtered(allItems).isEmpty {
                 emptyState(icon: "magnifyingglass", title: searchText.isEmpty ? "ابدأ البحث" : "لم نجد نتائج", message: searchText.isEmpty ? "اكتب اسم عمل لتظهر النتائج هنا." : "جرّب كلمة أخرى أو اسماً أقصر.")
             } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 22) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145, maximum: 220), spacing: 14)], spacing: 22) {
                     ForEach(filtered(allItems)) { item in
                         Button { selectedItem = item } label: {
                             if item.isChannel { channelCard(item) } else { posterCard(item, width: cardWidth) }
@@ -1100,7 +1149,7 @@ private struct LiveTVView: View {
                 .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 22))
                 .padding(.horizontal, 18)
             } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145, maximum: 220), spacing: 12)], spacing: 12) {
                     ForEach(filteredChannels) { item in channelCard(item) }
                 }
                 .padding(.horizontal, 18)
@@ -2418,7 +2467,7 @@ struct NativePlayerView: View {
                     if !didApplyInitialSeek {
                         let target = max(0, initialPositionSeconds)
                         if target > 0 {
-                            player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                            await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
                             currentSeconds = target
                         }
                         didApplyInitialSeek = true
