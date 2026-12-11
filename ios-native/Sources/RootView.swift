@@ -110,6 +110,7 @@ struct RootView: View {
     @StateObject private var updater = AutoUpdateService()
     @State private var selectedTab = 0
     @State private var selectedItem: CatalogItem?
+    @State private var livePlayback: LivePlaybackSelection?
     @State private var searchText = ""
     @State private var showSettings = false
     @State private var showProfile = false
@@ -231,7 +232,13 @@ struct RootView: View {
                         case 0: homePage
                         case 1: catalogPage(title: "الأفلام", subtitle: "حكايات تستحق أن تعيشها", items: filtered(catalog.movies), kind: .poster)
                         case 2: catalogPage(title: "المسلسلات", subtitle: "مواسمك وحلقاتك في مكان واحد", items: filtered(catalog.series), kind: .poster)
-                        case 3: catalogPage(title: "البث المباشر", subtitle: "قنواتك المفضلة، مباشرة", items: filtered(catalog.channels), kind: .channel)
+                        case 3:
+                            LiveTVView(
+                                channels: catalog.channels.sorted { ($0.display_order ?? Int.max) < ($1.display_order ?? Int.max) },
+                                favorites: favorites,
+                                onToggleFavorite: { toggleFavorite($0) },
+                                onPlay: { livePlayback = LivePlaybackSelection(item: $0) }
+                            )
                         case 6: morePage
                         default: favoritesPage
                         }
@@ -266,6 +273,20 @@ struct RootView: View {
                                            set: { setFavorite(item.id, enabled: $0) }),
                        toggleFavorite: { toggleFavorite(item.id) },
                        onPlaybackStarted: { _ in recordContinueWatching(item.id) })
+        }
+        .fullScreenCover(item: $livePlayback) { selection in
+            NativePlayerView(
+                url: selection.item.playableURL!,
+                title: selection.item.title,
+                contentID: selection.item.id,
+                nextURL: nil,
+                nextTitle: nil,
+                watchHistorySession: session,
+                watchHistoryItemType: "channel",
+                watchHistoryItemID: selection.item.id,
+                watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID,
+                isLiveContent: true
+            )
         }
     }
 
