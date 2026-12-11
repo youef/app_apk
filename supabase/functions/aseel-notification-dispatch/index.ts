@@ -117,9 +117,7 @@ Deno.serve(async (req) => {
     return new Response("Unauthorized", { status: 401, headers: cors });
   }
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, { auth: { persistSession: false } });
-  const { data: queue, error: queueError } = await supabase.from("aseel_notification_outbox")
-    .select("id,notification_id,user_id,attempts").in("status", ["pending", "failed"])
-    .lte("available_at", new Date().toISOString()).lt("attempts", 8).order("created_at").limit(100);
+  const { data: queue, error: queueError } = await supabase.rpc("aseel_claim_notification_outbox", { p_limit: 100 });
   if (queueError) return Response.json({ error: queueError.message }, { status: 500, headers: cors });
 
   let sent = 0, deferred = 0, failed = 0, skipped = 0;
@@ -139,7 +137,10 @@ Deno.serve(async (req) => {
       await supabase.from("aseel_notification_outbox").update({ status: "cancelled" }).in("id", batchIDs);
       skipped += batch.length; continue;
     }
-    if (inQuietHours(pref) || !isDeliveryWindow(pref)) { deferred += batch.length; continue; }
+    if (inQuietHours(pref) || !isDeliveryWindow(pref)) {
+      await supabase.from("aseel_notification_outbox").update({ status: "pending", locked_at: null }).in("id", batchIDs);
+      deferred += batch.length; continue;
+    }
 
     const { data: rows } = await supabase.from("aseel_notifications")
       .select("id,user_id,title,body,deep_link,poster_url,item_type,item_id")
@@ -164,7 +165,6 @@ Deno.serve(async (req) => {
       await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: "No active push devices; in-app notification remains available." }).in("id", batchIDs);
       sent += batch.length; continue;
     }
-    await supabase.from("aseel_notification_outbox").update({ status: "processing", locked_at: new Date().toISOString(), attempts: job.attempts + 1 }).in("id", batchIDs);
     const errors: string[] = [];
     for (const device of devices as Device[]) {
       try {
@@ -182,7 +182,7 @@ Deno.serve(async (req) => {
       await supabase.from("aseel_notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).in("id", batchIDs);
       sent += batch.length;
     } else {
-      const attempts = job.attempts + 1;
+      const attempts = job.attempts;
       await supabase.from("aseel_notification_outbox").update({
         status: attempts >= 8 ? "failed" : "pending",
         available_at: new Date(Date.now() + Math.min(3600, 2 ** attempts * 30) * 1000).toISOString(),
