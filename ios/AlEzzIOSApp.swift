@@ -197,9 +197,15 @@ final class CinemaContainerController: UIViewController, WKNavigationDelegate, W
 
     private func openHome() {
         errorPanel.isHidden = true
-        browser.load(URLRequest(url: EzzIOS.home,
-                                cachePolicy: .useProtocolCachePolicy,
-                                timeoutInterval: 30))
+        // Always revalidate the live web app when the native shell opens.
+        // This fetches newly deployed UI/profile files without replacing the IPA,
+        // while WKWebsiteDataStore.default() keeps the user's login session.
+        var request = URLRequest(url: EzzIOS.home,
+                                 cachePolicy: .reloadIgnoringLocalCacheData,
+                                 timeoutInterval: 30)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        browser.load(request)
     }
 
     @objc private func reloadPage() {
