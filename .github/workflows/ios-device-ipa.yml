@@ -1,27 +1,34 @@
-name: Al Ezz TV - iPhone device IPA package
+name: Al Ezz TV - iPhone device IPA
+
 on:
   push:
-    branches: [main]
+    branches: [main, feature/netflix-style-new-release-notifications]
     paths:
       - '.github/workflows/ios-device-ipa.yml'
       - 'ios/**'
+      - 'web/**'
+      - 'app/**'
+      - 'supabase/**'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: al-ezz-ios-device-ipa-package
+  group: al-ezz-ios-device-ipa-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-ipa:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-      - name: Checkout
+      - name: Checkout complete application source
         uses: actions/checkout@v4
-      - name: Validate native source and assets
+        with:
+          fetch-depth: 0
+
+      - name: Validate native source and app assets
         shell: bash
         run: |
           set -euo pipefail
@@ -29,7 +36,8 @@ jobs:
           plutil -lint ios/Info.plist
           bash ios/generate-app-icons.sh
           test -s ios/Assets.xcassets/AppIcon.appiconset/AppIcon-180.png
-      - name: Compile actual iPhoneOS arm64 executable (not simulator)
+
+      - name: Compile physical iPhone arm64 app
         shell: bash
         run: |
           set -euo pipefail
@@ -42,59 +50,105 @@ jobs:
           plutil -replace CFBundleSupportedPlatforms -json '["iPhoneOS"]' dist/Payload/AseelTV.app/Info.plist
           lipo -archs dist/Payload/AseelTV.app/AseelTV | grep -qw arm64
           xcrun vtool -show-build dist/Payload/AseelTV.app/AseelTV
-          # Ad hoc code signature only for integrity. Not Apple-issued distribution.
-          codesign --force --sign - dist/Payload/AseelTV.app
-          codesign --verify dist/Payload/AseelTV.app
-      - name: Package iPhone IPA
+
+      - name: Sign with Apple distribution credentials when configured
+        id: signing
         shell: bash
+        env:
+          IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: |
           set -euo pipefail
-          (
-            cd dist
-            zip -qry al-ezz-tv-iphone-v4-unsigned.ipa Payload
-          )
-          unzip -t dist/al-ezz-tv-iphone-v4-unsigned.ipa | tail -1
-          unzip -Z1 dist/al-ezz-tv-iphone-v4-unsigned.ipa | grep -q '^Payload/AseelTV.app/AseelTV$'
-          shasum -a 256 dist/al-ezz-tv-iphone-v4-unsigned.ipa \
-            > dist/al-ezz-tv-iphone-v4-unsigned.sha256
-          cat > dist/README-IPA.txt <<'NOTE'
-          Al Ezz TV — Red Glass Cinema V4 iPhoneOS arm64 IPA (iOS 15+).
-          Built for physical iPhone architecture, NOT an iOS simulator build.
-          IMPORTANT: this IPA is ONLY ad-hoc code-signed, without an Apple
-          provisioning profile/certificate. It CANNOT be installed directly on
-          a regular iPhone. It must be re-signed with an authorized iOS
-          development/distribution certificate and matching provisioning profile.
-          iPhone users can use the PWA immediately:
-          https://app-apk-oquy.onrender.com/web/
-          Safari > Share > Add to Home Screen.
-          Source: https://github.com/youef/app_apk/tree/main/ios
-          NOTE
-      - name: Upload unsigned IPA with instructions
+          app="dist/Payload/AseelTV.app"
+          if [[ -z "$IOS_CERTIFICATE_P12_BASE64" && -z "$IOS_CERTIFICATE_PASSWORD" && -z "$IOS_PROVISIONING_PROFILE_BASE64" ]]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            codesign --force --sign - "$app"
+            codesign --verify --deep --strict "$app"
+            echo "Apple signing secrets are not configured; produced an unsigned-for-device IPA."
+            exit 0
+          fi
+          if [[ -z "$IOS_CERTIFICATE_P12_BASE64" || -z "$IOS_CERTIFICATE_PASSWORD" || -z "$IOS_PROVISIONING_PROFILE_BASE64" ]]; then
+            echo "Incomplete iOS signing secrets. Configure all three certificate/profile secrets." >&2
+            exit 1
+          fi
+
+          keychain="$RUNNER_TEMP/al-ezz-signing.keychain-db"
+          profile="$RUNNER_TEMP/al-ezz.mobileprovision"
+          profile_plist="$RUNNER_TEMP/al-ezz-profile.plist"
+          cert="$RUNNER_TEMP/al-ezz-cert.p12"
+          entitlements="$RUNNER_TEMP/al-ezz-entitlements.plist"
+          printf '%s' "$IOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$cert"
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profile"
+          security create-keychain -p "$RUNNER_TEMP/keychain-pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$RUNNER_TEMP/keychain-pass" "$keychain"
+          security import "$cert" -P "$IOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$RUNNER_TEMP/keychain-pass" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security cms -D -i "$profile" > "$profile_plist"
+
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          profile_app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$profile_plist")
+          profile_team=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$profile_plist")
+          expected_app_id="$profile_team.$bundle_id"
+          if [[ "$profile_app_id" != "$expected_app_id" && "$profile_app_id" != "$profile_team."*".*" ]]; then
+            echo "Provisioning profile does not match bundle identifier $bundle_id." >&2
+            exit 1
+          fi
+          if [[ -n "$IOS_TEAM_ID" && "$profile_team" != "$IOS_TEAM_ID" ]]; then
+            echo "Provisioning profile Team ID does not match IOS_TEAM_ID." >&2
+            exit 1
+          fi
+          cp "$profile" "$app/embedded.mobileprovision"
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$profile_plist" > "$entitlements"
+
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk -F '\"' '/Apple Distribution:|iPhone Distribution:/ {print $2; exit}')"
+          if [[ -z "$identity" ]]; then
+            echo "No Apple Distribution identity found in the supplied P12." >&2
+            exit 1
+          fi
+          codesign --force --sign "$identity" --keychain "$keychain" --entitlements "$entitlements" --timestamp "$app"
+          codesign --verify --deep --strict "$app"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "Apple distribution signature and provisioning profile applied."
+
+      - name: Package and verify IPA
+        shell: bash
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          if [[ "$SIGNED" == "true" ]]; then
+            name="al-ezz-tv-iphone-signed.ipa"
+            label="SIGNED — Apple provisioning profile embedded"
+          else
+            name="al-ezz-tv-iphone-unsigned.ipa"
+            label="UNSIGNED — requires Apple signing before device installation"
+          fi
+          (cd dist && zip -qry "$name" Payload)
+          unzip -t "dist/$name" | tail -1
+          unzip -Z1 "dist/$name" | grep -q '^Payload/AseelTV.app/AseelTV$'
+          shasum -a 256 "dist/$name" > "dist/$name.sha256"
+          {
+            echo "Al Ezz TV — physical iPhone IPA"
+            echo "Minimum iOS: 15.0"
+            echo "Architecture: arm64 (iPhoneOS, not Simulator)"
+            echo "Signing: $label"
+            echo "Bundle ID: sa.aseel.tv.ios"
+            echo "Source ref: $GITHUB_REF"
+            echo "Commit: $GITHUB_SHA"
+            echo "For unsigned output, install only after signing with a valid Apple certificate and matching provisioning profile."
+          } > dist/README-IPA.txt
+
+      - name: Upload IPA and verification files
         uses: actions/upload-artifact@v4
         with:
-          name: al-ezz-tv-ios-device-unsigned-ipa
+          name: al-ezz-tv-ios-ipa-${{ github.run_number }}
           path: |
-            dist/al-ezz-tv-iphone-v4-unsigned.ipa
-            dist/al-ezz-tv-iphone-v4-unsigned.sha256
+            dist/*.ipa
+            dist/*.sha256
             dist/README-IPA.txt
           retention-days: 30
           if-no-files-found: error
-      - name: Publish direct IPA download on GitHub
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p downloads
-          cp dist/al-ezz-tv-iphone-v4-unsigned.ipa downloads/al-ezz-tv-iphone-v4-unsigned.ipa
-          cp dist/al-ezz-tv-iphone-v4-unsigned.sha256 downloads/al-ezz-tv-iphone-v4-unsigned.sha256
-          cp dist/README-IPA.txt downloads/README-IPHONE-IPA.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f downloads/al-ezz-tv-iphone-v4-unsigned.ipa
-          git add -f downloads/al-ezz-tv-iphone-v4-unsigned.sha256
-          git add -f downloads/README-IPHONE-IPA.txt
-          if git diff --cached --quiet; then
-            echo "Already published"
-          else
-            git commit -m "release(ios): publish unsigned physical iPhone IPA for Apple re-signing"
-            git push origin HEAD:main
-          fi
