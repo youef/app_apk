@@ -1720,7 +1720,7 @@ struct ProfileView: View {
         let days = Calendar.current.dateComponents([.day], from: Date(), to: expiry).day ?? 0
         if days < 0 { return "انتهت الصلاحية" }
         if days == 0 { return "ينتهي اليوم" }
-        return "متبقي \(days) يوم"
+        return "متبقي \(alezzArabicNumber(days)) يوم"
     }
 
     private func sectionHeading(_ title: String, subtitle: String) -> some View {
