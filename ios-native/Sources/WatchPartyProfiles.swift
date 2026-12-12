@@ -2057,7 +2057,7 @@ if canControlPlayback {
         precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let date = precise.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
         guard let date else { return "" }
-        return DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short)
+        return alezzArabicDate(date, withTime: true)
     }
     private func leaveRoom() async {
         guard !busy else { return }
@@ -2392,7 +2392,7 @@ struct ViewerNotificationsView: View {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let date = formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
         guard let date else { return value }
-        return DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
+        return alezzArabicDate(date, withTime: true)
     }
 
     private func emptyState(icon: String, title: String, message: String, action: (() -> Void)? = nil) -> some View {
