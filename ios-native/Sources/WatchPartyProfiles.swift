@@ -2745,7 +2745,7 @@ struct ViewerWatchHistoryView: View {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let date = formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
         guard let date else { return value }
-        return DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
+        return alezzArabicDate(date, withTime: true)
     }
 
     private func timeText(_ milliseconds: Int64) -> String {
