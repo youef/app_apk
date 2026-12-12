@@ -3,7 +3,7 @@ import AVKit
 import Kingfisher
 import UIKit
 
-private func alezzArabicDate(_ date: Date, withTime: Bool = false) -> String {
+func alezzArabicDate(_ date: Date, withTime: Bool = false) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "ar-SA")
     formatter.calendar = Calendar(identifier: .gregorian)
@@ -13,7 +13,7 @@ private func alezzArabicDate(_ date: Date, withTime: Bool = false) -> String {
     return formatter.string(from: date)
 }
 
-private func alezzArabicNumber(_ value: Int) -> String {
+func alezzArabicNumber(_ value: Int) -> String {
     let formatter = NumberFormatter()
     formatter.locale = Locale(identifier: "ar-SA")
     formatter.numberStyle = .decimal
