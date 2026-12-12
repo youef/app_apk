@@ -62,6 +62,10 @@ private struct AlezzGlassModifier: ViewModifier {
 }
 private extension View {
     func alezzGlass(radius: CGFloat = 22) -> some View { modifier(AlezzGlassModifier(radius: radius)) }
+    func alezzContentWidth(_ maxWidth: CGFloat = 760) -> some View {
+        frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity)
+    }
 }
 private struct AlezzBrandMark: View {
     var size: CGFloat = 48
@@ -982,6 +986,7 @@ private struct LiveTVView: View {
                 categoryRail
                 channelSection
             }
+            .alezzContentWidth(820)
             .padding(.top, 10)
             .padding(.bottom, 30)
         }
@@ -1410,6 +1415,7 @@ struct SettingsView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 14)
                 .padding(.bottom, 28)
+                .alezzContentWidth(760)
             }
             .background(Cinema.bg.ignoresSafeArea())
             .navigationTitle("الإعدادات")
@@ -1641,6 +1647,7 @@ struct ProfileView: View {
                 }
                 .padding(18)
                 .padding(.bottom, 24)
+                .alezzContentWidth(760)
             }
             .background(Cinema.bg.ignoresSafeArea())
             .navigationTitle("حسابي")
@@ -1844,6 +1851,7 @@ struct DetailView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 34)
+                    .alezzContentWidth(820)
                 }
             }
             .background(Cinema.bg.ignoresSafeArea())
@@ -3012,6 +3020,7 @@ struct DownloadsLibraryView: View {
                 }
                 .padding(.top, 20)
                 .padding(.bottom, 30)
+                .alezzContentWidth(760)
             }
             .background(Cinema.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
