@@ -3,6 +3,24 @@ import AVKit
 import Kingfisher
 import UIKit
 
+private func alezzArabicDate(_ date: Date, withTime: Bool = false) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "ar-SA")
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.timeZone = .current
+    formatter.dateStyle = .medium
+    formatter.timeStyle = withTime ? .short : .none
+    return formatter.string(from: date)
+}
+
+private func alezzArabicNumber(_ value: Int) -> String {
+    let formatter = NumberFormatter()
+    formatter.locale = Locale(identifier: "ar-SA")
+    formatter.numberStyle = .decimal
+    formatter.maximumFractionDigits = 0
+    return formatter.string(from: NSNumber(value: value)) ?? String(value)
+}
+
 enum Cinema {
     private static func adaptive(dark: UIColor, light: UIColor) -> Color {
         Color(uiColor: UIColor { traits in
@@ -784,7 +802,7 @@ struct RootView: View {
     private func subscriptionWhatsAppMessage(purpose: String) -> String {
         let accountNumber = session.accountOverview?.username ?? session.username
         let expiry = session.accountOverview?.expiresAt.map {
-            DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .none)
+            alezzArabicDate($0)
         } ?? "غير متوفر"
         let number = accountNumber.isEmpty ? "غير متوفر" : accountNumber
         return "مرحباً، أود \(purpose) في العز TV.\nرقم الاشتراك: \(number)\nتاريخ انتهاء الاشتراك: \(expiry)\n\nسأكمل بقية التفاصيل هنا."
@@ -2980,9 +2998,9 @@ struct DownloadsLibraryView: View {
                                                 Text("الحجم: \(ByteCountFormatter.string(fromByteCount: fileBytes, countStyle: .file))")
                                                     .font(.caption2).foregroundStyle(Cinema.muted)
                                             }
-                                            Text("ينتهي في \(DateFormatter.localizedString(from: entry.expiresAt, dateStyle: .medium, timeStyle: .none))")
+                                            Text("ينتهي في \(alezzArabicDate(entry.expiresAt))")
                                                 .font(.caption2).foregroundStyle(Cinema.muted)
-                                            Text("متبقي \(max(0, Calendar.current.dateComponents([.day], from: Date(), to: entry.expiresAt).day ?? 0)) يوم")
+                                            Text("متبقي \(alezzArabicNumber(max(0, Calendar.current.dateComponents([.day], from: Date(), to: entry.expiresAt).day ?? 0))) يوم")
                                                 .font(.caption2.weight(.bold)).foregroundStyle(Cinema.gold)
                                         }
                                         Spacer(minLength: 0)
