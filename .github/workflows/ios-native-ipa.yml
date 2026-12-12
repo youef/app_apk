@@ -100,17 +100,21 @@ jobs:
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
             build
 
-      - name: Package unsigned IPA
+      - name: Package and validate IPA structure
         working-directory: ios-native
         run: |
+          set -euo pipefail
           APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -type d -name "*.app" -print -quit)
           test -n "$APP_PATH"
           echo "Packaging $APP_PATH"
+          rm -rf Payload AlEzzTV-unsigned.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload AlEzzTV-unsigned.ipa
+          # IPA must have Payload/<App>.app at the archive root.
+          /usr/bin/ditto -c -k --sequesterRsrc Payload AlEzzTV-unsigned.ipa
           unzip -t AlEzzTV-unsigned.ipa
-          test -f Payload/*.app/Info.plist
+          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\.app/Info\.plist$'
+          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\.app/[^/]+$' | head -n 1
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
