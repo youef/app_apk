@@ -2499,7 +2499,7 @@ struct ViewerWatchHistoryView: View {
     @State private var isDeleting = false
     @Environment(\.dismiss) private var dismiss
 
-    private let accent = Color(red: 0.91, green: 0.08, blue: 0.12)
+    private let accent = Cinema.red
 
     private var visibleRows: [WatchHistoryRecord] {
         rows.filter { row in
@@ -2513,7 +2513,7 @@ struct ViewerWatchHistoryView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(red: 0.035, green: 0.035, blue: 0.045).ignoresSafeArea()
+                Cinema.bg.ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .trailing, spacing: 20) {
                         header
