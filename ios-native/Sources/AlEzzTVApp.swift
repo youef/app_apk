@@ -15,6 +15,7 @@ struct AlEzzTVApp: App {
                     .environmentObject(session)
                     .environmentObject(catalog)
                     .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.locale, Locale(identifier: "ar-SA"))
                 if showSplash {
                     ZStack {
                         LinearGradient(colors: [Color(red: 0.025, green: 0.028, blue: 0.038), Color(red: 0.10, green: 0.015, blue: 0.035)], startPoint: .topLeading, endPoint: .bottomTrailing)
