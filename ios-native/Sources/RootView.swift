@@ -1790,13 +1790,7 @@ struct ProfileView: View {
 
     private func dateText(_ date: Date?, withTime: Bool) -> String {
         guard let date else { return "غير متوفر" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ar")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = .current
-        formatter.dateStyle = .medium
-        formatter.timeStyle = withTime ? .short : .none
-        return formatter.string(from: date)
+        return alezzArabicDate(date, withTime: withTime)
     }
 }
 
