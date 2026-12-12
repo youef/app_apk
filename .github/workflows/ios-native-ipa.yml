@@ -110,11 +110,11 @@ jobs:
           rm -rf Payload AlEzzTV-unsigned.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          # IPA must have Payload/<App>.app at the archive root.
-          /usr/bin/ditto -c -k --sequesterRsrc Payload AlEzzTV-unsigned.ipa
+          # --keepParent preserves the required Payload/ directory at the IPA archive root.
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload AlEzzTV-unsigned.ipa
           unzip -t AlEzzTV-unsigned.ipa
-          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\.app/Info\.plist$'
-          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\.app/[^/]+$' | head -n 1
+          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\\.app/Info\\.plist$'
+          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\\.app/[^/]+$' | head -n 1
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
