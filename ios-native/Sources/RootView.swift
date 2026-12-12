@@ -193,6 +193,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.28), value: darkMode)
         .tint(Cinema.red)
         .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.locale, Locale(identifier: "ar-SA"))
         .onChange(of: scenePhase) { phase in
             guard phase == .active, session.isSignedIn else { return }
             Task { await catalog.refreshIfStale(using: session, minimumInterval: 20) }
@@ -345,7 +346,6 @@ struct RootView: View {
 
     private var homePage: some View {
         VStack(alignment: .leading, spacing: 26) {
-            homeQuickLinks
             if let item = featured { hero(item) }
             if !continueWatchingItems.isEmpty { horizontalShelf("أكمل المشاهدة", subtitle: "تابع الأعمال التي بدأت بمشاهدتها", items: continueWatchingItems) }
             if !profileRecommendations.isEmpty { horizontalShelf("مقترحات ملفك", subtitle: "اقتراحات مبنية على اهتمامات هذا الملف", items: profileRecommendations) }
@@ -361,39 +361,6 @@ struct RootView: View {
             if !catalog.channels.isEmpty { channelStrip }
             if allItems.isEmpty && !catalog.isLoading { emptyState(icon: "sparkles.tv", title: "مكتبتك بانتظارك", message: "اسحب للأسفل لتحديث المحتوى.") }
         }
-    }
-
-    private var homeQuickLinks: some View {
-        HStack(spacing: 9) {
-            homeShortcut("أفلام", icon: "film.fill", tab: 1)
-            homeShortcut("مسلسلات", icon: "play.rectangle.fill", tab: 2)
-            homeShortcut("مباشر", icon: "dot.radiowaves.left.and.right", tab: 3)
-            homeShortcut("قائمتي", icon: "bookmark.fill", tab: 4)
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private func homeShortcut(_ title: String, icon: String, tab: Int) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.22)) { selectedTab = tab }
-        } label: {
-            VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Cinema.gold)
-                    .frame(width: 42, height: 42)
-                    .background(Cinema.gold.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                Text(title)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Cinema.primaryText)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
-        }
-        .buttonStyle(AlezzPressStyle())
     }
 
     private func hero(_ item: CatalogItem) -> some View {
@@ -1497,7 +1464,7 @@ struct SettingsView: View {
     private var settingsFooter: some View {
         VStack(spacing: 8) {
             Image("AlEzzLogo").resizable().scaledToFit().frame(width: 66, height: 48)
-            Text("AL EZZ • ENTERTAINMENT")
+            Text("العز • عالم الترفيه")
                 .font(.system(size: 8, weight: .heavy)).tracking(2.2).foregroundStyle(Cinema.gold)
             Text("صُمم لعشاق الترفيه").font(.caption2).foregroundStyle(Cinema.muted)
             Text("العز TV  •  \(updater.currentVersion)")
@@ -1926,7 +1893,7 @@ struct DetailView: View {
                     Label("بث مباشر", systemImage: "dot.radiowaves.left.and.right")
                         .font(.caption.bold()).foregroundStyle(Cinema.red)
                 } else {
-                    Text("AL EZZ ORIGINAL SELECTION")
+                    Text("اختيارات العز الأصلية")
                         .font(.system(size: 8, weight: .black)).tracking(2.4).foregroundStyle(Cinema.gold)
                 }
                 Text(item.title).font(.system(size: 31, weight: .black, design: .rounded))
