@@ -840,6 +840,7 @@ struct RootView: View {
                 }.padding(.horizontal, 18)
             }
         }
+        .alezzContentWidth(900)
     }
 
     private var favoriteItems: [CatalogItem] { allItems.filter { favorites.contains($0.id) } }
@@ -870,6 +871,7 @@ struct RootView: View {
                 }.padding(.horizontal, 18)
             }
         }
+        .alezzContentWidth(900)
     }
 
     private var loadingState: some View {
