@@ -1696,7 +1696,7 @@ if canControlPlayback {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(fullscreenControlsVisible ? "إخفاء أدوات الفيديو" : "إظهار أدوات الفيديو")
-                // Persistent Alezz TV wordmark in the upper-left corner.
+                // علامة العز TV ثابتة في أعلى الواجهة العربية.
                 // It stays visible even when playback controls are hidden.
                 VStack {
                     HStack(spacing: 8) {
@@ -1710,7 +1710,6 @@ if canControlPlayback {
                             .foregroundColor(.white)
                             .shadow(color: .black.opacity(0.55), radius: 8, y: 2)
                     }
-                    .environment(\.layoutDirection, .leftToRight)
                     .padding(.leading, 22)
                     .padding(.top, max(geometry.safeAreaInsets.top, 18) + 10)
                     Spacer()
