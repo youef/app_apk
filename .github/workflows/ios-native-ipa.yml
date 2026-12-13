@@ -155,7 +155,22 @@ jobs:
           EXECUTABLE_ENTRY="Payload/$APP_BUNDLE_NAME/$EXECUTABLE_NAME"
           printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$INFO_PLIST_ENTRY"
           printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$EXECUTABLE_ENTRY"
-          echo "IPA structure validated: $APP_BUNDLE_NAME"
+          plutil -lint "$APP_PATH/Info.plist"
+          /usr/bin/lipo -verify_arch arm64 "$APP_PATH/$EXECUTABLE_NAME"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")" = "com.youef.alezz.tv"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$APP_PATH/Info.plist")" = "APPL"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP_PATH/Info.plist")" = "15.0"
+
+          # Re-extract the final IPA and validate its embedded app payload.
+          VALIDATION_DIR="$(mktemp -d)"
+          trap 'rm -rf "$VALIDATION_DIR"' EXIT
+          /usr/bin/ditto -x -k AlEzzTV-unsigned.ipa "$VALIDATION_DIR"
+          EXTRACTED_APP="$VALIDATION_DIR/Payload/$APP_BUNDLE_NAME"
+          test -f "$EXTRACTED_APP/Info.plist"
+          test -x "$EXTRACTED_APP/$EXECUTABLE_NAME"
+          plutil -lint "$EXTRACTED_APP/Info.plist"
+          /usr/bin/lipo -verify_arch arm64 "$EXTRACTED_APP/$EXECUTABLE_NAME"
+          echo "IPA package, bundle metadata, and arm64 executable validated: $APP_BUNDLE_NAME"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
