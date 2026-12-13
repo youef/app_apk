@@ -83,6 +83,37 @@ jobs:
         working-directory: ios-native
         run: xcodegen generate
 
+      - name: Cache Swift package checkouts
+        uses: actions/cache@v4
+        with:
+          path: ios-native/.ci-source-packages
+          key: ${{ runner.os }}-swiftpm-${{ hashFiles('ios-native/project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-swiftpm-
+
+      - name: Resolve Swift packages with retry
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          SOURCE_PACKAGES_DIR="$PWD/.ci-source-packages"
+          mkdir -p "$SOURCE_PACKAGES_DIR"
+          for attempt in 1 2 3 4; do
+            echo "Resolving Swift packages (attempt $attempt/4)"
+            if xcodebuild \
+              -project AlEzzTV.xcodeproj \
+              -scheme AlEzzTV \
+              -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_DIR" \
+              -resolvePackageDependencies; then
+              echo "Swift packages resolved successfully."
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Swift package resolution failed after 4 attempts." >&2
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
+
       - name: Build device app without signing
         working-directory: ios-native
         run: |
@@ -93,6 +124,8 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            -clonedSourcePackagesDirPath "$PWD/.ci-source-packages" \
+            -disableAutomaticPackageResolution \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
