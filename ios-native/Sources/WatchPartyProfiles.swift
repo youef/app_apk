@@ -288,7 +288,7 @@ struct ViewerProfilesView: View {
                         } else {
                             profileGrid
                         }
-                        if !requiresSelection { creatorCard }
+                        if !requiresSelection || profiles.isEmpty { creatorCard }
                         if let error {
                             Label(error, systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote.weight(.medium))
