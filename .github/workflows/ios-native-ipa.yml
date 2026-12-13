@@ -183,3 +183,5 @@ jobs:
 # Rebuild after compile fixes for adaptive UI and watch resume.
 
 # Rebuild after watch-party room compile fixes.
+
+# Rebuild after IPA validation fix.
