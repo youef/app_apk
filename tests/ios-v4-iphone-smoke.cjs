@@ -27,6 +27,8 @@ assert(plist.includes("4.0.0")&&plist.includes("UIInterfaceOrientationLandscapeL
 assert(plist.includes("<integer>2</integer>"),"iPad supported");
 assert(plist.includes("<false/>"),"App Transport Security disallows HTTP loads");
 assert(project.includes("AlEzzIOSApp.swift") && !project.includes("AseelApp.swift"),"V4 must not compile legacy iOS application");
+assert(project.includes("PRODUCT_NAME: AseelTV"),"Xcode product name must match CFBundleExecutable");
+assert(plist.includes("<string>AseelTV</string>"),"Bundle executable must match packaged executable");
 assert(web.includes('apple-mobile-web-app-capable') && web.includes('viewport-fit=cover'),"Safari PWA metadata missing");
 assert(manifest.includes('"display": "standalone"'),"PWA standalone support missing");
 assert(fs.existsSync("ios/Assets.xcassets/AppIcon.appiconset/Contents.json"),"iOS app icons missing");
