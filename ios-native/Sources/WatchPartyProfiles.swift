@@ -1195,6 +1195,7 @@ struct WatchPartyRoomView: View {
     @State private var livePulse = false
     @State private var moderatorActionUserID: String?
     @State private var highlightedReaction: String?
+    @State private var selectedRoomTab = "watch"
     @State private var selectedContentType = "movie"
     @State private var selectedContentID = ""
     @State private var selectedEpisodeID = ""
@@ -1233,10 +1234,20 @@ struct WatchPartyRoomView: View {
         ZStack {
             roomBackground.ignoresSafeArea()
             VStack(spacing: 0) {
-                roomPlaybackSection
-                    .frame(maxHeight: .infinity)
-                roomChatPanel
-                    .frame(maxHeight: 300)
+                roomTopBar
+                roomTabBar.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
+                Group {
+                    if selectedRoomTab == "watch" {
+                        roomPlaybackSection
+                    } else if selectedRoomTab == "chat" {
+                        roomChatPanel.frame(maxHeight: .infinity)
+                    } else if selectedRoomTab == "manage" {
+                        roomManagementSection
+                    } else {
+                        peopleTabSection
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
@@ -1266,18 +1277,137 @@ struct WatchPartyRoomView: View {
         .preferredColorScheme(.dark)
     }
 
+    private var roomTopBar: some View {
+        HStack(spacing: 12) {
+            Button { Task { await leaveRoom() } } label: {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .black))
+                    .foregroundColor(.white.opacity(0.85))
+                    .frame(width: 36, height: 36).background(Color.white.opacity(0.08), in: Circle())
+            }
+            .accessibilityLabel("إغلاق الجلسة والعودة")
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(room?.title ?? "جلسة مشاهدة").font(.subheadline.weight(.black)).foregroundColor(.white).lineLimit(1)
+                Text(room?.status == "active" ? "جلسة مباشرة · \(onlineCount) متصل" : "جارٍ الاتصال بالجلسة")
+                    .font(.caption2.weight(.medium)).foregroundColor(roomGold)
+            }
+            Image(systemName: "person.2.wave.2.fill").foregroundColor(roomGold)
+                .frame(width: 38, height: 38).background(roomGold.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 5)
+    }
+
+    private var roomTabBar: some View {
+        HStack(spacing: 6) {
+            roomTab("المشاهدة", icon: "play.rectangle.fill", value: "watch")
+            roomTab("الدردشة", icon: "bubble.left.and.bubble.right.fill", value: "chat", count: messages.count)
+            roomTab("الأعضاء", icon: "person.2.fill", value: "people", count: onlineCount)
+            if canManagePlayback { roomTab("الإدارة", icon: "slider.horizontal.3", value: "manage") }
+        }
+        .padding(5).background(roomPanel, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.07), lineWidth: 1))
+    }
+
+    private func roomTab(_ title: String, icon: String, value: String, count: Int? = nil) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) { selectedRoomTab = value }
+        } label: {
+            VStack(spacing: 5) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon).font(.system(size: 13, weight: .bold))
+                    if let count { Text("\(count)").font(.system(size: 9, weight: .black, design: .rounded)) }
+                }
+                Text(title).font(.system(size: 10, weight: .bold)).lineLimit(1)
+            }
+            .foregroundColor(selectedRoomTab == value ? .white : .white.opacity(0.55))
+            .frame(maxWidth: .infinity).frame(height: 47)
+            .background(selectedRoomTab == value ? roomAccent : Color.clear, in: RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var roomManagementSection: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 15) {
+                roomContentPicker
+                roomActionButtons
+                roomStatusHints
+            }
+            .padding(15)
+        }
+    }
+
+    private var peopleTabSection: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .trailing, spacing: 14) {
+                HStack {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("\(onlineCount) متصل الآن").font(.title2.weight(.black)).foregroundColor(.white)
+                        Text("\(people.count) مشارك في الجلسة").font(.caption).foregroundColor(.white.opacity(0.55))
+                    }
+                    Spacer()
+                    Image(systemName: "person.3.fill").font(.title2).foregroundColor(roomGold)
+                }
+                if people.isEmpty {
+                    ProgressView().tint(roomGold).frame(maxWidth: .infinity).padding(.vertical, 35)
+                } else {
+                    ForEach(people) { person in
+                        HStack(spacing: 12) {
+                            Circle().fill(person.is_present ? Color.green : Color.gray).frame(width: 9, height: 9)
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text(person.display_name).font(.subheadline.weight(.bold)).foregroundColor(.white)
+                                Text(person.is_host ? "المضيف" : person.is_moderator ? "مشرف" : person.is_present ? "متصل الآن" : "غير متصل")
+                                    .font(.caption2).foregroundColor(person.is_host ? roomGold : .white.opacity(0.5))
+                            }
+                            Spacer()
+                            Text(participantInitials(person.display_name)).font(.system(size: 14, weight: .black)).foregroundColor(.white)
+                                .frame(width: 42, height: 42).background(roomGold.opacity(0.13), in: Circle())
+                            if isHost && !person.is_host {
+                                Button { moderatorActionUserID = person.user_id } label: {
+                                    Image(systemName: person.is_moderator ? "shield.slash" : "shield.lefthalf.filled")
+                                        .foregroundColor(roomGold).frame(width: 36, height: 36)
+                                        .background(roomGold.opacity(0.1), in: Circle())
+                                }
+                                .accessibilityLabel(person.is_moderator ? "إزالة صلاحية المشرف" : "تعيين مشرف")
+                            }
+                        }
+                        .padding(12).background(roomPanel, in: RoundedRectangle(cornerRadius: 15))
+                    }
+                }
+                Text("تتحدث حالة الاتصال تلقائيًا أثناء وجودك في الجلسة.")
+                    .font(.caption2).foregroundColor(.white.opacity(0.4))
+            }
+            .padding(15)
+        }
+        .confirmationDialog("إدارة صلاحية المشرف", isPresented: Binding(
+            get: { moderatorActionUserID != nil },
+            set: { if !$0 { moderatorActionUserID = nil } }
+        ), titleVisibility: .visible) {
+            if let userID = moderatorActionUserID {
+                let person = people.first(where: { $0.user_id == userID })
+                Button(person?.is_moderator == true ? "إزالة المشرف" : "تعيين مشرف") {
+                    Task { await setModerator(userID: userID, enabled: person?.is_moderator != true) }
+                    moderatorActionUserID = nil
+                }
+            }
+            Button("إلغاء", role: .cancel) { moderatorActionUserID = nil }
+        } message: {
+            Text("يمكن للمشرف التحكم بتشغيل وإيقاف المحتوى ومزامنة المشاهدة.")
+        }
+    }
+
     @ViewBuilder
     private var roomPlaybackSection: some View {
         if let room {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 15) {
-                    roomHeader
                     roomInfoChips
-                    roomContentPicker
                     roomVideoSection
                     roomPlaybackControls
-                    roomActionButtons
-                    roomStatusHints
+                    if let error {
+                        Text(error).font(.caption).foregroundColor(.red)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
                 .padding(15)
             }
@@ -1626,7 +1756,7 @@ if canControlPlayback {
                     if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
-            .frame(minHeight: 115, maxHeight: 225)
+            .frame(minHeight: 115, maxHeight: .infinity)
 
             HStack(spacing: 7) {
                 Text("تفاعل سريع").font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.42))
@@ -1688,7 +1818,7 @@ if canControlPlayback {
             .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 12)
             .background(roomPanel)
         }
-        .frame(maxHeight: 390)
+        .frame(maxHeight: .infinity)
     }
 
     private var peopleSheet: some View {
