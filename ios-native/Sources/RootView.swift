@@ -39,7 +39,7 @@ enum Cinema {
 }
 
 
-private struct AlezzPressStyle: ButtonStyle {
+struct AlezzPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.965 : 1)
@@ -67,7 +67,7 @@ private extension View {
             .frame(maxWidth: .infinity)
     }
 }
-private struct AlezzBrandMark: View {
+struct AlezzBrandMark: View {
     var size: CGFloat = 48
     var watermark = false
 
