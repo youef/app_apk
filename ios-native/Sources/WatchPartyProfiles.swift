@@ -1384,10 +1384,11 @@ struct WatchPartyRoomView: View {
             set: { if !$0 { moderatorActionUserID = nil } }
         ), titleVisibility: .visible) {
             if let userID = moderatorActionUserID {
-                let person = people.first(where: { $0.user_id == userID })
-                Button(person?.is_moderator == true ? "إزالة المشرف" : "تعيين مشرف") {
-                    Task { await setModerator(userID: userID, enabled: person?.is_moderator != true) }
-                    moderatorActionUserID = nil
+                if let person = people.first(where: { $0.user_id == userID }) {
+                    Button(person.is_moderator ? "إزالة المشرف" : "تعيين مشرف") {
+                        Task { await setModerator(person, enabled: !person.is_moderator) }
+                        moderatorActionUserID = nil
+                    }
                 }
             }
             Button("إلغاء", role: .cancel) { moderatorActionUserID = nil }
