@@ -156,7 +156,7 @@ jobs:
           printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$INFO_PLIST_ENTRY"
           printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$EXECUTABLE_ENTRY"
           plutil -lint "$APP_PATH/Info.plist"
-          /usr/bin/lipo -verify_arch arm64 "$APP_PATH/$EXECUTABLE_NAME"
+          /usr/bin/lipo "$APP_PATH/$EXECUTABLE_NAME" -verify_arch arm64
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")" = "com.youef.alezz.tv"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$APP_PATH/Info.plist")" = "APPL"
           test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP_PATH/Info.plist")" = "15.0"
@@ -169,7 +169,7 @@ jobs:
           test -f "$EXTRACTED_APP/Info.plist"
           test -x "$EXTRACTED_APP/$EXECUTABLE_NAME"
           plutil -lint "$EXTRACTED_APP/Info.plist"
-          /usr/bin/lipo -verify_arch arm64 "$EXTRACTED_APP/$EXECUTABLE_NAME"
+          /usr/bin/lipo "$EXTRACTED_APP/$EXECUTABLE_NAME" -verify_arch arm64
           echo "IPA package, bundle metadata, and arm64 executable validated: $APP_BUNDLE_NAME"
 
       - name: Upload IPA artifact
