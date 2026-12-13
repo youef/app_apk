@@ -146,8 +146,16 @@ jobs:
           # --keepParent preserves the required Payload/ directory at the IPA archive root.
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload AlEzzTV-unsigned.ipa
           unzip -t AlEzzTV-unsigned.ipa
-          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\\.app/Info\\.plist$'
-          unzip -Z1 AlEzzTV-unsigned.ipa | grep -E '^Payload/[^/]+\\.app/[^/]+$' | head -n 1
+          
+          # Validate exact bundle entries without fragile escaped regular expressions.
+          IPA_ENTRIES="$(unzip -Z1 AlEzzTV-unsigned.ipa)"
+          APP_BUNDLE_NAME="$(basename "$APP_PATH")"
+          EXECUTABLE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")
+          INFO_PLIST_ENTRY="Payload/$APP_BUNDLE_NAME/Info.plist"
+          EXECUTABLE_ENTRY="Payload/$APP_BUNDLE_NAME/$EXECUTABLE_NAME"
+          printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$INFO_PLIST_ENTRY"
+          printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$EXECUTABLE_ENTRY"
+          echo "IPA structure validated: $APP_BUNDLE_NAME"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
