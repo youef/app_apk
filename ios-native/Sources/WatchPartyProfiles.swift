@@ -670,6 +670,7 @@ struct WatchPartyHubView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var myRooms: [WatchRoomSummary] = []
+    @State private var selectedHubTab = "create"
     @Environment(\.dismiss) private var dismiss
 
     private var seriesEpisodes: [CatalogEpisode] {
@@ -703,23 +704,26 @@ struct WatchPartyHubView: View {
         NavigationView {
             ZStack {
                 Color(red: 0.035, green: 0.039, blue: 0.052).ignoresSafeArea()
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .trailing, spacing: 22) {
-                        hubHero
-                        createRoomCard
-                        myRoomsCard
-                        joinRoomCard
-                        if let error {
-                            Label(error, systemImage: "exclamationmark.triangle.fill")
-                                .font(.caption.weight(.medium)).foregroundColor(.red)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                .padding(14)
-                                .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
+                VStack(spacing: 0) {
+                    hubHero.padding(.horizontal, 18).padding(.top, 12)
+                    hubTabBar.padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 8)
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .trailing, spacing: 18) {
+                            Group {
+                                if selectedHubTab == "create" { createRoomCard }
+                                else if selectedHubTab == "rooms" { myRoomsCard }
+                                else { joinRoomCard }
+                            }
+                            if let error {
+                                Label(error, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.caption.weight(.medium)).foregroundColor(.red)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .padding(14)
+                                    .background(Color.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
+                            }
                         }
+                        .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 34)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 12)
-                    .padding(.bottom, 34)
                 }
             }
             .environment(\.layoutDirection, .rightToLeft)
@@ -742,12 +746,13 @@ struct WatchPartyHubView: View {
                 await loadMyRooms()
                 if let code = initialInviteCode {
                     inviteCode = code
+                    selectedHubTab = "join"
                     await joinRoom()
                 }
             }
             .onChange(of: selectedItemID) { _ in selectedEpisodeID = "" }
             .onChange(of: selectedType) { _ in selectedItemID = ""; selectedEpisodeID = "" }
-            .sheet(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in
+            .fullScreenCover(item: Binding(get: { roomID.map(RoomSheetID.init) }, set: { roomID = $0?.id })) { value in
                 WatchPartyRoomView(session: session, roomID: value.id, inviteCode: activeInviteCode, items: items, episodes: episodes, seasons: seasons, seriesIDs: seriesIDs, channelIDs: channelIDs)
             }
             .onChange(of: roomID) { value in if value == nil { Task { await loadMyRooms() } } }
@@ -791,6 +796,32 @@ struct WatchPartyHubView: View {
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    private var hubTabBar: some View {
+        HStack(spacing: 8) {
+            hubTab("إنشاء", icon: "plus.circle.fill", value: "create")
+            hubTab("جلساتي", icon: "rectangle.stack.fill", value: "rooms")
+            hubTab("انضمام", icon: "ticket.fill", value: "join")
+        }
+        .padding(6)
+        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.white.opacity(0.07), lineWidth: 1))
+    }
+
+    private func hubTab(_ title: String, icon: String, value: String) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { selectedHubTab = value }
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 16, weight: .bold))
+                Text(title).font(.system(size: 11, weight: .bold))
+            }
+            .foregroundColor(selectedHubTab == value ? .white : .white.opacity(0.55))
+            .frame(maxWidth: .infinity).frame(height: 55)
+            .background(selectedHubTab == value ? watchAccent : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
     }
 
     private var createRoomCard: some View {
