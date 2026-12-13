@@ -423,7 +423,6 @@ struct ViewerProfilesView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 25)
-                .gridCellColumns(2)
             }
         }
     }
