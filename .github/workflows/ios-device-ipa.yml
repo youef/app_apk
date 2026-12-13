@@ -7,6 +7,12 @@ on:
       - '.github/workflows/ios-device-ipa.yml'
       - 'ios/**'
       - 'tests/ios-v4-iphone-smoke.cjs'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios-device-ipa.yml'
+      - 'ios/**'
+      - 'tests/ios-v4-iphone-smoke.cjs'
   workflow_dispatch:
     inputs:
       distribution:
