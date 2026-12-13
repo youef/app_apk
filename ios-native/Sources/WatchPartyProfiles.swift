@@ -318,18 +318,19 @@ struct ViewerProfilesView: View {
                             .foregroundColor(Cinema.primaryText)
                     }
                 }
-                if !requiresSelection {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(Cinema.primaryText)
-                                .frame(width: 34, height: 34)
-                                .background(Cinema.surface, in: Circle())
-                                .overlay(Circle().stroke(Cinema.stroke, lineWidth: 1))
-                        }
-                        .accessibilityLabel("إغلاق")
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(Cinema.primaryText)
+                            .frame(width: 34, height: 34)
+                            .background(Cinema.surface, in: Circle())
+                            .overlay(Circle().stroke(Cinema.stroke, lineWidth: 1))
                     }
+                    .accessibilityLabel("إغلاق")
+                    .opacity(requiresSelection ? 0 : 1)
+                    .disabled(requiresSelection)
+                    .accessibilityHidden(requiresSelection)
                 }
             }
             .task { await load() }
