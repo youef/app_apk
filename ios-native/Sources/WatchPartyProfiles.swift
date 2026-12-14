@@ -1195,6 +1195,9 @@ struct WatchPartyRoomView: View {
     @State private var livePulse = false
     @State private var moderatorActionUserID: String?
     @State private var highlightedReaction: String?
+    @State private var visibleReaction: String?
+    @State private var syncStatusText = "بانتظار المزامنة"
+    @State private var fullscreenHideTask: Task<Void, Never>?
     @State private var selectedRoomTab = "watch"
     @State private var selectedContentType = "movie"
     @State private var selectedContentID = ""
@@ -1288,8 +1291,15 @@ struct WatchPartyRoomView: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
                 Text(room?.title ?? "جلسة مشاهدة").font(.subheadline.weight(.black)).foregroundColor(.white).lineLimit(1)
-                Text(room?.status == "active" ? "جلسة مباشرة · \(onlineCount) متصل" : "جارٍ الاتصال بالجلسة")
-                    .font(.caption2.weight(.medium)).foregroundColor(roomGold)
+                HStack(spacing: 6) {
+                    Text(room?.status == "active" ? "جلسة مباشرة · \(onlineCount) متصل" : "جارٍ الاتصال بالجلسة")
+                    Text(isHost ? "المضيف" : isModerator ? "مشرف" : "عضو")
+                        .font(.system(size: 9, weight: .black))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background((isHost ? roomGold : isModerator ? Color.cyan : Color.white).opacity(0.13), in: Capsule())
+                        .foregroundColor(isHost ? roomGold : isModerator ? .cyan : .white.opacity(0.7))
+                }
+                .font(.caption2.weight(.medium)).foregroundColor(roomGold)
             }
             Image(systemName: "person.2.wave.2.fill").foregroundColor(roomGold)
                 .frame(width: 38, height: 38).background(roomGold.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
@@ -1404,6 +1414,8 @@ struct WatchPartyRoomView: View {
                 VStack(spacing: 15) {
                     roomInfoChips
                     roomVideoSection
+                    quickReactionsBar
+                    syncStatusPanel
                     roomPlaybackControls
                     if let error {
                         Text(error).font(.caption).foregroundColor(.red)
@@ -1608,6 +1620,15 @@ struct WatchPartyRoomView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.09), lineWidth: 1))
             .allowsHitTesting(false)
+            if let visibleReaction {
+                Text(visibleReaction)
+                    .font(.system(size: 54))
+                    .shadow(color: .black.opacity(0.55), radius: 12, y: 5)
+                    .padding(18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.35).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity)))
+                    .allowsHitTesting(false)
+            }
             Button { showFullscreen = true; fullscreenControlsVisible = true } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
@@ -1963,8 +1984,9 @@ if canControlPlayback {
                 }
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        fullscreenControlsVisible.toggle()
+                        fullscreenControlsVisible = true
                     }
+                    scheduleFullscreenControlsHide()
                 } label: {
                     Color.clear.contentShape(Rectangle())
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2058,7 +2080,72 @@ if canControlPlayback {
             .ignoresSafeArea()
             .statusBarHidden(true)
         }
+        .onAppear { scheduleFullscreenControlsHide() }
+        .onChange(of: fullscreenControlsVisible) { visible in
+            if visible { scheduleFullscreenControlsHide() }
+            else { fullscreenHideTask?.cancel(); fullscreenHideTask = nil }
+        }
+        .onDisappear { fullscreenHideTask?.cancel(); fullscreenHideTask = nil }
         .preferredColorScheme(.dark)
+    }
+
+    private func scheduleFullscreenControlsHide() {
+        fullscreenHideTask?.cancel()
+        fullscreenHideTask = Task {
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { fullscreenControlsVisible = false }
+        }
+    }
+
+    private var quickReactionsBar: some View {
+        HStack(spacing: 9) {
+            Text("تفاعل مباشر").font(.caption2.weight(.bold)).foregroundColor(.white.opacity(0.48))
+            Spacer(minLength: 2)
+            ForEach([("👏", "تصفيق"), ("😂", "ضحك"), ("😮", "دهشة"), ("❤️", "إعجاب")], id: \.0) { reaction, title in
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.52)) { highlightedReaction = reaction }
+                    Task {
+                        await sendQuickReaction(reaction)
+                        withAnimation(.easeOut(duration: 0.2)) { highlightedReaction = nil }
+                    }
+                } label: {
+                    Text(reaction).font(.system(size: 21))
+                        .frame(width: 43, height: 40)
+                        .background(highlightedReaction == reaction ? roomGold.opacity(0.22) : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.06), lineWidth: 1))
+                        .scaleEffect(highlightedReaction == reaction ? 1.12 : 1)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy || room?.status != "active")
+                .accessibilityLabel(title)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(roomPanel, in: RoundedRectangle(cornerRadius: 15))
+    }
+
+    private var syncStatusPanel: some View {
+        HStack(spacing: 8) {
+            Image(systemName: syncStatusText == "متزامن" ? "checkmark.icloud.fill" : "arrow.triangle.2.circlepath.icloud")
+                .foregroundColor(syncStatusText == "متزامن" ? .green : roomGold)
+            Text("حالة المزامنة").foregroundColor(.white.opacity(0.55))
+            Spacer()
+            Text(syncStatusText).fontWeight(.bold).foregroundColor(syncStatusText == "متزامن" ? .green : roomGold)
+        }
+        .font(.caption2)
+        .padding(.horizontal, 13).padding(.vertical, 10)
+        .background(roomPanel.opacity(0.9), in: RoundedRectangle(cornerRadius: 13))
+    }
+
+    private func configurePlaybackAudioSession() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
+            try audioSession.setActive(true)
+        } catch {
+            self.error = "تعذر تهيئة صوت المشغل: \\(error.localizedDescription)"
+        }
     }
 
     private func roomInfoChip(icon: String, title: String) -> some View {
@@ -2134,6 +2221,18 @@ if canControlPlayback {
 
             if now.timeIntervalSince(lastMessagesRefresh) >= 10 {
                 let latestMessages = try await Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
+                if !messages.isEmpty {
+                    let knownIDs = Set(messages.map(\\.id))
+                    if let incomingReaction = latestMessages.last(where: { !knownIDs.contains($0.id) && ["👏", "😂", "😮", "❤️", "🔥"].contains($0.body) }) {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) { visibleReaction = incomingReaction.body }
+                        Task {
+                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                            if visibleReaction == incomingReaction.body {
+                                withAnimation(.easeOut(duration: 0.25)) { visibleReaction = nil }
+                            }
+                        }
+                    }
+                }
                 withAnimation(.easeOut(duration: 0.22)) { messages = latestMessages }
                 lastMessagesRefresh = now
             }
@@ -2153,6 +2252,7 @@ if canControlPlayback {
                 lastHeartbeatRefresh = now
             }
             if player == nil, let url = playableURL(for: latestRoom) {
+                configurePlaybackAudioSession()
                 let newPlayer = AVPlayer(url: url)
                 player = newPlayer
                 // Restore the persisted room position before resuming playback.
@@ -2176,9 +2276,12 @@ if canControlPlayback {
                 lastRoomVersion = latestRoom.state_version
                 let target = Double(max(0, latestRoom.playback_position_ms)) / 1000.0
                 let current = player.currentTime().seconds
-                if !current.isFinite || abs(current - target) > 1.0 {
+                let drift = current.isFinite ? abs(current - target) : .infinity
+                syncStatusText = drift > 1.0 ? "جارٍ تصحيح فرق التوقيت" : "متزامن"
+                if !current.isFinite || drift > 1.0 {
                     await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
                 }
+                syncStatusText = "متزامن"
                 if latestRoom.is_playing { player.play() } else { player.pause() }
             }
         } catch { self.error = error.localizedDescription }
@@ -2222,6 +2325,7 @@ if canControlPlayback {
             room = updatedRoom
             lastRoomVersion = updatedRoom.state_version
             if let url = playableURL(for: updatedRoom) {
+                configurePlaybackAudioSession()
                 let newPlayer = AVPlayer(url: url)
                 player = newPlayer
                 newPlayer.play()
