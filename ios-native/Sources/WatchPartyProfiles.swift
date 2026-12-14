@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import AVKit
+import AVFAudio
 import CoreLocation
 
 private extension View {
@@ -2222,7 +2223,7 @@ if canControlPlayback {
             if now.timeIntervalSince(lastMessagesRefresh) >= 10 {
                 let latestMessages = try await Backend.shared.watchRoomMessages(id: roomID, accessToken: token)
                 if !messages.isEmpty {
-                    let knownIDs = Set(messages.map(\\.id))
+                    let knownIDs = Set(messages.map(\.id))
                     if let incomingReaction = latestMessages.last(where: { !knownIDs.contains($0.id) && ["👏", "😂", "😮", "❤️", "🔥"].contains($0.body) }) {
                         withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) { visibleReaction = incomingReaction.body }
                         Task {
@@ -2261,6 +2262,7 @@ if canControlPlayback {
                     await newPlayer.seek(to: CMTime(seconds: savedPosition, preferredTimescale: 600))
                 }
                 lastRoomVersion = latestRoom.state_version
+                syncStatusText = "متزامن"
                 if latestRoom.is_playing { newPlayer.play() }
             }
             guard let player else { return }
