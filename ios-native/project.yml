@@ -10,6 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    ALEZZ_DISTRIBUTION: appstore
+    INFOPLIST_KEY_ALEZZ_DISTRIBUTION: "$(ALEZZ_DISTRIBUTION)"
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     PRODUCT_BUNDLE_IDENTIFIER: com.youef.alezz.tv
@@ -28,6 +30,8 @@ targets:
     info:
       path: Info.plist
       properties:
+        ALEZZ_DISTRIBUTION: "$(ALEZZ_DISTRIBUTION)"
+        ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: com.youef.alezz.tv
             CFBundleURLSchemes:
@@ -35,7 +39,11 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+        excludes:
+          - PrivacyInfo.xcprivacy
       - path: Assets.xcassets
+    resources:
+      - path: Resources/PrivacyInfo.xcprivacy
     dependencies:
       - package: Kingfisher
         product: Kingfisher
@@ -45,3 +53,37 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: YES
         ENABLE_PREVIEWS: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  AlEzzTVTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: AlEzzTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.youef.alezz.tv.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AlEzzTV.app/AlEzzTV"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  AlEzzTVUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: AlEzzTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.youef.alezz.tv.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: AlEzzTV
+schemes:
+  AlEzzTV:
+    build:
+      targets:
+        AlEzzTV: all
+    test:
+      targets:
+        - AlEzzTVTests
+        - AlEzzTVUITests

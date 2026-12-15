@@ -11,6 +11,18 @@ final class CatalogStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
     private(set) var lastSuccessfulRefreshAt: Date?
+    private let repository: CatalogRepository
+    private let onCatalogUpdated: ([CatalogItem], [CatalogEpisode], [CatalogItem]) -> Void
+
+    init(
+        repository: CatalogRepository = BackendCatalogRepository(),
+        onCatalogUpdated: @escaping ([CatalogItem], [CatalogEpisode], [CatalogItem]) -> Void = {
+            AlezzNotifications.compareAndNotify(items: $0, episodes: $1, channels: $2)
+        }
+    ) {
+        self.repository = repository
+        self.onCatalogUpdated = onCatalogUpdated
+    }
 
     func refreshIfStale(using session: SessionStore? = nil, minimumInterval: TimeInterval = 20) async {
         if let lastSuccessfulRefreshAt,
@@ -28,21 +40,40 @@ final class CatalogStore: ObservableObject {
             let token: String
             if let session { token = try await session.validAccessToken() }
             else { throw BackendError.missingSession }
-            async let m = Backend.shared.catalog(table: "aseel_movies", accessToken: token)
-            async let s = Backend.shared.catalog(table: "aseel_series", accessToken: token)
-            async let c = Backend.shared.catalog(table: "aseel_channels", accessToken: token)
-            async let se = Backend.shared.seasons(accessToken: token)
-            async let ep = Backend.shared.episodes(accessToken: token)
-            let result = try await (m, s, c, se, ep)
-            movies = result.0
-            series = result.1
-            channels = result.2
-            seasons = result.3
-            episodes = result.4
-            AlezzNotifications.compareAndNotify(items: movies + series, episodes: episodes, channels: channels)
+            await loadCatalog(accessToken: token)
+        } catch {
+            AppDiagnostics.record(error, operation: .catalogRefresh)
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func refresh(accessToken: String) async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        await loadCatalog(accessToken: accessToken)
+    }
+
+    private func loadCatalog(accessToken: String) async {
+        do {
+            let snapshot = CatalogRightsPolicy.approvedSnapshot(
+                try await repository.loadCatalog(accessToken: accessToken)
+            )
+            let approvedDownloadIDs = Set((snapshot.movies + snapshot.series + snapshot.channels).map(\.id)
+                + snapshot.episodes.map(\.id))
+            let downloadsCleaned = AlezzDownloads.reconcileRights(approvedContentIDs: approvedDownloadIDs)
+            movies = snapshot.movies
+            series = snapshot.series
+            channels = snapshot.channels
+            seasons = snapshot.seasons
+            episodes = snapshot.episodes
+            onCatalogUpdated(movies + series, episodes, channels)
             lastSuccessfulRefreshAt = Date()
-            errorMessage = nil
-        } catch { errorMessage = error.localizedDescription }
+            errorMessage = downloadsCleaned ? nil : "تعذر حذف بعض التنزيلات التي لم تعد مصرحاً بها."
+        } catch {
+            AppDiagnostics.record(error, operation: .catalogRefresh)
+            errorMessage = error.localizedDescription
+        }
     }
 
     func seasons(for item: CatalogItem) -> [CatalogSeason] {
@@ -73,10 +104,12 @@ struct CatalogEpisode: Identifiable, Decodable, Hashable {
     let stream_url: String?
     let status: String?
     let link_health_status: String?
+    let rights_status: String?
     var title: String { title_ar.isEmpty ? "الحلقة \(number)" : title_ar }
     var artwork: URL? { URL(string: poster_url ?? "") }
     var playableURL: URL? {
-        guard let raw = stream_url, let url = URL(string: raw), url.scheme?.lowercased() == "https" else { return nil }
+        guard status == "published", DistributionPolicy.hasApprovedRights(rights_status),
+              let raw = stream_url, let url = URL(string: raw), url.scheme?.lowercased() == "https" else { return nil }
         return url
     }
 }

@@ -20,6 +20,25 @@ final class SessionStore: ObservableObject {
     private var sessionGeneration = 0
     var currentUserID: String { userID }
 
+    init() {
+#if DEBUG
+        if UITestSupport.isAuthenticatedScenario {
+            username = "حساب تجريبي"
+            userID = "ui-testing-user"
+            isSignedIn = true
+            accountOverview = AccountOverview(
+                username: username,
+                isActive: true,
+                hasAccountRecord: true,
+                expiresAt: nil,
+                startedAt: nil,
+                lastLoginAt: nil,
+                devices: []
+            )
+        }
+#endif
+    }
+
     private func store(_ tokens: AuthTokens, user: AuthUser) throws {
         try vault.save(tokens.refresh_token, account: "refresh")
         try vault.save(tokens.access_token, account: "access")
@@ -69,7 +88,10 @@ final class SessionStore: ObservableObject {
             isSignedIn = true
             try? await Backend.shared.registerCurrentDevice(userID: user.id, accessToken: tokens.access_token)
             await refreshAccountOverview()
-        } catch { message = error.localizedDescription }
+        } catch {
+            AppDiagnostics.record(error, operation: .sessionSignIn)
+            message = error.localizedDescription
+        }
     }
 
     func restoreSession() async {
@@ -90,6 +112,7 @@ final class SessionStore: ObservableObject {
             message = BackendError.expired.localizedDescription
         } catch {
             // A temporary network/server failure must not erase a valid stored session.
+            AppDiagnostics.record(error, operation: .sessionRestore)
             message = "تعذر استعادة الجلسة بسبب الاتصال. ستبقى بيانات الدخول محفوظة؛ أعد المحاولة."
         }
     }
@@ -110,6 +133,9 @@ final class SessionStore: ObservableObject {
     }
 
     func refreshAccountOverview() async {
+#if DEBUG
+        if UITestSupport.isAuthenticatedScenario { return }
+#endif
         guard isSignedIn, !userID.isEmpty else { return }
         isLoadingAccount = true
         defer { isLoadingAccount = false }
@@ -121,7 +147,26 @@ final class SessionStore: ObservableObject {
                 accessToken: token
             )
         } catch {
+            AppDiagnostics.record(error, operation: .accountRefresh)
             message = error.localizedDescription
+        }
+    }
+
+    func deleteAccount() async throws {
+        guard isSignedIn else { throw BackendError.missingSession }
+        let token = try await validAccessToken()
+        try await Backend.shared.deleteAccount(accessToken: token)
+        let localDataCleared = AlezzLocalAccountData.clear()
+        var deviceIdentityCleared = true
+        do {
+            try vault.remove("device")
+        } catch {
+            AppDiagnostics.record(error, operation: .accountDeletion)
+            deviceIdentityCleared = false
+        }
+        signOut()
+        if !localDataCleared || !deviceIdentityCleared {
+            message = "تم حذف الحساب من الخادم، لكن تعذر حذف بعض البيانات المحلية. احذف التطبيق من الجهاز لإزالتها."
         }
     }
 

@@ -40,6 +40,7 @@ struct AlezzDownloadRecord: Codable, Identifiable {
     let kind: String
     let localFileName: String
     let remoteURL: String
+    let rights_status: String?
     let downloadedAt: Date
     let expiresAt: Date
 }
@@ -58,8 +59,11 @@ enum AlezzDownloads {
     }
 
     static func download(_ remoteURL: URL, title: String = "محتوى محفوظ", collectionTitle: String? = nil,
-                         kind: String = "فيلم", id: String? = nil) async throws -> URL {
+                         kind: String = "فيلم", id: String? = nil, rightsStatus: String?) async throws -> URL {
         cleanupExpired()
+        guard DistributionPolicy.hasApprovedRights(rightsStatus) else {
+            throw DownloadError.unverifiedRights
+        }
         let path = remoteURL.path.lowercased()
         guard !path.hasSuffix(".m3u8") && !path.hasSuffix(".mpd") else {
             throw DownloadError.unsupportedStream
@@ -109,7 +113,8 @@ enum AlezzDownloads {
         let now = Date()
         let updatedRecords = recordsToKeep + [AlezzDownloadRecord(id: recordID, title: title,
             collectionTitle: collectionTitle, kind: kind, localFileName: destination.lastPathComponent,
-            remoteURL: sanitizedURLString(remoteURL), downloadedAt: now, expiresAt: now.addingTimeInterval(lifetime))]
+            remoteURL: sanitizedURLString(remoteURL), rights_status: rightsStatus,
+            downloadedAt: now, expiresAt: now.addingTimeInterval(lifetime))]
         save(updatedRecords)
 
         // Remove files whose records were replaced, but never remove the newly saved destination.
@@ -137,7 +142,31 @@ enum AlezzDownloads {
 
     static func records() -> [AlezzDownloadRecord] {
         cleanupExpired()
-        return loadRecords().sorted { $0.downloadedAt > $1.downloadedAt }
+        return loadRecords()
+            .filter { DistributionPolicy.hasApprovedRights($0.rights_status) }
+            .sorted { $0.downloadedAt > $1.downloadedAt }
+    }
+
+    static func reconcileRights(approvedContentIDs: Set<String>) -> Bool {
+        let records = loadRecords()
+        let retained = records.filter {
+            approvedContentIDs.contains($0.id) && DistributionPolicy.hasApprovedRights($0.rights_status)
+        }
+        let retainedIDs = Set(retained.map(\.id))
+        var cleanupSucceeded = true
+        for record in records where !retainedIDs.contains(record.id) {
+            guard isSafeLocalFileName(record.localFileName) else { continue }
+            let file = directory.appendingPathComponent(record.localFileName)
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            do {
+                try FileManager.default.removeItem(at: file)
+            } catch {
+                cleanupSucceeded = false
+                AppDiagnostics.record(error, operation: .catalogRefresh)
+            }
+        }
+        save(retained)
+        return cleanupSucceeded
     }
 
     static func storageUsageBytes() -> Int64 {
@@ -158,11 +187,18 @@ enum AlezzDownloads {
         save(loadRecords().filter { $0.id != record.id })
     }
 
-    static func deleteAll() {
-        for record in loadRecords() {
-            try? FileManager.default.removeItem(at: directory.appendingPathComponent(record.localFileName))
+    @discardableResult
+    static func deleteAll() -> Bool {
+        do {
+            try FileManager.default.removeItem(at: directory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            AppDiagnostics.record(error, operation: .accountDeletion)
+            save([])
+            return false
         }
         save([])
+        return true
     }
 
     static func cleanupExpired() {
@@ -191,7 +227,7 @@ enum AlezzDownloads {
             changed = true
             return AlezzDownloadRecord(id: record.id, title: record.title,
                 collectionTitle: record.collectionTitle, kind: record.kind,
-                localFileName: record.localFileName, remoteURL: safeURL,
+                localFileName: record.localFileName, remoteURL: safeURL, rights_status: record.rights_status,
                 downloadedAt: record.downloadedAt, expiresAt: record.expiresAt)
         }
         if changed { save(sanitized) }
@@ -249,9 +285,10 @@ enum AlezzDownloads {
     }
 
     enum DownloadError: LocalizedError {
-        case unsupportedStream, unsupportedFile, serverRejected, fileTooLarge, libraryLimitReached, insecureRedirect
+        case unsupportedStream, unsupportedFile, serverRejected, fileTooLarge, libraryLimitReached, insecureRedirect, unverifiedRights
         var errorDescription: String? {
             switch self {
+            case .unverifiedRights: return "التنزيل غير متاح لأن حقوق هذا المحتوى لم تُعتمد."
             case .unsupportedStream: return "هذا مصدر بث HLS أو DASH ولا يدعم التنزيل المباشر داخل التطبيق."
             case .unsupportedFile: return "صيغة هذا الرابط غير مدعومة للتنزيل."
             case .serverRejected: return "رفض خادم المحتوى طلب التنزيل."

@@ -92,17 +92,29 @@ enum BackendError: LocalizedError {
 }
 
 final class TokenVault {
-    private let service = "com.youef.alezz.tv.session"
+    private let service: String
+
+    init(service: String = "com.youef.alezz.tv.session") {
+        self.service = service
+    }
+
     func save(_ token: String, account: String) throws {
-        let data = Data(token.utf8)
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: service,
                                     kSecAttrAccount as String: account]
-        SecItemDelete(query as CFDictionary)
-        var insert = query
-        insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(insert as CFDictionary, nil)
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(token.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        let status: OSStatus
+        if updateStatus == errSecItemNotFound {
+            var insert = query
+            attributes.forEach { insert[$0.key] = $0.value }
+            status = SecItemAdd(insert as CFDictionary, nil)
+        } else {
+            status = updateStatus
+        }
         guard status == errSecSuccess else { throw BackendError.server("تعذر حفظ جلسة الدخول في Keychain.") }
     }
     func read(_ account: String) -> String? {
@@ -122,6 +134,15 @@ final class TokenVault {
                                         kSecAttrService as String: service,
                                         kSecAttrAccount as String: account]
             SecItemDelete(query as CFDictionary)
+        }
+    }
+    func remove(_ account: String) throws {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw BackendError.server("تعذر حذف معرّف الجهاز من Keychain.")
         }
     }
 }
@@ -145,11 +166,13 @@ struct CatalogItem: Identifiable, Decodable, Hashable {
     let display_order: Int?
     let is_kids: Bool?
     let created_at: String?
+    let rights_status: String?
 
     var title: String { title_ar?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? title_ar! : "بدون عنوان" }
     var artwork: URL? { URL(string: backdrop_url?.isEmpty == false ? backdrop_url! : (poster_url ?? "")) }
     var playableURL: URL? {
-        guard let raw = stream_url, let url = URL(string: raw),
+        guard status == "published", DistributionPolicy.hasApprovedRights(rights_status),
+              let raw = stream_url, let url = URL(string: raw),
               url.scheme?.lowercased() == "https" else { return nil }
         return url
     }
@@ -345,14 +368,23 @@ final class Backend {
         return formatter.date(from: raw)
     }
 
-    func catalog(table: String, accessToken: String, limit: Int = 3000) async throws -> [CatalogItem] {
+    func catalog(table: String, accessToken: String, limit: Int = 3000,
+                 itemIDs: [String]? = nil) async throws -> [CatalogItem] {
         let allowed = ["aseel_movies", "aseel_series", "aseel_channels"]
         guard allowed.contains(table) else { throw BackendError.server("طلب بيانات غير مسموح.") }
+        let safeItemIDs = itemIDs?.filter { UUID(uuidString: $0) != nil }
+        if itemIDs != nil && safeItemIDs?.isEmpty != false { return [] }
         var components = URLComponents(url: BackendConfig.projectURL.appendingPathComponent("rest/v1/\(table)"), resolvingAgainstBaseURL: false)!
         var query = [URLQueryItem(name: "select", value: "*"),
                      URLQueryItem(name: "status", value: "eq.published"),
                      URLQueryItem(name: "order", value: "created_at.desc"),
                      URLQueryItem(name: "limit", value: String(min(max(limit, 1), 3000)))]
+        if let safeItemIDs {
+            query.append(URLQueryItem(name: "id", value: "in.(\(safeItemIDs.joined(separator: ",")))"))
+        }
+        if table == "aseel_movies" || table == "aseel_channels" {
+            query.append(URLQueryItem(name: "rights_status", value: "eq.approved"))
+        }
         if table == "aseel_channels" {
             query.append(URLQueryItem(name: "link_health_status", value: "eq.healthy"))
         }
@@ -379,11 +411,17 @@ final class Backend {
 
     func episodes(accessToken: String) async throws -> [CatalogEpisode] {
         let data = try await relatedTableData("aseel_episodes", accessToken: accessToken,
-            query: [URLQueryItem(name: "select", value: "id,season_id,number,title_ar,description,poster_url,duration_minutes,stream_url,status,link_health_status"),
+            query: [URLQueryItem(name: "select", value: "id,season_id,number,title_ar,description,poster_url,duration_minutes,stream_url,status,link_health_status,rights_status"),
                     URLQueryItem(name: "status", value: "eq.published"),
+                    URLQueryItem(name: "rights_status", value: "eq.approved"),
                     URLQueryItem(name: "order", value: "number.asc"),
                     URLQueryItem(name: "limit", value: "5000")])
         return try decoder.decode([CatalogEpisode].self, from: data)
+    }
+
+    func deleteAccount(accessToken: String) async throws {
+        _ = try await request(path: "functions/v1/delete-account", method: "POST",
+                              token: accessToken, body: Data("{}".utf8))
     }
 
     private func relatedTableData(_ table: String, accessToken: String, query: [URLQueryItem]) async throws -> Data {

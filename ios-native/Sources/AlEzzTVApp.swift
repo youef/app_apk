@@ -1,12 +1,32 @@
 import SwiftUI
+import Kingfisher
 
 @main
 struct AlEzzTVApp: App {
     @StateObject private var session = SessionStore()
-    @StateObject private var catalog = CatalogStore()
+    @StateObject private var catalog: CatalogStore
+    @StateObject private var connectivity = NetworkStatusMonitor()
     @State private var showSplash = true
     @State private var logoVisible = false
     @State private var shineOffset: CGFloat = -230
+
+    init() {
+#if DEBUG
+        if UITestSupport.isAuthenticatedScenario {
+            _catalog = StateObject(wrappedValue: CatalogStore(
+                repository: UITestCatalogRepository(),
+                onCatalogUpdated: { _, _, _ in }
+            ))
+        } else {
+            _catalog = StateObject(wrappedValue: CatalogStore())
+        }
+#else
+        _catalog = StateObject(wrappedValue: CatalogStore())
+#endif
+        ImageCache.default.memoryStorage.config.totalCostLimit = 100 * 1024 * 1024
+        ImageCache.default.diskStorage.config.sizeLimit = 500 * 1024 * 1024
+        ImageCache.default.diskStorage.config.expiration = .days(7)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +34,7 @@ struct AlEzzTVApp: App {
                 RootView()
                     .environmentObject(session)
                     .environmentObject(catalog)
+                    .environmentObject(connectivity)
                     .environment(\.layoutDirection, .rightToLeft)
                     .environment(\.locale, Locale(identifier: "ar-SA"))
                 if showSplash {
@@ -60,6 +81,17 @@ struct AlEzzTVApp: App {
                 }
             }
             .task {
+#if DEBUG
+                if UITestSupport.isRunning {
+                    if UITestSupport.isAuthenticatedScenario {
+                        await catalog.refresh(accessToken: "ui-testing")
+                    } else {
+                        session.signOut()
+                    }
+                    showSplash = false
+                    return
+                }
+#endif
                 withAnimation(.spring(response: 0.85, dampingFraction: 0.78)) { logoVisible = true }
                 withAnimation(.linear(duration: 1.7).repeatForever(autoreverses: false)) { shineOffset = 260 }
                 await session.restoreSession()

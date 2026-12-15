@@ -44,6 +44,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Run existing iOS regression checks
+        run: |
+          node tests/ios-v4-iphone-smoke.cjs
+          node tests/cinema-v24-profiles-and-shelves-smoke.cjs
+          node tests/ios-safari-playback-smoke.cjs
+
       - name: Select Xcode
         run: |
           XCODE_PATH=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1)
@@ -114,6 +120,34 @@ jobs:
             sleep $((attempt * 10))
           done
 
+      - name: Run native iOS tests on iPhone and iPad
+        working-directory: ios-native
+        run: |
+          set -euo pipefail
+          SIMULATORS="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[device for runtime,entries in data["devices"].items() if runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-") for device in entries if device.get("isAvailable")]; print(next(device["udid"] for device in devices if device.get("name", "").startswith("iPhone"))); print(next(device["udid"] for device in devices if device.get("name", "").startswith("iPad")))')"
+          IPHONE_SIMULATOR_ID="$(printf '%s\n' "$SIMULATORS" | sed -n '1p')"
+          IPAD_SIMULATOR_ID="$(printf '%s\n' "$SIMULATORS" | sed -n '2p')"
+          xcodebuild test \
+            -project AlEzzTV.xcodeproj \
+            -scheme AlEzzTV \
+            -destination "platform=iOS Simulator,id=$IPHONE_SIMULATOR_ID" \
+            -destination "platform=iOS Simulator,id=$IPAD_SIMULATOR_ID" \
+            -derivedDataPath build-tests \
+            -clonedSourcePackagesDirPath "$PWD/.ci-source-packages" \
+            -resultBundlePath test-results.xcresult \
+            -disableAutomaticPackageResolution \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload XCTest results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alezz-ios-test-results
+          path: ios-native/test-results.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build device app without signing
         working-directory: ios-native
         run: |
@@ -129,6 +163,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            ALEZZ_DISTRIBUTION=SideStore \
             MARKETING_VERSION="1.0.${GITHUB_RUN_NUMBER}" \
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
             build
@@ -160,6 +195,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")" = "com.youef.alezz.tv"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$APP_PATH/Info.plist")" = "APPL"
           test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP_PATH/Info.plist")" = "15.0"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :ALEZZ_DISTRIBUTION' "$APP_PATH/Info.plist")" = "SideStore"
+          test -f "$APP_PATH/PrivacyInfo.xcprivacy"
 
           # Re-extract the final IPA and validate its embedded app payload.
           VALIDATION_DIR="$(mktemp -d)"

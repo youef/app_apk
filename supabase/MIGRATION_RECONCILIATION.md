@@ -43,5 +43,6 @@ The repair migrations are deliberately versioned after the latest observed produ
 - `20261210000400_enforce_four_viewer_profiles.sql` — align fresh-install profile limit with production.
 - `20261210000500_watch_party_message_rate_limit.sql` — server-side message throttling and active-room guard.
 - `20261210000600_watch_party_foreign_key_indexes.sql` — indexes for watch-party foreign keys flagged by the performance advisor.
+- `20261215000100_watch_party_privacy_moderation_moments.sql` — per-action room permissions, locked/manual admission, revocable invite rotation, room moderation and reporting, rate-limited chat reactions linked to playback positions, and shared playback moments.
 
 The base watch-party migration was also corrected to use a non-recursive membership helper. These are source files only. They have **not** been applied to production.
