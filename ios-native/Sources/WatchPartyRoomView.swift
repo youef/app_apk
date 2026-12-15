@@ -1021,6 +1021,7 @@ struct WatchPartyRoomView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
 
     private var roomChatPanel: some View {
         VStack(spacing: 0) {
