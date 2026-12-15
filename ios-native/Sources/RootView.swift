@@ -14,10 +14,12 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var updater = AutoUpdateService()
     @State private var selectedTab = 0
     @State private var selectedItem: CatalogItem?
-    @State private var livePlayback: LivePlaybackSelection?
+    @State private var playerSelection: PlaybackSelection?
+    @State private var homeMood = HomeMood.all
     @State private var searchText = ""
     @State private var showSettings = false
     @State private var showProfile = false
@@ -84,7 +86,7 @@ struct RootView: View {
             showWatchParty = true
         }
         .preferredColorScheme(darkMode ? .dark : .light)
-        .animation(.easeInOut(duration: 0.28), value: darkMode)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: darkMode)
         .tint(Cinema.red)
         .environment(\.layoutDirection, .rightToLeft)
         .environment(\.locale, Locale(identifier: "ar-SA"))
@@ -135,7 +137,7 @@ struct RootView: View {
             guard let item = pendingNotificationContent else { return }
             pendingNotificationContent = nil
             if item.isChannel, item.playableURL != nil {
-                livePlayback = LivePlaybackSelection(item: item)
+                startPlayback(item)
             } else {
                 selectedItem = item
             }
@@ -169,9 +171,11 @@ struct RootView: View {
                         case 3:
                             LiveTVView(
                                 channels: catalog.channels.sorted { ($0.display_order ?? Int.max) < ($1.display_order ?? Int.max) },
+                                programsByChannel: catalog.programsByChannel,
+                                programsError: catalog.programsErrorMessage,
                                 favorites: favorites,
                                 onToggleFavorite: { toggleFavorite($0) },
-                                onPlay: { livePlayback = LivePlaybackSelection(item: $0) }
+                                onPlay: { startPlayback($0) }
                             )
                         case 6: morePage
                         default: favoritesPage
@@ -191,11 +195,13 @@ struct RootView: View {
             .coordinateSpace(name: "alezz-main-scroll")
             .refreshable { await catalog.refresh(using: session) }
             .onPreferenceChange(AlezzScrollOffsetKey.self, perform: handleScroll)
-            if isTabBarVisible { bottomBar.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if isTabBarVisible {
+                bottomBar.transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .background(Cinema.bg.ignoresSafeArea())
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isTabBarVisible)
-        .animation(.easeInOut(duration: 0.30), value: selectedTab)
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: isTabBarVisible)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: selectedTab)
         .task {
 #if DEBUG
             if UITestSupport.isRunning { return }
@@ -207,23 +213,28 @@ struct RootView: View {
         .sheet(item: $selectedItem) { item in
             DetailView(session: session, historyItemType: catalog.movies.contains(item) ? "movie" : (catalog.series.contains(item) ? "series" : "channel"), activeProfileID: activeProfileID, item: item, seasons: catalog.seasons(for: item),
                        episodesFor: { catalog.episodes(for: $0) },
+                       recommendations: homePresentation.similarItems(to: item),
                        isFavorite: Binding(get: { favorites.contains(item.id) },
                                            set: { setFavorite(item.id, enabled: $0) }),
                        toggleFavorite: { toggleFavorite(item.id) },
-                       onPlaybackStarted: { _ in recordContinueWatching(item.id) })
+                       onPlaybackStarted: { _ in recordContinueWatching(item.id) },
+                       onOpenRelated: { selectedItem = $0 })
         }
-        .fullScreenCover(item: $livePlayback) { selection in
+        .fullScreenCover(item: $playerSelection) { selection in
             NativePlayerView(
-                url: selection.item.playableURL!,
-                title: selection.item.title,
-                contentID: selection.item.id,
-                nextURL: nil,
-                nextTitle: nil,
+                url: selection.url,
+                title: selection.title,
+                contentID: selection.contentID,
+                nextURL: selection.nextURL,
+                nextTitle: selection.nextTitle,
+                queue: selection.queue,
+                introGroupID: selection.introGroupID,
                 watchHistorySession: session,
-                watchHistoryItemType: "channel",
-                watchHistoryItemID: selection.item.id,
+                watchHistoryItemType: selection.historyItemType,
+                watchHistoryItemID: selection.historyItemID,
                 watchHistoryProfileID: activeProfileID.isEmpty ? nil : activeProfileID,
-                isLiveContent: true
+                initialPositionSeconds: selection.initialPositionSeconds,
+                isLiveContent: selection.isLive
             )
         }
     }
@@ -248,7 +259,7 @@ struct RootView: View {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Cinema.primaryText)
-                .frame(width: 42, height: 42)
+                .frame(width: 44, height: 44)
                 .background(Cinema.surface, in: Circle())
                 .overlay(Circle().stroke(Cinema.stroke, lineWidth: 1))
         }
@@ -258,20 +269,87 @@ struct RootView: View {
 
     private var homePage: some View {
         VStack(alignment: .leading, spacing: 26) {
-            if let item = featured { hero(item) }
-            if !continueWatchingItems.isEmpty { horizontalShelf("أكمل المشاهدة", subtitle: "تابع الأعمال التي بدأت بمشاهدتها", items: continueWatchingItems) }
-            if !profileRecommendations.isEmpty { horizontalShelf("مقترحات ملفك", subtitle: "اقتراحات مبنية على اهتمامات هذا الملف", items: profileRecommendations) }
-            if !recentlyAddedItems.isEmpty {
-                horizontalShelf("جديد العز", subtitle: "أحدث الأفلام والمسلسلات المضافة إلى مكتبتك", items: Array(recentlyAddedItems.prefix(18)))
+            if homeMood == .all, let item = featured { hero(item) }
+            homeMoodPicker
+            if homeMood == .all {
+                if !continueWatchingItems.isEmpty { continueWatchingShelf }
+                if !profileRecommendations.isEmpty { horizontalShelf("مقترحات ملفك", subtitle: "اقتراحات مبنية على اهتمامات هذا الملف", items: profileRecommendations) }
+                if !recentlyAddedItems.isEmpty {
+                    horizontalShelf("جديد العز", subtitle: "أحدث الأفلام والمسلسلات المضافة إلى مكتبتك", items: Array(recentlyAddedItems.prefix(18)))
+                }
+                if !catalog.movies.isEmpty {
+                    horizontalShelf("اختيارات سينمائية", subtitle: "أفلام اخترناها لك", items: Array(catalog.movies.prefix(12)))
+                }
+                if !catalog.series.isEmpty {
+                    horizontalShelf("مسلسلات تستحق وقتك", subtitle: "ابدأ حكاية جديدة", items: Array(catalog.series.prefix(12)))
+                }
+                if !catalog.channels.isEmpty { channelStrip(items: catalog.channels) }
+            } else if homeMood == .live {
+                channelStrip(items: homePresentation.items(for: .live))
+            } else {
+                let moodItems = homePresentation.items(for: homeMood)
+                if moodItems.isEmpty {
+                    emptyState(icon: "sparkles.tv", title: "لا توجد أعمال في هذا التصنيف", message: "جرّب تصنيفاً آخر أو حدّث مكتبتك.")
+                } else {
+                    horizontalShelf(homeMood.title, subtitle: "اختيارات من مكتبتك حسب هذا التصنيف", items: moodItems)
+                }
             }
-            if !catalog.movies.isEmpty {
-                horizontalShelf("اختيارات سينمائية", subtitle: "أفلام اخترناها لك", items: Array(catalog.movies.prefix(12)))
-            }
-            if !catalog.series.isEmpty {
-                horizontalShelf("مسلسلات تستحق وقتك", subtitle: "ابدأ حكاية جديدة", items: Array(catalog.series.prefix(12)))
-            }
-            if !catalog.channels.isEmpty { channelStrip }
             if allItems.isEmpty && !catalog.isLoading { emptyState(icon: "sparkles.tv", title: "مكتبتك بانتظارك", message: "اسحب للأسفل لتحديث المحتوى.") }
+        }
+    }
+
+    private var homeMoodPicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 9) {
+                ForEach(homePresentation.availableMoods) { mood in
+                    Button {
+                        if reduceMotion {
+                            homeMood = mood
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.2)) { homeMood = mood }
+                        }
+                    } label: {
+                        Text(mood.title)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(homeMood == mood ? .white : Cinema.primaryText)
+                            .padding(.horizontal, 17)
+                            .frame(minHeight: 44)
+                            .background(homeMood == mood ? Cinema.red : Cinema.surface, in: Capsule())
+                            .overlay(Capsule().stroke(homeMood == mood ? Cinema.red : Cinema.stroke, lineWidth: 1))
+                    }
+                    .buttonStyle(AlezzPressStyle())
+                    .accessibilityLabel("تصنيف \(mood.title)")
+                    .accessibilityValue(homeMood == mood ? "محدد" : "")
+                }
+            }
+            .padding(.horizontal, 18)
+        }
+    }
+
+    private var continueWatchingShelf: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            shelfHeading("أكمل المشاهدة", subtitle: "استأنف من حيث توقفت", count: continueWatchingItems.count)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 13) {
+                    ForEach(continueWatchingItems) { item in
+                        VStack(spacing: 8) {
+                            Button { selectedItem = item } label: { posterCard(item, width: posterShelfWidth) }
+                                .buttonStyle(AlezzPressStyle())
+                            Button { startPlayback(item, resuming: true) } label: {
+                                Label("استئناف", systemImage: "play.fill")
+                                    .font(.caption.weight(.black))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(Cinema.red, in: Capsule())
+                            }
+                            .buttonStyle(AlezzPressStyle())
+                            .accessibilityLabel("استئناف مشاهدة \(item.title)")
+                        }
+                        .frame(width: posterShelfWidth + 14)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
         }
     }
 
@@ -305,12 +383,21 @@ struct RootView: View {
                         .multilineTextAlignment(.trailing).lineLimit(2)
                 }
                 HStack(spacing: 10) {
-                    Button { selectedItem = item } label: {
-                        Label("اكتشف الآن", systemImage: "play.fill")
+                    Button { startPlayback(item) } label: {
+                        Label("شاهد الآن", systemImage: "play.fill")
                             .font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 20).frame(height: 46)
+                            .padding(.horizontal, 16).frame(minHeight: 46)
                             .background(Cinema.red, in: Capsule())
                     }
+                    .buttonStyle(AlezzPressStyle())
+                    .accessibilityIdentifier("content.featured.play")
+                    Button { selectedItem = item } label: {
+                        Label("التفاصيل", systemImage: "info.circle")
+                            .font(.subheadline.weight(.bold)).foregroundStyle(Cinema.primaryText)
+                            .padding(.horizontal, 14).frame(minHeight: 46)
+                            .background(.white.opacity(0.17), in: Capsule())
+                    }
+                    .buttonStyle(AlezzPressStyle())
                     .accessibilityIdentifier("content.featured")
                     Button { toggleFavorite(item.id) } label: {
                         Image(systemName: favorites.contains(item.id) ? "bookmark.fill" : "bookmark")
@@ -318,6 +405,7 @@ struct RootView: View {
                             .frame(width: 46, height: 46)
                             .background(.white.opacity(0.16), in: Circle())
                     }
+                    .buttonStyle(AlezzPressStyle())
                     .accessibilityLabel(favorites.contains(item.id) ? "إزالة من قائمتي" : "إضافة إلى قائمتي")
                 }
             }
@@ -395,10 +483,10 @@ struct RootView: View {
             }
             .frame(width: width, height: width * 1.43)
             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            Text(item.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Cinema.primaryText)
+            Text(item.title).alezzScaledFont(size: 12, weight: .semibold, relativeTo: .caption).foregroundStyle(Cinema.primaryText)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(width: width, alignment: .leading)
             if let year = item.release_year {
-                Text(String(year)).font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
+                Text(String(year)).alezzScaledFont(size: 10, weight: .medium, relativeTo: .caption2).foregroundStyle(Cinema.muted)
             }
         }
         .contentShape(Rectangle())
@@ -409,32 +497,80 @@ struct RootView: View {
         Rectangle().fill(LinearGradient(colors: [Cinema.elevated, Cinema.surface], startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 
-    private var channelStrip: some View {
+    private func channelStrip(items: [CatalogItem]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            shelfHeading("على الهواء", subtitle: "قنوات البث المباشر", count: catalog.channels.count)
+            HStack(alignment: .center) {
+                Button("كل القنوات") { selectedTab = 3 }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Cinema.gold)
+                    .frame(minHeight: 44)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("على الهواء").font(.system(size: 19, weight: .black)).foregroundStyle(Cinema.primaryText)
+                    Text("البرنامج الحالي والتالي في دليل القنوات").font(.caption).foregroundStyle(Cinema.muted)
+                }
+            }
+            .padding(.horizontal, 20)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(catalog.channels.prefix(12)) { item in
-                        Button { selectedItem = item } label: {
-                            VStack(spacing: 10) {
-                                CinemaCachedImage(url: item.poster, contentMode: .fit) {
-                                    Image(systemName: "dot.radiowaves.left.and.right").font(.largeTitle).foregroundStyle(Cinema.red)
+                    ForEach(items.prefix(12)) { item in
+                        let schedule = catalog.programSchedule(for: item.id)
+                        VStack(alignment: .trailing, spacing: 8) {
+                            Button { selectedItem = item } label: {
+                                HStack(spacing: 8) {
+                                    CinemaCachedImage(url: item.poster, contentMode: .fit) {
+                                        Image(systemName: "dot.radiowaves.left.and.right").font(.title2).foregroundStyle(Cinema.red)
+                                    }
+                                    .frame(width: 48, height: 48)
+                                    Text(item.title)
+                                        .font(.caption.weight(.black))
+                                        .foregroundStyle(Cinema.primaryText)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.trailing)
                                 }
-                                .frame(width: 62, height: 62)
-                                Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(Cinema.primaryText).lineLimit(1)
-                                HStack(spacing: 5) {
-                                    Circle().fill(Cinema.red).frame(width: 6, height: 6)
-                                    Text("مباشر").font(.system(size: 9, weight: .bold)).foregroundStyle(Cinema.red)
-                                }
+                                .frame(maxWidth: .infinity, minHeight: 52, alignment: .trailing)
                             }
-                            .frame(width: 116, height: 132)
-                            .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 18))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Cinema.stroke, lineWidth: 1))
-                        }.buttonStyle(AlezzPressStyle())
+                            .buttonStyle(AlezzPressStyle())
+                            .accessibilityLabel("تفاصيل قناة \(item.title)")
+                            programRow("الآن", program: schedule.current, error: catalog.programsErrorMessage != nil)
+                            programRow("التالي", program: schedule.next, error: catalog.programsErrorMessage != nil)
+                            Button { startPlayback(item) } label: {
+                                Label("شاهد الآن", systemImage: "play.fill")
+                                    .font(.caption.weight(.black))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(Cinema.red, in: Capsule())
+                            }
+                            .buttonStyle(AlezzPressStyle())
+                            .accessibilityLabel("شاهد قناة \(item.title) الآن")
+                        }
+                        .padding(12)
+                        .frame(width: 220)
+                        .background(Cinema.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Cinema.stroke, lineWidth: 1))
                     }
                 }.padding(.horizontal, 18)
             }
         }
+    }
+
+    private func programRow(_ label: String, program: CatalogProgram?, error: Bool) -> some View {
+        HStack(spacing: 5) {
+            if let program, let startsAt = program.startsAt {
+                Text(alezzArabicTime(startsAt))
+                    .alezzScaledFont(size: 9, weight: .bold, relativeTo: .caption2)
+                    .foregroundStyle(Cinema.gold)
+            }
+            Text(program?.title ?? (error ? "تعذر تحميل الدليل" : "لا يوجد برنامج مدرج"))
+                .alezzScaledFont(size: 10, weight: .medium, relativeTo: .caption)
+                .foregroundStyle(program == nil ? Cinema.muted : Cinema.primaryText)
+                .lineLimit(1)
+            Text(label)
+                .alezzScaledFont(size: 9, weight: .heavy, relativeTo: .caption2)
+                .foregroundStyle(Cinema.gold)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .combine)
     }
 
     private enum GridKind { case poster, channel }
@@ -717,11 +853,93 @@ struct RootView: View {
         }
     }
 
+    private func startPlayback(_ item: CatalogItem, resuming: Bool = false) {
+        let profileID = activeProfileID.isEmpty ? nil : activeProfileID
+        if item.isChannel {
+            guard let url = item.playableURL else {
+                selectedItem = item
+                return
+            }
+            playerSelection = PlaybackSelection(
+                url: url,
+                title: item.title,
+                contentID: item.id,
+                nextURL: nil,
+                nextTitle: nil,
+                queue: [],
+                introGroupID: item.id,
+                historyItemType: "channel",
+                historyItemID: item.id,
+                isLive: true,
+                initialPositionSeconds: 0
+            )
+            return
+        }
+
+        if catalog.series.contains(where: { $0.id == item.id }) {
+            let playableEpisodes = catalog.seasons(for: item)
+                .flatMap { catalog.episodes(for: $0) }
+                .filter { $0.playableURL != nil }
+            let episode = (resuming
+                ? playableEpisodes.first(where: {
+                    !WatchProgress.isCompleted($0.id, profileID: profileID) &&
+                        WatchProgress.seconds(for: $0.id, profileID: profileID) > 0
+                })
+                : nil)
+                ?? playableEpisodes.first(where: { !WatchProgress.isCompleted($0.id, profileID: profileID) })
+            guard let episode, let url = episode.playableURL else {
+                selectedItem = item
+                return
+            }
+            let queue = playableEpisodes
+                .drop(while: { $0.id != episode.id })
+                .dropFirst()
+                .compactMap { next -> EpisodeQueueItem? in
+                    guard let nextURL = next.playableURL else { return nil }
+                    return EpisodeQueueItem(id: next.id, url: nextURL, title: next.title)
+                }
+            playerSelection = PlaybackSelection(
+                url: AlezzDownloads.localURL(for: url) ?? url,
+                title: episode.title,
+                contentID: episode.id,
+                nextURL: queue.first?.url,
+                nextTitle: queue.first?.title,
+                queue: queue,
+                introGroupID: item.id,
+                historyItemType: "series",
+                historyItemID: item.id,
+                isLive: false,
+                initialPositionSeconds: resuming ? WatchProgress.seconds(for: episode.id, profileID: profileID) : 0
+            )
+            recordContinueWatching(item.id)
+            return
+        }
+
+        guard let url = item.playableURL else {
+            selectedItem = item
+            return
+        }
+        playerSelection = PlaybackSelection(
+            url: AlezzDownloads.localURL(for: url) ?? url,
+            title: item.title,
+            contentID: item.id,
+            nextURL: nil,
+            nextTitle: nil,
+            queue: [],
+            introGroupID: item.id,
+            historyItemType: "movie",
+            historyItemID: item.id,
+            isLive: false,
+            initialPositionSeconds: resuming ? WatchProgress.seconds(for: item.id, profileID: profileID) : 0
+        )
+        recordContinueWatching(item.id)
+    }
+
     private func recordContinueWatching(_ id: String) {
+        guard let item = allItems.first(where: { $0.id == id }), !item.isChannel else { return }
         var ids = continueIDs.split(separator: "|").map(String.init).filter { $0 != id }
         ids.insert(id, at: 0)
         continueProfileMapData = profileMapData(ids.prefix(18).joined(separator: "|"), current: continueProfileMapData)
-        guard let item = allItems.first(where: { $0.id == id }) else { return }
         let itemType = catalog.movies.contains(item) ? "movie" : (catalog.series.contains(item) ? "series" : "channel")
         let duration = Int64(max(0, (item.duration_minutes ?? 0) * 60_000))
         Task {
@@ -872,7 +1090,7 @@ struct RootView: View {
                 Text(label).font(.system(size: 9, weight: .bold))
             }
             .foregroundStyle(selectedTab == index ? Cinema.gold : Cinema.muted)
-            .frame(maxWidth: .infinity).frame(height: 43)
+            .frame(maxWidth: .infinity).frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(AlezzPressStyle())
@@ -894,7 +1112,17 @@ struct RootView: View {
 }
 
 
-private struct LivePlaybackSelection: Identifiable {
-    let item: CatalogItem
-    var id: String { item.id }
+private struct PlaybackSelection: Identifiable {
+    let id = UUID()
+    let url: URL
+    let title: String
+    let contentID: String
+    let nextURL: URL?
+    let nextTitle: String?
+    let queue: [EpisodeQueueItem]
+    let introGroupID: String
+    let historyItemType: String
+    let historyItemID: String
+    let isLive: Bool
+    let initialPositionSeconds: Double
 }

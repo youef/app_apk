@@ -162,6 +162,7 @@ struct CatalogItem: Identifiable, Decodable, Hashable {
     let featured: Bool?
     let genre_tags: [String]?
     let auto_tags: [String]?
+    var age_rating: String? = nil
     let duration_minutes: Int?
     let display_order: Int?
     let is_kids: Bool?
@@ -399,6 +400,29 @@ final class Backend {
             throw BackendError.server("تعذر تحميل المكتبة.")
         }
         return try decoder.decode([CatalogItem].self, from: data)
+    }
+
+    func catalogPrograms(channelIDs: [String], accessToken: String) async throws -> [CatalogProgram] {
+        let safeIDs = channelIDs.filter { UUID(uuidString: $0) != nil }
+        guard !safeIDs.isEmpty else { return [] }
+        let now = ISO8601DateFormatter().string(from: Date())
+        var programs: [CatalogProgram] = []
+        for offset in stride(from: 0, to: safeIDs.count, by: 100) {
+            let batch = safeIDs[offset..<min(offset + 100, safeIDs.count)]
+            let data = try await relatedTableData(
+                "aseel_epg_programs",
+                accessToken: accessToken,
+                query: [
+                    URLQueryItem(name: "select", value: "id,channel_id,title_ar,description,starts_at,ends_at"),
+                    URLQueryItem(name: "channel_id", value: "in.(\(batch.joined(separator: ",")))"),
+                    URLQueryItem(name: "ends_at", value: "gt.\(now)"),
+                    URLQueryItem(name: "order", value: "starts_at.asc"),
+                    URLQueryItem(name: "limit", value: "5000")
+                ]
+            )
+            programs.append(contentsOf: try decoder.decode([CatalogProgram].self, from: data))
+        }
+        return programs
     }
     
     func seasons(accessToken: String) async throws -> [CatalogSeason] {

@@ -39,6 +39,51 @@ final class HomeCatalogPresentationTests: XCTestCase {
         XCTAssertEqual(moviePresentation.featured?.id, "movie")
     }
 
+    func testMoodFiltersUseOnlyAvailableCatalogMetadata() {
+        let family = item(id: "family", title: "عائلي", tags: ["مغامرة"], isKids: true)
+        let short = item(id: "short", title: "قصير", tags: ["دراما"], durationMinutes: 45)
+        let featureLength = item(id: "feature-length", title: "طويل", tags: ["دراما"], durationMinutes: 46)
+        let documentary = item(id: "documentary", title: "وثائقي", tags: ["وثائقيات"])
+        let presentation = HomeCatalogPresentation(
+            movies: [family, short, featureLength, documentary],
+            series: [],
+            channels: [PreviewFixtures.liveChannel],
+            favoriteIDs: [],
+            continueIDs: []
+        )
+
+        XCTAssertEqual(presentation.items(for: .family).map(\.id), ["family"])
+        XCTAssertEqual(presentation.items(for: .short).map(\.id), ["short"])
+        XCTAssertEqual(presentation.items(for: .documentary).map(\.id), ["documentary"])
+        XCTAssertEqual(presentation.items(for: .live).map(\.id), ["preview-channel"])
+        XCTAssertEqual(presentation.availableMoods, HomeMood.allCases)
+    }
+
+    func testAgeRatingUsesTheCatalogClassificationWithoutInventingAStarScore() {
+        var allAges = item(id: "all-ages", title: "للجميع")
+        allAges.age_rating = "all"
+        var olderAudience = item(id: "older-audience", title: "للكبار")
+        olderAudience.age_rating = "16+"
+
+        XCTAssertEqual(allAges.ageRatingLabel, "مناسب للجميع")
+        XCTAssertEqual(olderAudience.ageRatingLabel, "التصنيف 16+")
+    }
+
+    func testSimilarItemsRequireSharedTagsAndExcludeCurrentItem() {
+        let current = item(id: "current", title: "الأصل", tags: ["دراما"])
+        let similar = item(id: "similar", title: "قريب", tags: ["دراما", "غموض"])
+        let unrelated = item(id: "unrelated", title: "بعيد", tags: ["كوميديا"])
+        let presentation = HomeCatalogPresentation(
+            movies: [current, similar, unrelated],
+            series: [],
+            channels: [],
+            favoriteIDs: [],
+            continueIDs: []
+        )
+
+        XCTAssertEqual(presentation.similarItems(to: current).map(\.id), ["similar"])
+    }
+
     func testRecommendationsExcludeSavedAndWatchedItemsAndMatchInterests() {
         let saved = item(id: "saved", title: "محفوظ", tags: ["دراما"])
         let watched = item(id: "watched", title: "بدأته", tags: ["دراما"])
@@ -61,7 +106,9 @@ final class HomeCatalogPresentationTests: XCTestCase {
         title: String,
         featured: Bool? = false,
         tags: [String] = [],
-        createdAt: String? = nil
+        createdAt: String? = nil,
+        isKids: Bool = false,
+        durationMinutes: Int? = 90
     ) -> CatalogItem {
         CatalogItem(
             id: id,
@@ -78,9 +125,9 @@ final class HomeCatalogPresentationTests: XCTestCase {
             featured: featured,
             genre_tags: tags,
             auto_tags: nil,
-            duration_minutes: 90,
+            duration_minutes: durationMinutes,
             display_order: nil,
-            is_kids: nil,
+            is_kids: isKids,
             created_at: createdAt,
             rights_status: "approved"
         )

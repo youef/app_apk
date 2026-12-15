@@ -53,6 +53,16 @@ final class AppJourneyUITests: XCTestCase {
         XCTAssertTrue(app.switches["settings.dark-mode"].exists)
     }
 
+    func testHomeExposesFeaturedPlaybackAndLiveMoodFilter() {
+        let app = launchApp(authenticated: true)
+
+        XCTAssertTrue(app.buttons["content.featured.play"].waitForExistence(timeout: 10))
+        let liveMood = app.buttons["تصنيف مباشر"]
+        XCTAssertTrue(liveMood.exists)
+        liveMood.tap()
+        XCTAssertTrue(app.buttons["شاهد قناة قناة العز الآن"].waitForExistence(timeout: 5))
+    }
+
     private func launchApp(authenticated: Bool) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append(authenticated ? "--ui-testing-authenticated" : "--ui-testing")

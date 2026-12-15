@@ -5,10 +5,13 @@ import UIKit
 
 struct LiveTVView: View {
     let channels: [CatalogItem]
+    let programsByChannel: [String: [CatalogProgram]]
+    let programsError: String?
     let favorites: Set<String>
     let onToggleFavorite: (String) -> Void
     let onPlay: (CatalogItem) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var searchText = ""
     @State private var selectedCategory = "الكل"
     @State private var unavailableTitle: String?
@@ -39,6 +42,13 @@ struct LiveTVView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .trailing, spacing: 22) {
                 header
+                if let programsError {
+                    Text("تعذر تحميل دليل البرامج: \(programsError)")
+                        .font(.caption)
+                        .foregroundStyle(Cinema.muted)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.horizontal, 18)
+                }
                 if let featuredChannel { featuredCard(featuredChannel) }
                 searchField
                 categoryRail
@@ -89,6 +99,7 @@ struct LiveTVView: View {
     }
 
     private func featuredCard(_ item: CatalogItem) -> some View {
+        let schedule = programSchedule(for: item)
         ZStack(alignment: .bottomTrailing) {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(LinearGradient(
@@ -110,6 +121,8 @@ struct LiveTVView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(.black.opacity(0.35), in: Capsule())
+                programLine("الآن", program: schedule.current)
+                programLine("التالي", program: schedule.next)
                 HStack(alignment: .bottom, spacing: 12) {
                     Button { play(item) } label: {
                         Label("شاهد الآن", systemImage: "play.fill")
@@ -131,7 +144,7 @@ struct LiveTVView: View {
             }
             .padding(18)
         }
-        .frame(height: 218)
+        .frame(height: 250)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.10), lineWidth: 1))
         .padding(.horizontal, 18)
@@ -163,16 +176,21 @@ struct LiveTVView: View {
             HStack(spacing: 8) {
                 ForEach(categories, id: \.self) { category in
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { selectedCategory = category }
+                        if reduceMotion {
+                            selectedCategory = category
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.2)) { selectedCategory = category }
+                        }
                     } label: {
                         Text(category)
                             .font(.caption.weight(.bold))
                             .foregroundStyle(selectedCategory == category ? .white : Cinema.muted)
-                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .padding(.horizontal, 16).frame(minHeight: 44)
                             .background(Capsule().fill(selectedCategory == category ? Cinema.red : Cinema.surface))
                             .overlay(Capsule().stroke(selectedCategory == category ? Cinema.red : Cinema.stroke, lineWidth: 1))
                     }
                     .buttonStyle(AlezzPressStyle())
+                    .accessibilityValue(selectedCategory == category ? "محدد" : "")
                 }
             }
             .padding(.horizontal, 18)
@@ -206,13 +224,14 @@ struct LiveTVView: View {
     }
 
     private func channelCard(_ item: CatalogItem) -> some View {
+        let schedule = programSchedule(for: item)
         VStack(alignment: .trailing, spacing: 12) {
             HStack(alignment: .top) {
                 Button { onToggleFavorite(item.id) } label: {
                     Image(systemName: favorites.contains(item.id) ? "heart.fill" : "heart")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(favorites.contains(item.id) ? Cinema.red : Cinema.muted)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 44, height: 44)
                         .background(Cinema.panel, in: Circle())
                 }
                 .buttonStyle(AlezzPressStyle())
@@ -237,6 +256,8 @@ struct LiveTVView: View {
                     Text(item.link_health_status == "healthy" ? "متاح" : "قناة تلفزيونية")
                 }
                 .font(.system(size: 10, weight: .medium)).foregroundStyle(Cinema.muted)
+                programLine("الآن", program: schedule.current)
+                programLine("التالي", program: schedule.next)
             }
             Button { play(item) } label: {
                 HStack(spacing: 7) {
@@ -244,7 +265,7 @@ struct LiveTVView: View {
                     Text("تشغيل القناة")
                 }
                 .font(.caption.weight(.heavy)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity).frame(height: 39)
+                .frame(maxWidth: .infinity).frame(minHeight: 44)
                 .background(LinearGradient(colors: [Cinema.red, Color(red: 0.62, green: 0.02, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(AlezzPressStyle())
@@ -261,11 +282,36 @@ struct LiveTVView: View {
         }
         onPlay(item)
     }
+
+    private func programSchedule(for item: CatalogItem) -> ChannelProgramSchedule {
+        ChannelProgramSchedule(programs: programsByChannel[item.id] ?? [])
+    }
+
+    private func programLine(_ label: String, program: CatalogProgram?) -> some View {
+        HStack(spacing: 5) {
+            if let startsAt = program?.startsAt {
+                Text(alezzArabicTime(startsAt))
+                    .alezzScaledFont(size: 9, weight: .bold, relativeTo: .caption2)
+                    .foregroundStyle(Cinema.gold)
+            }
+            Text(program?.title ?? "لا يوجد برنامج مدرج")
+                .alezzScaledFont(size: 10, weight: .medium, relativeTo: .caption)
+                .foregroundStyle(program == nil ? Cinema.muted : Cinema.primaryText)
+                .lineLimit(1)
+            Text(label)
+                .alezzScaledFont(size: 9, weight: .heavy, relativeTo: .caption2)
+                .foregroundStyle(Cinema.gold)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .combine)
+    }
 }
 
 #Preview("البث المباشر") {
     LiveTVView(
         channels: [PreviewFixtures.liveChannel],
+        programsByChannel: [:],
+        programsError: nil,
         favorites: [],
         onToggleFavorite: { _ in },
         onPlay: { _ in }

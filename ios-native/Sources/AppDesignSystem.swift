@@ -21,6 +21,15 @@ func alezzArabicNumber(_ value: Int) -> String {
     return formatter.string(from: NSNumber(value: value)) ?? String(value)
 }
 
+func alezzArabicTime(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "ar-SA")
+    formatter.timeZone = .current
+    formatter.timeStyle = .short
+    formatter.dateStyle = .none
+    return formatter.string(from: date)
+}
+
 enum Cinema {
     private static func adaptive(dark: UIColor, light: UIColor) -> Color {
         Color(uiColor: UIColor { traits in
@@ -32,19 +41,27 @@ enum Cinema {
     static let panel = adaptive(dark: UIColor(red: 0.105, green: 0.115, blue: 0.14, alpha: 1), light: UIColor(red: 0.925, green: 0.936, blue: 0.952, alpha: 1))
     static let elevated = adaptive(dark: UIColor(red: 0.15, green: 0.16, blue: 0.19, alpha: 1), light: UIColor(red: 0.88, green: 0.90, blue: 0.93, alpha: 1))
     static let primaryText = adaptive(dark: .white, light: UIColor(red: 0.09, green: 0.105, blue: 0.14, alpha: 1))
-    static let red = Color(red: 0.91, green: 0.055, blue: 0.16)
-    static let gold = Color(red: 0.91, green: 0.72, blue: 0.42)
+    static let red = adaptive(
+        dark: UIColor(red: 0.91, green: 0.055, blue: 0.16, alpha: 1),
+        light: UIColor(red: 0.69, green: 0.055, blue: 0.13, alpha: 1)
+    )
+    static let gold = adaptive(
+        dark: UIColor(red: 0.91, green: 0.72, blue: 0.42, alpha: 1),
+        light: UIColor(red: 0.48, green: 0.31, blue: 0.09, alpha: 1)
+    )
     static let muted = adaptive(dark: UIColor(red: 0.62, green: 0.65, blue: 0.71, alpha: 1), light: UIColor(red: 0.36, green: 0.39, blue: 0.45, alpha: 1))
     static let stroke = adaptive(dark: UIColor.white.withAlphaComponent(0.085), light: UIColor(red: 0.12, green: 0.15, blue: 0.20, alpha: 0.12))
 }
 
 
 struct AlezzPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.965 : 1)
-            .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: configuration.isPressed)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.965 : 1)
+            .opacity(!reduceMotion && configuration.isPressed ? 0.88 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }
 

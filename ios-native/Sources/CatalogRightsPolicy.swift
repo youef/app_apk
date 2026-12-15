@@ -20,7 +20,9 @@ enum CatalogRightsPolicy {
                 $0.status == "published" && DistributionPolicy.hasApprovedRights($0.rights_status)
             },
             seasons: seasons,
-            episodes: episodes
+            episodes: episodes,
+            programs: snapshot.programs,
+            programsError: snapshot.programsError
         )
     }
 }

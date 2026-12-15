@@ -8,6 +8,9 @@ final class CatalogStore: ObservableObject {
     @Published private(set) var channels: [CatalogItem] = []
     @Published private(set) var seasons: [CatalogSeason] = []
     @Published private(set) var episodes: [CatalogEpisode] = []
+    @Published private(set) var programs: [CatalogProgram] = []
+    @Published private(set) var programsByChannel: [String: [CatalogProgram]] = [:]
+    @Published private(set) var programsErrorMessage: String?
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
     private(set) var lastSuccessfulRefreshAt: Date?
@@ -67,6 +70,9 @@ final class CatalogStore: ObservableObject {
             channels = snapshot.channels
             seasons = snapshot.seasons
             episodes = snapshot.episodes
+            programs = snapshot.programs
+            programsByChannel = Dictionary(grouping: snapshot.programs, by: \.channel_id)
+            programsErrorMessage = snapshot.programsError
             onCatalogUpdated(movies + series, episodes, channels)
             lastSuccessfulRefreshAt = Date()
             errorMessage = downloadsCleaned ? nil : "تعذر حذف بعض التنزيلات التي لم تعد مصرحاً بها."
@@ -82,6 +88,51 @@ final class CatalogStore: ObservableObject {
 
     func episodes(for season: CatalogSeason) -> [CatalogEpisode] {
         episodes.filter { $0.season_id == season.id }.sorted { $0.number < $1.number }
+    }
+
+    func programSchedule(for channelID: String, at date: Date = Date()) -> ChannelProgramSchedule {
+        ChannelProgramSchedule(programs: programsByChannel[channelID] ?? [], at: date)
+    }
+}
+
+struct CatalogProgram: Decodable, Identifiable, Hashable {
+    let id: String
+    let channel_id: String
+    let title_ar: String
+    let description: String?
+    let starts_at: String
+    let ends_at: String
+
+    var title: String {
+        let trimmed = title_ar.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "برنامج بلا عنوان" : trimmed
+    }
+    var startsAt: Date? { Self.parseDate(starts_at) }
+    var endsAt: Date? { Self.parseDate(ends_at) }
+
+    private static func parseDate(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
+    }
+}
+
+struct ChannelProgramSchedule {
+    let current: CatalogProgram?
+    let next: CatalogProgram?
+
+    init(programs: [CatalogProgram], at date: Date = Date()) {
+        let ordered = programs.compactMap { program -> (CatalogProgram, Date, Date)? in
+            guard let start = program.startsAt, let end = program.endsAt, end > start else { return nil }
+            return (program, start, end)
+        }.sorted { $0.1 < $1.1 }
+        let currentProgram = ordered.first { $0.1 <= date && date < $0.2 }
+        current = currentProgram.map { $0.0 }
+        let nextStart = currentProgram.map { $0.2 } ?? date
+        let nextProgram = ordered.first { $0.1 >= nextStart && $0.1 > date }
+        next = nextProgram.map { $0.0 }
     }
 }
 

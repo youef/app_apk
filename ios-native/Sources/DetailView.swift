@@ -10,9 +10,11 @@ struct DetailView: View {
     let item: CatalogItem
     let seasons: [CatalogSeason]
     let episodesFor: (CatalogSeason) -> [CatalogEpisode]
+    let recommendations: [CatalogItem]
     @Binding var isFavorite: Bool
     let toggleFavorite: () -> Void
     let onPlaybackStarted: (String) -> Void
+    let onOpenRelated: (CatalogItem) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedSeason = 0
@@ -51,6 +53,7 @@ struct DetailView: View {
                             noticeCard(icon: "info.circle", title: "المشاهدة غير متاحة حالياً",
                                        message: "لا يوجد رابط تشغيل لهذا العمل في الوقت الحالي.")
                         }
+                        if !recommendations.isEmpty { relatedSection }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -65,7 +68,7 @@ struct DetailView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .black))
                         .foregroundStyle(Cinema.primaryText)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 44, height: 44)
                         .foregroundStyle(.white)
                         .background(.black.opacity(0.58), in: Circle())
                         .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
@@ -159,10 +162,51 @@ struct DetailView: View {
                 if let year = item.release_year { metadataChip(String(year), icon: "calendar") }
                 if let quality = item.quality { metadataChip(quality, icon: "4k.tv") }
                 if let duration = item.duration_minutes { metadataChip("\(duration) دقيقة", icon: "clock") }
+                if let ageRating = item.ageRatingLabel { metadataChip(ageRating, icon: "checkmark.shield") }
                 if item.is_kids == true { metadataChip("مناسب للأطفال", icon: "figure.child") }
                 if !seasons.isEmpty { metadataChip("\(seasons.count) مواسم", icon: "rectangle.stack") }
+                ForEach(Array(Set((item.genre_tags ?? []) + (item.auto_tags ?? [])).sorted()), id: \.self) { tag in
+                    metadataChip(tag, icon: "tag")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private var relatedSection: some View {
+        VStack(alignment: .trailing, spacing: 13) {
+            sectionTitle("قد يعجبك", subtitle: "أعمال قريبة من هذا النوع")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(recommendations) { related in
+                        Button { onOpenRelated(related) } label: {
+                            VStack(alignment: .trailing, spacing: 7) {
+                                CinemaCachedImage(
+                                    url: related.poster,
+                                    contentMode: .fill,
+                                    targetSize: CGSize(width: 224, height: 308)
+                                ) {
+                                    Rectangle().fill(Cinema.elevated)
+                                }
+                                .frame(width: 112, height: 154)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                Text(related.title)
+                                    .alezzScaledFont(size: 12, weight: .bold, relativeTo: .caption)
+                                    .foregroundStyle(Cinema.primaryText)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.trailing)
+                                    .frame(width: 112, alignment: .trailing)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(AlezzPressStyle())
+                        .accessibilityLabel("عمل مشابه: \(related.title)")
+                        .accessibilityHint("فتح تفاصيل العمل")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
         }
     }
 
@@ -489,8 +533,10 @@ private struct EpisodePlayback: Identifiable {
         item: PreviewFixtures.featuredMovie,
         seasons: [],
         episodesFor: { _ in [] },
+        recommendations: [],
         isFavorite: .constant(false),
         toggleFavorite: {},
-        onPlaybackStarted: { _ in }
+        onPlaybackStarted: { _ in },
+        onOpenRelated: { _ in }
     )
 }

@@ -6,6 +6,26 @@ struct CatalogSnapshot {
     let channels: [CatalogItem]
     let seasons: [CatalogSeason]
     let episodes: [CatalogEpisode]
+    let programs: [CatalogProgram]
+    let programsError: String?
+
+    init(
+        movies: [CatalogItem],
+        series: [CatalogItem],
+        channels: [CatalogItem],
+        seasons: [CatalogSeason],
+        episodes: [CatalogEpisode],
+        programs: [CatalogProgram] = [],
+        programsError: String? = nil
+    ) {
+        self.movies = movies
+        self.series = series
+        self.channels = channels
+        self.seasons = seasons
+        self.episodes = episodes
+        self.programs = programs
+        self.programsError = programsError
+    }
 }
 
 @MainActor
@@ -32,12 +52,27 @@ struct BackendCatalogRepository: CatalogRepository {
             accessToken: accessToken,
             itemIDs: Array(eligibleSeriesIDs)
         )
+        let programs: [CatalogProgram]
+        let programsError: String?
+        do {
+            programs = try await Backend.shared.catalogPrograms(
+                channelIDs: initial.1.map(\.id),
+                accessToken: accessToken
+            )
+            programsError = nil
+        } catch {
+            AppDiagnostics.record(error, operation: .catalogRefresh)
+            programs = []
+            programsError = error.localizedDescription
+        }
         return CatalogSnapshot(
             movies: initial.0,
             series: series,
             channels: initial.1,
             seasons: initial.2,
-            episodes: initial.3
+            episodes: initial.3,
+            programs: programs,
+            programsError: programsError
         )
     }
 }

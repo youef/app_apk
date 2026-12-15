@@ -21,6 +21,14 @@ final class CatalogStoreTests: XCTestCase {
                 status: "published",
                 link_health_status: nil,
                 rights_status: "approved"
+            )],
+            programs: [CatalogProgram(
+                id: "program-1",
+                channel_id: "channel-1",
+                title_ar: "البرنامج الحالي",
+                description: nil,
+                starts_at: "2026-12-15T11:00:00Z",
+                ends_at: "2026-12-15T12:00:00Z"
             )]
         )
         let repository = StubCatalogRepository(result: .success(expected))
@@ -31,6 +39,8 @@ final class CatalogStoreTests: XCTestCase {
         XCTAssertEqual(repository.receivedAccessToken, "test-token")
         XCTAssertEqual(store.seasons, expected.seasons)
         XCTAssertEqual(store.episodes, expected.episodes)
+        XCTAssertEqual(store.programs, expected.programs)
+        XCTAssertNil(store.programsErrorMessage)
         XCTAssertNotNil(store.lastSuccessfulRefreshAt)
         XCTAssertNil(store.errorMessage)
         XCTAssertFalse(store.isLoading)
@@ -118,6 +128,46 @@ final class CatalogStoreTests: XCTestCase {
         XCTAssertEqual(store.errorMessage, "catalog unavailable")
         XCTAssertNil(store.lastSuccessfulRefreshAt)
         XCTAssertFalse(store.isLoading)
+    }
+
+    func testProgramScheduleChoosesCurrentAndNextProgramInTimeOrder() {
+        let programs = [
+            CatalogProgram(
+                id: "next", channel_id: "channel-1", title_ar: "التالي",
+                description: nil, starts_at: "2026-12-15T11:45:00Z", ends_at: "2026-12-15T12:30:00Z"
+            ),
+            CatalogProgram(
+                id: "past", channel_id: "channel-1", title_ar: "السابق",
+                description: nil, starts_at: "2026-12-15T10:00:00Z", ends_at: "2026-12-15T11:00:00Z"
+            ),
+            CatalogProgram(
+                id: "current", channel_id: "channel-1", title_ar: "الحالي",
+                description: nil, starts_at: "2026-12-15T11:00:00Z", ends_at: "2026-12-15T11:45:00Z"
+            )
+        ]
+        let now = ISO8601DateFormatter().date(from: "2026-12-15T11:20:00Z")!
+        let schedule = ChannelProgramSchedule(programs: programs, at: now)
+
+        XCTAssertEqual(schedule.current?.id, "current")
+        XCTAssertEqual(schedule.next?.id, "next")
+    }
+
+    func testEPGErrorIsKeptSeparateFromTheLoadedCatalog() async {
+        let expected = CatalogSnapshot(
+            movies: [PreviewFixtures.featuredMovie],
+            series: [],
+            channels: [],
+            seasons: [],
+            episodes: [],
+            programsError: "دليل البرامج غير متاح"
+        )
+        let store = CatalogStore(repository: StubCatalogRepository(result: .success(expected)), onCatalogUpdated: { _, _, _ in })
+
+        await store.refresh(accessToken: "test-token")
+
+        XCTAssertEqual(store.movies.map(\.id), ["preview-featured"])
+        XCTAssertEqual(store.programsErrorMessage, "دليل البرامج غير متاح")
+        XCTAssertNil(store.errorMessage)
     }
 }
 
