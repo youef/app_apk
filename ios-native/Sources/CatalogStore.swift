@@ -15,12 +15,12 @@ final class CatalogStore: ObservableObject {
     private let onCatalogUpdated: ([CatalogItem], [CatalogEpisode], [CatalogItem]) -> Void
 
     init(
-        repository: CatalogRepository = BackendCatalogRepository(),
+        repository: CatalogRepository? = nil,
         onCatalogUpdated: @escaping ([CatalogItem], [CatalogEpisode], [CatalogItem]) -> Void = {
             AlezzNotifications.compareAndNotify(items: $0, episodes: $1, channels: $2)
         }
     ) {
-        self.repository = repository
+        self.repository = repository ?? BackendCatalogRepository()
         self.onCatalogUpdated = onCatalogUpdated
     }
 
