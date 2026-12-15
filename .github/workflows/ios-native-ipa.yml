@@ -176,6 +176,8 @@ jobs:
           APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -type d -name "*.app" -print -quit)
           test -n "$APP_PATH"
           echo "Packaging $APP_PATH"
+          plutil -lint Resources/PrivacyInfo.xcprivacy
+          cp Resources/PrivacyInfo.xcprivacy "$APP_PATH/PrivacyInfo.xcprivacy"
           rm -rf Payload AlEzzTV-unsigned.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
@@ -189,8 +191,10 @@ jobs:
           EXECUTABLE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")
           INFO_PLIST_ENTRY="Payload/$APP_BUNDLE_NAME/Info.plist"
           EXECUTABLE_ENTRY="Payload/$APP_BUNDLE_NAME/$EXECUTABLE_NAME"
+          PRIVACY_MANIFEST_ENTRY="Payload/$APP_BUNDLE_NAME/PrivacyInfo.xcprivacy"
           printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$INFO_PLIST_ENTRY"
           printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$EXECUTABLE_ENTRY"
+          printf '%s\n' "$IPA_ENTRIES" | grep -F -x "$PRIVACY_MANIFEST_ENTRY"
           plutil -lint "$APP_PATH/Info.plist"
           /usr/bin/lipo "$APP_PATH/$EXECUTABLE_NAME" -verify_arch arm64
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")" = "com.youef.alezz.tv"
@@ -206,7 +210,9 @@ jobs:
           EXTRACTED_APP="$VALIDATION_DIR/Payload/$APP_BUNDLE_NAME"
           test -f "$EXTRACTED_APP/Info.plist"
           test -x "$EXTRACTED_APP/$EXECUTABLE_NAME"
+          test -f "$EXTRACTED_APP/PrivacyInfo.xcprivacy"
           plutil -lint "$EXTRACTED_APP/Info.plist"
+          plutil -lint "$EXTRACTED_APP/PrivacyInfo.xcprivacy"
           /usr/bin/lipo "$EXTRACTED_APP/$EXECUTABLE_NAME" -verify_arch arm64
           echo "IPA package, bundle metadata, and arm64 executable validated: $APP_BUNDLE_NAME"
 
