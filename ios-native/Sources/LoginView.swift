@@ -95,7 +95,6 @@ struct LoginView: View {
                                      : "افتح مكتبتك المحفوظة حتى عند انقطاع الإنترنت")
                                     .font(.caption).foregroundStyle(Cinema.muted)
                             }
-                            .accessibilityIdentifier("login.downloads")
                             Spacer()
                             Image(systemName: "chevron.left").font(.caption.bold()).foregroundStyle(Cinema.muted)
                         }
@@ -103,6 +102,7 @@ struct LoginView: View {
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cinema.stroke, lineWidth: 1))
                     }
                     .buttonStyle(AlezzPressStyle())
+                    .accessibilityIdentifier("login.downloads")
                     .padding(.top, 22)
 
                     HStack(spacing: 7) {
