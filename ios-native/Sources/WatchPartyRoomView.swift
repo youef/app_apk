@@ -5,8 +5,6 @@ import AVKit
 import AVFAudio
 import CoreLocation
 
-private struct RoomSheetID: Identifiable { let id: String; init(_ id: String) { self.id = id } }
-
 struct WatchPartyRoomView: View {
     @ObservedObject var session: SessionStore
     let roomID: String
@@ -2053,12 +2051,4 @@ struct WatchPartyRoomView: View {
             showShareSheet = true
         } catch { self.error = error.localizedDescription }
     }
-}
-
-private struct WatchPartyShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

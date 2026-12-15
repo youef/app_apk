@@ -592,7 +592,7 @@ struct WatchPartyHubView: View {
             }
             .buttonStyle(.plain).disabled(inviteCode.count < 6 || busy)
             .opacity(inviteCode.count < 6 ? 0.45 : 1)
-            if let joinRequestStatus, let joinRequestRoomID {
+            if let joinRequestStatus, joinRequestRoomID != nil {
                 VStack(alignment: .trailing, spacing: 9) {
                     Label(joinRequestStatus == "pending" ? "طلبك بانتظار موافقة المضيف" : joinRequestStatus == "rejected" ? "لم تتم الموافقة على طلب الانضمام" : "تعذّر العثور على طلب الانضمام", systemImage: joinRequestStatus == "pending" ? "clock" : "info.circle")
                         .font(.caption.weight(.semibold))
