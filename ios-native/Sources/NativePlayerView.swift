@@ -487,7 +487,7 @@ struct NativePlayerView: View {
             let replacement = AVPlayerItem(url: activeURL)
             replacement.preferredForwardBufferDuration = 8
             player.replaceCurrentItem(with: replacement)
-            if !isLive { player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
+            if !isLive { await player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
             player.playImmediately(atRate: playbackRate)
         }
     }
