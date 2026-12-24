@@ -40,9 +40,16 @@ jobs:
         working-directory: youtube-tv-lite
         run: gradle assembleDebug
 
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTubeTVLite-APK
+          path: youtube-tv-lite/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish direct APK download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create youtube-tv-lite-v1.0.0 youtube-tv-lite/app/build/outputs/apk/debug/app-debug.apk --title "YouTube TV Lite v1.0.0" --notes "Android TV APK"
-
+          gh release upload youtube-tv-lite-v1.0.0 youtube-tv-lite/app/build/outputs/apk/debug/app-debug.apk --clobber
