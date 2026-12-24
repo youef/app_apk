@@ -1,0 +1,14 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "com.yousef.youtubetvlite"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.yousef.youtubetvlite"
+        minSdk 19
+        targetSdk 31
+        versionCode 1
+        versionName "1.0"
+    }
+}
